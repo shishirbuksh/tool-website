@@ -1,9 +1,10 @@
 """Gunicorn config for StoryBrain AI (Django WSGI via gthread workers).
 
 Env:
-    HOST, PORT, WORKERS (0=auto: cores+1), WORKERS_PER_CORE, THREADS,
-    LOG_LEVEL, TIMEOUT, GRACEFUL_TIMEOUT, KEEP_ALIVE,
-    FORWARDED_ALLOW_IPS, PROXY_ALLOW_IPS.
+    HOST, PORT, WORKERS (0=auto: cores+1, capped), WORKERS_PER_CORE, THREADS,
+    MAX_AUTO_WORKERS, MAX_REQUESTS, MAX_REQUESTS_JITTER, WORKER_CONNECTIONS,
+    LOG_LEVEL, TIMEOUT, GRACEFUL_TIMEOUT, KEEP_ALIVE, WORKER_TMP_DIR,
+    FORWARDED_ALLOW_IPS, PROXY_ALLOW_IPS, PRELOAD_APP, GUNICORN_ACCESS_LOG.
 """
 
 import logging
@@ -32,27 +33,36 @@ def _safe_int(name: str, default: int) -> int:
 cores: int = multiprocessing.cpu_count()
 workers_per_core: float = float(os.getenv("WORKERS_PER_CORE", "1") or 1)
 default_web_concurrency: float = workers_per_core * cores + 1
-# WORKERS=0 (or any value <= 0) means "auto": cores + 1. This matches the
-# .env.example convention (WORKERS=0 = auto) instead of clamping to 2.
-_requested_workers: int = _safe_int("WORKERS", int(default_web_concurrency))
+# WORKERS=0 / unset / any value <= 0 means "auto": cores + 1, capped below.
+_requested_workers: int = _safe_int("WORKERS", 0)
+# Shared 8 GB VPS (PHP-FPM + MySQL + rembg/onnx): do not let "auto" spawn
+# cores+1 fat workers and OOM the box. Override with WORKERS for exact control.
+max_auto_workers: int = _safe_int("MAX_AUTO_WORKERS", 4)
 if _requested_workers <= 0:
     web_concurrency: int = int(default_web_concurrency)
 else:
     web_concurrency = _requested_workers
-# If WORKERS is explicitly configured (e.g. WORKERS=1 on a 1GB VPS), honor it.
-# When auto (WORKERS=0), floor at 2 workers for redundancy.
+# If WORKERS is explicitly configured, honor it. When auto (WORKERS=0), floor
+# at 2 workers for redundancy and cap at max_auto_workers.
 if _requested_workers > 0:
     workers: int = _requested_workers
 else:
-    workers: int = max(int(web_concurrency), 2)
+    workers: int = min(max(int(web_concurrency), 2), max_auto_workers)
 
 worker_class: str = os.getenv("WORKER_CLASS", "gthread")
 threads: int = _safe_int("THREADS", 4)
-max_requests: int = 1000
-max_requests_jitter: int = 200
+# Recycle workers to bound memory after rembg/onnx runs. Tunable so a small
+# VPS can recycle sooner (e.g. 500) without editing this file.
+max_requests: int = _safe_int("MAX_REQUESTS", 800)
+max_requests_jitter: int = _safe_int("MAX_REQUESTS_JITTER", 150)
+worker_connections: int = _safe_int("WORKER_CONNECTIONS", 1000)
+# Fork-per-worker after import; False keeps each worker's ML state independent.
+preload_app: bool = os.getenv("PRELOAD_APP", "0") == "1"
 loglevel: str = os.getenv("LOG_LEVEL", "info").lower()
 
-accesslog: str = "-"
+# Nginx already logs every request; keep gunicorn's own access log off unless
+# explicitly enabled to avoid doubling journald volume.
+accesslog = None if os.getenv("GUNICORN_ACCESS_LOG", "0") == "0" else "-"
 errorlog: str = "-"
 
 timeout: int = _safe_int(
@@ -63,8 +73,9 @@ keepalive: int = _safe_int("KEEP_ALIVE", 5)
 # (SIGTERM/HUP) let in-flight requests finish; a small value (e.g. 110) would
 # kill long ML tasks early and cause 502s on deploy.
 graceful_timeout: int = _safe_int("GRACEFUL_TIMEOUT", 300)
-# /dev/shm is tiny (64M) in Docker — fall back to /tmp if missing/small.
-worker_tmp_dir: str = "/dev/shm" if os.path.isdir("/dev/shm") else "/tmp"
+# Gunicorn heartbeat files are tiny. PrivateTmp=true gives the service its own
+# /tmp, which is always writable; override with WORKER_TMP_DIR=/dev/shm.
+worker_tmp_dir: str = os.getenv("WORKER_TMP_DIR", "/tmp")
 limit_request_line: int = 8190
 limit_request_fields: int = 100
 

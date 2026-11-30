@@ -11,6 +11,7 @@ from django.conf import settings
 from django.http import Http404, HttpResponse, HttpResponsePermanentRedirect, JsonResponse
 from django.shortcuts import render
 from django.template import TemplateDoesNotExist
+from django.views.decorators.csrf import csrf_exempt
 from apps.catalog.services import CatalogService, SeoService, ToolDataLoader, tool_etag
 from apps.blog.services import BlogService
 from apps.core.constants import QUARANTINED_BLOG_POSTS, QUARANTINED_TOOLS
@@ -266,6 +267,7 @@ def tools_catalog_api(request):
     return response
 
 
+@csrf_exempt
 def contact_submission(request):
     if request.method != "POST":
         return JsonResponse({"detail": "Method not allowed"}, status=405)

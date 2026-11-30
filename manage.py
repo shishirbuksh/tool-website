@@ -6,7 +6,10 @@ import sys
 
 def main():
     """Run administrative tasks."""
-    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.development")
+    # Default to production so a stray `python manage.py ...` on the server can
+    # never touch development settings. Local dev/tests override this explicitly
+    # (pytest sets config.settings.development in pyproject.toml).
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.production")
     try:
         from django.core.management import execute_from_command_line
     except ImportError as exc:

@@ -29,7 +29,24 @@ if env_file.exists():
 # Project Identification
 PROJECT_NAME = env.str("PROJECT_NAME", default="StoryBrain AI")
 SITE_URL = env.str("SITE_URL", default="https://www.storybrainai.com").rstrip("/")
-APP_VERSION = env.str("APP_VERSION", default="1.0.1")
+
+
+def _read_version_file() -> str:
+    """Read the commit SHA written by deploy.sh (var/APP_VERSION).
+
+    The version lives outside .env on purpose: systemd's EnvironmentFile is
+    only re-read on a full restart, so writing it to .env would make a HUP
+    reload report a stale SHA. Reading a file means every new worker sees the
+    freshly deployed value.
+    """
+    try:
+        return (BASE_DIR / "var" / "APP_VERSION").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+APP_VERSION = env.str("APP_VERSION", default="") or _read_version_file() or "1.0.1"
+os.environ.setdefault("APP_VERSION", APP_VERSION)
 
 # Security
 SECRET_KEY = env.str("SECRET_KEY", default="django-insecure-storybrain-secret-key-change-in-production")
@@ -45,6 +62,18 @@ else:
 
 CORS_ORIGINS = env.list("CORS_ORIGINS", default=["https://www.storybrainai.com", "https://storybrainai.com"])
 
+# --- Reverse proxy (Cloudflare -> Nginx -> Gunicorn on 127.0.0.1) ---
+# Nginx sets X-Forwarded-Proto/Host; trust them so request.is_secure() and
+# request.get_host() are correct without enabling SECURE_SSL_REDIRECT (TLS
+# terminates at the edge, so redirecting here would loop).
+USE_X_FORWARDED_HOST = True
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+CSRF_TRUSTED_ORIGINS = env.list(
+    "CSRF_TRUSTED_ORIGINS",
+    default=["https://www.storybrainai.com", "https://storybrainai.com"],
+)
+
 # Application definition
 INSTALLED_APPS = [
     "django.contrib.staticfiles",
@@ -59,6 +88,8 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    # Django security first: HSTS/nosniff/referrer + SSL/proxy handling.
+    "django.middleware.security.SecurityMiddleware",
     "apps.core.middleware.TrustedHostCheckMiddleware",
     "apps.core.middleware.RequestIDMiddleware",
     "apps.core.middleware.SecurityHeadersMiddleware",
@@ -66,9 +97,12 @@ MIDDLEWARE = [
     "apps.core.middleware.CaseSensitiveRedirectMiddleware",
     "apps.core.middleware.TrailingSlashRedirectMiddleware",
     "apps.core.middleware.CleanQueryMiddleware",
+    # CSRF is global; stateless JSON APIs opt out explicitly via @csrf_exempt.
+    "django.middleware.csrf.CsrfViewMiddleware",
     "apps.core.middleware.OriginCheckMiddleware",
     "apps.core.middleware.RateLimitMiddleware",
     "django.middleware.gzip.GZipMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "apps.core.middleware.ConditionalGetMiddleware",
 ]
 
@@ -171,6 +205,11 @@ STATIC_URL = "/static/"
 STATICFILES_DIRS = [str(BASE_DIR / "static")]
 STATIC_ROOT = str(BASE_DIR / "var" / "static_collected")
 
+# User media (no persisted uploads today; defined so collectstatic/Nginx and
+# any future file-saving code have a stable, writable location).
+MEDIA_URL = "/media/"
+MEDIA_ROOT = str(BASE_DIR / "var" / "media")
+
 # File Upload Limits
 DATA_UPLOAD_MAX_MEMORY_SIZE = 25 * 1024 * 1024  # 25 MB
 FILE_UPLOAD_MAX_MEMORY_SIZE = 25 * 1024 * 1024
@@ -198,4 +237,37 @@ HUB_CATEGORIES = {
     "productivity-tools": ("Productivity & Utilities", "Free PDF & Productivity Tools — Converter, Password & Trackers"),
     "student-tools": ("Calculators", "Student Hub — Fast Online Math, Exam & Attendance Tools"),
     "pdf-tools": ("Productivity & Utilities", "Free PDF & Productivity Tools — Converter, Password & Trackers"),
+}
+
+# --- Logging ---------------------------------------------------------------
+# Everything goes to stderr (captured by journald via the systemd unit) as
+# one-line JSON. Request ids are attached per request; secrets are redacted
+# before a record is formatted so a stray debug log cannot leak .env values.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "filters": {
+        "request_id": {"()": "apps.core.log.RequestIDFilter"},
+        "redact": {"()": "apps.core.log.SecretRedactionFilter"},
+    },
+    "formatters": {
+        "json": {"()": "apps.core.log.JSONFormatter"},
+    },
+    "handlers": {
+        "stderr": {
+            "class": "logging.StreamHandler",
+            "stream": "ext://sys.stderr",
+            "formatter": "json",
+            "filters": ["request_id", "redact"],
+        },
+    },
+    "root": {
+        "handlers": ["stderr"],
+        "level": os.environ.get("LOG_LEVEL", "INFO").upper(),
+    },
+    "loggers": {
+        "django.request": {"handlers": ["stderr"], "level": "WARNING", "propagate": False},
+        "django.security": {"handlers": ["stderr"], "level": "WARNING", "propagate": False},
+        "gunicorn.error": {"handlers": ["stderr"], "level": "INFO", "propagate": False},
+    },
 }

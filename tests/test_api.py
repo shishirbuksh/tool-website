@@ -448,7 +448,8 @@ class TestNewRouteFeatures:
             "/api/proxy-request",
             json={"url": "http://127.0.0.1:8000/secret", "method": "GET"},
         )
-        assert resp.status_code in (400, 422)
+        # SSRF policy denials are 403; legacy 400/422 kept for compatibility.
+        assert resp.status_code in (400, 403, 422)
 
     def test_proxy_missing_url(self):
         resp = client.post(

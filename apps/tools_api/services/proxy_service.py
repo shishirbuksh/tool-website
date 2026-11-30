@@ -18,6 +18,42 @@ _proxy_executor = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_na
 _original_getaddrinfo = socket.getaddrinfo
 _dns_local = threading.local()
 
+# Explicit deny-list (belt) plus `not is_global` (braces) so new IANA special
+# ranges cannot silently become SSRF targets. Over-blocking a handful of
+# anycast addresses is acceptable for a public URL fetcher.
+_BLOCKED_V4 = tuple(
+    ipaddress.ip_network(net)
+    for net in (
+        "0.0.0.0/8",
+        "10.0.0.0/8",
+        "100.64.0.0/10",  # CGNAT
+        "127.0.0.0/8",
+        "169.254.0.0/16",  # link-local + cloud metadata
+        "172.16.0.0/12",
+        "192.0.0.0/24",
+        "192.0.2.0/24",
+        "192.168.0.0/16",
+        "198.18.0.0/15",
+        "198.51.100.0/24",
+        "203.0.113.0/24",
+        "224.0.0.0/4",  # multicast
+        "240.0.0.0/4",  # reserved
+    )
+)
+_BLOCKED_V6 = tuple(
+    ipaddress.ip_network(net)
+    for net in (
+        "::/128",
+        "::1/128",
+        "64:ff9b::/96",  # IPv4-mapped translation
+        "100::/64",
+        "2001:db8::/32",
+        "fc00::/7",  # unique local
+        "fe80::/10",  # link-local
+        "ff00::/8",  # multicast
+    )
+)
+
 
 def _patched_getaddrinfo(
     host: Any,
@@ -68,19 +104,13 @@ class ProxyService:
         # Defense-in-depth: unwrap IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1, ::ffff:169.254.169.254)
         if isinstance(ip_obj, ipaddress.IPv6Address) and getattr(ip_obj, "ipv4_mapped", None) is not None:
             ip_obj = ip_obj.ipv4_mapped
-        # Covers private/loopback/link-local + multicast/reserved/unspecified + CGNAT.
-        if str(ip_obj) in ("0.0.0.0", "::"):
+        # Explicit deny-list first (belt), then fail-closed on anything that is
+        # not globally routable (braces) so new IANA special ranges cannot slip
+        # through. Over-blocking a few anycast ranges is fine for a URL fetcher.
+        networks = _BLOCKED_V4 if isinstance(ip_obj, ipaddress.IPv4Address) else _BLOCKED_V6
+        if any(ip_obj in network for network in networks):
             return True
-        if isinstance(ip_obj, ipaddress.IPv4Address) and ip_obj in ipaddress.ip_network("100.64.0.0/10"):
-            return True
-        return (
-            ip_obj.is_private
-            or ip_obj.is_loopback
-            or ip_obj.is_link_local
-            or ip_obj.is_multicast
-            or ip_obj.is_reserved
-            or ip_obj.is_unspecified
-        )
+        return not ip_obj.is_global
 
     def _resolve_cached(self, hostname: str) -> str | None:
         # Normalize: strip brackets (IPv6 literals) + trailing dot.
@@ -164,6 +194,8 @@ class ProxyService:
             raise ValidationException("Invalid URL: missing hostname")
         if scheme not in ("http", "https"):
             raise ValidationException("Only http and https URLs are allowed")
+        if parsed_url.username or parsed_url.password:
+            raise ValidationException("URLs with embedded credentials are not allowed")
         if body and len(body) > 512_000:
             raise ValidationException("Request body exceeds 512KB limit")
 
@@ -201,6 +233,8 @@ class ProxyService:
                 raise ValidationException("Invalid URL: missing hostname")
             if cur_scheme not in ("http", "https"):
                 raise ValidationException("Only http and https URLs are allowed")
+            if parsed_current.username or parsed_current.password:
+                raise ValidationException("URLs with embedded credentials are not allowed")
 
             ip = self._resolve_cached(cur_host)
             if ip is None:

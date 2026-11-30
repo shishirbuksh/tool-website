@@ -9,19 +9,54 @@ set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_NAME="${APP_NAME:-storybrain-ai}"
+APP_USER="${APP_USER:-storybrainai}"
+APP_GROUP="${APP_GROUP:-storybrainai}"
 TIMESTAMP="$(date +%Y%m%d_%H%M%S)"
 # Use /var/backups (persistent across reboots) instead of /tmp
 BACKUP_DIR="/var/backups/${APP_NAME}_backup_${TIMESTAMP}"
+
+PY="$APP_DIR/venv/bin/python"
+PIP="$APP_DIR/venv/bin/pip"
+DJANGO_SETTINGS_MODULE="${DJANGO_SETTINGS_MODULE:-config.settings.production}"
+export DJANGO_SETTINGS_MODULE
+
+# Root running git in a storybrainai-owned repo triggers "detected dubious
+# ownership" unless the path is explicitly trusted.
+git config --global --add safe.directory "$APP_DIR" 2>/dev/null || true
+
+MODE="deploy"
+FORCE_RESTART=0
+FORCE_RELOAD=0
+NO_PULL=0
+ENV_BEFORE=""
+CONF_BEFORE=""
+NEED_RESTART=0
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; NC='\033[0m'
 log_info()  { echo -e "${GREEN}[INFO]${NC}  $1"; }
 log_warn()  { echo -e "${YELLOW}[WARN]${NC}  $1"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $1"; }
 
-# Activate venv if present
-if [ -f "$APP_DIR/venv/bin/activate" ]; then
-    source "$APP_DIR/venv/bin/activate"
-fi
+# Run a command as the app user with a deterministic production environment.
+# Never pip/collectstatic as root: root-owned files break later deploys and the
+# service user cannot write them.
+run_as_app() {
+    if ! id "$APP_USER" >/dev/null 2>&1; then
+        log_error "User '$APP_USER' does not exist. Create it (CloudPanel does this) or set APP_USER."
+        return 1
+    fi
+    local envs=(
+        "DJANGO_SETTINGS_MODULE=$DJANGO_SETTINGS_MODULE"
+        "PYTHONUNBUFFERED=1"
+        "PYTHONDONTWRITEBYTECODE=1"
+        "U2NET_HOME=$APP_DIR/.u2net"
+    )
+    if [ "$(id -un)" = "$APP_USER" ]; then
+        env "${envs[@]}" "$@"
+    else
+        sudo -u "$APP_USER" -H env "${envs[@]}" "$@"
+    fi
+}
 
 # ─── Helpers ──────────────────────────────────────────────
 
@@ -102,9 +137,9 @@ HEAVY_CV2="opencv-python-headless==4.10.0.84"
 HEAVY_PROPHET="prophet==1.1.7"
 
 install_python() {
-    log_info "Installing Python core dependencies..."
-    pip install -q --no-cache-dir -r "$APP_DIR/requirements.txt"
-    
+    log_info "Installing Python core dependencies (as $APP_USER)..."
+    run_as_app "$PIP" install -q --no-cache-dir -r "$APP_DIR/requirements.txt"
+
     # Check total system memory to avoid OOM killer on low-RAM VPS (<= 1.5GB)
     local total_mem_kb=0
     if [ -f /proc/meminfo ]; then
@@ -119,33 +154,32 @@ install_python() {
         log_warn "To force install (if 2GB+ swap is enabled), deploy with: INSTALL_HEAVY_ML=true sudo bash deploy.sh"
     else
         # Install heavy optional dependencies (pinned for reproducibility)
-        if ! python3 -c "import rembg" 2>/dev/null; then
+        if ! run_as_app "$PY" -c "import rembg" 2>/dev/null; then
             log_info "Installing heavy optional dependency: $HEAVY_REMBG"
-            pip install -q --no-cache-dir "$HEAVY_REMBG" || log_warn "rembg install failed — falling back to pure Python"
+            run_as_app "$PIP" install -q --no-cache-dir "$HEAVY_REMBG" || log_warn "rembg install failed — falling back to pure Python"
         fi
 
         # Install opencv for watermark remover
-        if ! python3 -c "import cv2" 2>/dev/null; then
+        if ! run_as_app "$PY" -c "import cv2" 2>/dev/null; then
             log_info "Installing OpenCV ($HEAVY_CV2)..."
-            pip install -q --no-cache-dir "$HEAVY_CV2" || log_warn "OpenCV install failed — falling back to pure Python"
+            run_as_app "$PIP" install -q --no-cache-dir "$HEAVY_CV2" || log_warn "OpenCV install failed — falling back to pure Python"
         fi
 
         # Install prophet for crypto forecasting (optional, CPU-heavy)
-        if ! python3 -c "import prophet" 2>/dev/null; then
+        if ! run_as_app "$PY" -c "import prophet" 2>/dev/null; then
             log_info "Installing heavy optional dependency: $HEAVY_PROPHET"
-            pip install -q --no-cache-dir "$HEAVY_PROPHET" || log_warn "prophet install failed — crypto endpoints will use missing-deps path"
+            run_as_app "$PIP" install -q --no-cache-dir "$HEAVY_PROPHET" || log_warn "prophet install failed — crypto endpoints will use missing-deps path"
         fi
 
         # Pre-download rembg models using curl to avoid ONNX RAM spike
-        if python3 -c "import rembg" 2>/dev/null; then
+        if run_as_app "$PY" -c "import rembg" 2>/dev/null; then
             log_info "Pre-downloading rembg models via curl to save RAM..."
-            export U2NET_HOME="$APP_DIR/.u2net"
-            mkdir -p "$U2NET_HOME"
-            if [ ! -f "$U2NET_HOME/u2net.onnx" ]; then
-                curl -L -s -o "$U2NET_HOME/u2net.onnx" "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2net.onnx" || true
+            run_as_app mkdir -p "$APP_DIR/.u2net"
+            if [ ! -f "$APP_DIR/.u2net/u2net.onnx" ]; then
+                run_as_app curl -L -s -o "$APP_DIR/.u2net/u2net.onnx" "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2net.onnx" || true
             fi
-            if [ ! -f "$U2NET_HOME/u2netp.onnx" ]; then
-                curl -L -s -o "$U2NET_HOME/u2netp.onnx" "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx" || true
+            if [ ! -f "$APP_DIR/.u2net/u2netp.onnx" ]; then
+                run_as_app curl -L -s -o "$APP_DIR/.u2net/u2netp.onnx" "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx" || true
             fi
         fi
     fi
@@ -196,6 +230,10 @@ backup_current() {
 }
 
 pull_latest() {
+    if [ "$NO_PULL" = "1" ]; then
+        log_info "--no-pull: skipping git fetch/reset"
+        return
+    fi
     if [ ! -d "$APP_DIR/.git" ]; then
         log_warn "No .git found — skipping git pull"
         return
@@ -215,21 +253,66 @@ pull_latest() {
     log_info "Updated to $(git -C "$APP_DIR" log -1 --format='%h %s')"
 }
 
+# ─── Reload vs restart detection ──────────────────────────
+# A HUP reload keeps the master process, so systemd never re-reads
+# EnvironmentFile (.env). Only a full restart picks up .env/gunicorn changes.
+env_fingerprint() {
+    # Ignore APP_VERSION: it changes every deploy and must not force a restart.
+    if [ -f "$APP_DIR/.env" ]; then
+        { grep -v '^APP_VERSION=' "$APP_DIR/.env" || true; } | sha256sum | awk '{print $1}'
+    else
+        echo "none"
+    fi
+}
+
+conf_fingerprint() {
+    sha256sum "$APP_DIR/gunicorn_conf.py" 2>/dev/null | awk '{print $1}' || true
+}
+
+capture_pre_deploy_state() {
+    ENV_BEFORE="$(env_fingerprint)"
+    CONF_BEFORE="$(conf_fingerprint)"
+}
+
+compute_restart_need() {
+    NEED_RESTART=0
+    if [ "$FORCE_RELOAD" = "1" ]; then
+        NEED_RESTART=0
+        return 0
+    fi
+    [ "$ENV_BEFORE" != "$(env_fingerprint)" ] && NEED_RESTART=1
+    [ "$CONF_BEFORE" != "$(conf_fingerprint)" ] && NEED_RESTART=1
+    [ "$FORCE_RESTART" = "1" ] && NEED_RESTART=1
+    return 0
+}
+
+apply_service_change() {
+    if [ "$NEED_RESTART" = "1" ]; then
+        log_info "Environment/gunicorn config changed — full restart (re-reads .env)"
+        sudo systemctl restart "$APP_NAME"
+    else
+        log_info "Code-only deploy — graceful reload (HUP)"
+        sudo systemctl reload-or-restart "$APP_NAME"
+    fi
+}
+
 restart_service() {
     if command -v systemctl >/dev/null 2>&1 && [ -f "/etc/systemd/system/$APP_NAME.service" ]; then
-        log_info "Updating and restarting systemd service..."
+        log_info "Updating systemd unit (if changed)..."
         local fixed=$(fix_service_paths)
         if [ -n "$fixed" ]; then
-            sudo cp "$fixed" /etc/systemd/system/$APP_NAME.service
-            sudo systemctl daemon-reload
+            # Only rewrite when content actually differs (avoids needless daemon-reload).
+            if ! cmp -s "$fixed" "/etc/systemd/system/$APP_NAME.service"; then
+                sudo cp "$fixed" "/etc/systemd/system/$APP_NAME.service"
+                sudo systemctl daemon-reload
+                # cgroup limits/ExecStart changes only apply on a full restart.
+                NEED_RESTART=1
+            fi
             rm -f "$fixed"
         fi
-        # NOTE: code/venv/.env changes require fresh workers — EnvironmentFile is
-        # NOT re-read on HUP, so always restart here. HUP (ExecReload) is reserved
-        # for manual zero-downtime reloads when only request handling needs a nudge.
-        sudo systemctl restart "$APP_NAME"
-        log_info "Service restarted."
-        # Install + reload Caddy from the repo file with variable substitution.
+        apply_service_change
+        log_info "Service updated."
+        # Optional Caddy path (kept for non-CloudPanel hosts; no-op elsewhere).
         if [ -f "$APP_DIR/Caddyfile" ] && command -v caddy >/dev/null 2>&1; then
             local caddy_domain="${CADDY_DOMAIN:-storybrainai.com}"
             local caddy_static="${CADDY_STATIC_ROOT:-$APP_DIR/static}"
@@ -258,8 +341,19 @@ restart_service() {
     fi
 }
 
+# Django release steps: fail the deploy (and roll back) on any problem.
+django_release_steps() {
+    log_info "Django deploy checks (settings=$DJANGO_SETTINGS_MODULE)..."
+    run_as_app "$PY" "$APP_DIR/manage.py" check --deploy
+    log_info "Applying migrations..."
+    run_as_app "$PY" "$APP_DIR/manage.py" migrate --noinput
+    log_info "Collecting static files..."
+    run_as_app "$PY" "$APP_DIR/manage.py" collectstatic --noinput --clear
+    log_info "Django checks, migrations and collectstatic complete."
+}
+
 health_check() {
-    # Gunicorn binds $HOST:$PORT (default 127.0.0.1:8090 — Caddy-only). Dial 127.0.0.1
+    # Gunicorn binds $HOST:$PORT (default 127.0.0.1:8090, Nginx-only). Dial 127.0.0.1
     # when HOST is a wildcard (0.0.0.0/::) since wildcards aren't dialable.
     local host="${HOST:-127.0.0.1}"
     local port="${PORT:-8090}"
@@ -282,16 +376,22 @@ health_check() {
             if [ "$ok" -eq 3 ]; then
                 # Confirm deployed version is serving (catches HUP/.env staleness).
                 served="$(curl -sf --max-time 5 "http://$dial_host:$port/versionz" 2>/dev/null | python3 -c "import json,sys; print(json.load(sys.stdin).get('version',''))" 2>/dev/null || true)"
-                log_info "Application is healthy! ✓ (healthz + 3x readyz ${served})"
-                # Via Caddy: ensures reverse_proxy + TLS path works, not just gunicorn.
-                # Non-fatal if Caddy isn't running locally (e.g. dev), fatal in prod setup.
-                caddy_host="${CADDY_DOMAIN:-www.storybrainai.com}"
-                if command -v caddy >/dev/null 2>&1 || curl -sf --max-time 3 http://127.0.0.1/healthz -H "Host: $caddy_host" >/dev/null 2>&1; then
-                    if curl -sf --max-time 5 -H "Host: $caddy_host" "http://127.0.0.1/healthz" >/dev/null 2>&1; then
-                        log_info "Caddy path healthy ✓ (via 127.0.0.1 Host=$caddy_host)"
-                    else
-                        log_warn "Direct gunicorn healthy but Caddy path failed (Host=$caddy_host) — check Caddy/service"
-                    fi
+                if [ -n "${APP_VERSION:-}" ] && [ -n "$served" ] && [ "$served" != "$APP_VERSION" ]; then
+                    log_error "Version mismatch: served=$served expected=$APP_VERSION (stale workers?)"
+                    return 1
+                fi
+                if ! curl -sf --max-time 5 "http://$dial_host:$port/" >/dev/null 2>&1; then
+                    log_error "Homepage / failed on $dial_host:$port"
+                    return 1
+                fi
+                log_info "Application is healthy! ✓ (healthz + 3x readyz + / ${served})"
+                # Via the real proxy (Nginx/CloudPanel): verifies the vhost and
+                # proxy headers, not just gunicorn. Non-fatal if no local vhost.
+                local proxy_host="${CADDY_DOMAIN:-www.storybrainai.com}"
+                if curl -sf --max-time 3 -H "Host: $proxy_host" "http://127.0.0.1/healthz" >/dev/null 2>&1; then
+                    log_info "Proxy path healthy ✓ (via 127.0.0.1 Host=$proxy_host)"
+                else
+                    log_warn "Direct gunicorn healthy but proxy path not reachable (Host=$proxy_host) — check Nginx"
                 fi
                 return 0
             fi
@@ -304,12 +404,24 @@ health_check() {
 }
 
 setup_venv() {
+    # The venv must be owned by the app user: root-owned site-packages break
+    # `sudo -u storybrainai pip install` on the next deploy.
+    if id "$APP_USER" >/dev/null 2>&1; then
+        chown "$APP_USER:$APP_GROUP" "$APP_DIR" 2>/dev/null || true
+        if [ -d "$APP_DIR/venv" ] && [ "$(stat -c %U "$APP_DIR/venv" 2>/dev/null)" != "$APP_USER" ]; then
+            chown -R "$APP_USER:$APP_GROUP" "$APP_DIR/venv" 2>/dev/null || true
+        fi
+        # rembg downloads models as the app user; a root-owned dir would fail silently.
+        if [ -d "$APP_DIR/.u2net" ] && [ "$(stat -c %U "$APP_DIR/.u2net" 2>/dev/null)" != "$APP_USER" ]; then
+            chown -R "$APP_USER:$APP_GROUP" "$APP_DIR/.u2net" 2>/dev/null || true
+        fi
+    fi
     if [ ! -d "$APP_DIR/venv" ]; then
-        log_info "Creating Python virtual environment..."
-        python3 -m venv "$APP_DIR/venv"
+        log_info "Creating Python virtual environment (as $APP_USER)..."
+        run_as_app python3 -m venv "$APP_DIR/venv"
     fi
     # Ensure modern pip (fixes old CVEs) without reinstalling world.
-    "$APP_DIR/venv/bin/pip" install -q --upgrade pip 2>/dev/null || true
+    run_as_app "$PIP" install -q --upgrade pip 2>/dev/null || true
 }
 
 setup_env_file() {
@@ -378,35 +490,62 @@ setup_systemd() {
 
 setup_permissions() {
     log_info "Ensuring required directories exist..."
-    mkdir -p "$APP_DIR/var/data" "$APP_DIR/.u2net" /var/log/caddy
-    # Static must stay world-readable for Caddy/Nginx (UMask 022 in unit ensures 644/755).
+    mkdir -p "$APP_DIR/var/data" "$APP_DIR/var/static_collected" "$APP_DIR/var/media" "$APP_DIR/.u2net"
+    # Static must stay world-readable for Nginx (UMask 022 in unit ensures 644/755).
     chmod 755 "$APP_DIR" "$APP_DIR/static" 2>/dev/null || true
     # CloudPanel creates a default placeholder index.html on site creation.
     # Remove it so Nginx never serves it directly instead of proxying to Django.
     if [ -f "$APP_DIR/index.html" ]; then
         rm -f "$APP_DIR/index.html"
     fi
-    
-    if id "storybrainai" >/dev/null 2>&1; then
-        log_info "Fixing permissions (chown storybrainai:storybrainai)..."
-        chown -R storybrainai:storybrainai "$APP_DIR/var" "$APP_DIR/.u2net"
-        chown -R storybrainai:storybrainai "$APP_DIR"
+
+    if id "$APP_USER" >/dev/null 2>&1; then
+        log_info "Fixing ownership ($APP_USER:$APP_GROUP)..."
+        # Own the writable/content tree only. Do NOT walk venv or .u2net on every
+        # deploy (slow, and can disturb exec bits on the 1GB+ model dir).
+        chown -R "$APP_USER:$APP_GROUP" \
+            "$APP_DIR/var" "$APP_DIR/static" "$APP_DIR/templates" \
+            "$APP_DIR/apps" "$APP_DIR/scripts" 2>/dev/null || true
+        [ -d "$APP_DIR/data" ] && chown -R "$APP_USER:$APP_GROUP" "$APP_DIR/data" 2>/dev/null || true
+        chown "$APP_USER:$APP_GROUP" \
+            "$APP_DIR" "$APP_DIR/.env" "$APP_DIR/gunicorn_conf.py" "$APP_DIR/deploy.sh" 2>/dev/null || true
+
+        # Fix venv/.u2net ownership only when wrong — preserves modes.
+        [ "$(stat -c %U "$APP_DIR/venv" 2>/dev/null)" = "$APP_USER" ] || \
+            chown -R "$APP_USER:$APP_GROUP" "$APP_DIR/venv" 2>/dev/null || true
+        [ "$(stat -c %U "$APP_DIR/.u2net" 2>/dev/null)" = "$APP_USER" ] || \
+            chown -R "$APP_USER:$APP_GROUP" "$APP_DIR/.u2net" 2>/dev/null || true
+
+        chmod 600 "$APP_DIR/.env" 2>/dev/null || true
         chmod 755 "$APP_DIR/static" 2>/dev/null || true
         find "$APP_DIR/static" -type d -exec chmod 755 {} + 2>/dev/null || true
         find "$APP_DIR/static" -type f -exec chmod 644 {} + 2>/dev/null || true
-        # Allow Caddy to read static via group/other read (UMask 022 already ensures this).
-        if id "caddy" >/dev/null 2>&1; then
-            setfacl -m u:caddy:rX -R "$APP_DIR/static" 2>/dev/null || true
+        # Allow the web server user (www-data under CloudPanel/Nginx) to read static.
+        if id "www-data" >/dev/null 2>&1 && command -v setfacl >/dev/null 2>&1; then
+            setfacl -m u:www-data:rX -R "$APP_DIR/static" 2>/dev/null || true
         fi
-    fi
-    # Caddy log dir ownership
-    if id "caddy" >/dev/null 2>&1; then
-        chown -R caddy:caddy /var/log/caddy 2>/dev/null || true
     fi
 }
 
 
 
+
+write_version_file() {
+    # The version lives outside .env: systemd only re-reads EnvironmentFile on a
+    # full restart, so a HUP reload would otherwise report a stale SHA. A file is
+    # read fresh by every new worker.
+    APP_VERSION="$(git -C "$APP_DIR" rev-parse --short HEAD 2>/dev/null || date +%s)"
+    mkdir -p "$APP_DIR/var"
+    printf '%s\n' "$APP_VERSION" > "$APP_DIR/var/APP_VERSION"
+    chown "$APP_USER:$APP_GROUP" "$APP_DIR/var/APP_VERSION" 2>/dev/null || true
+    # Remove any legacy APP_VERSION from .env: an exported value would win over
+    # the file in settings and defeat the reload-safe version reporting.
+    if [ -f "$APP_DIR/.env" ] && grep -q '^APP_VERSION=' "$APP_DIR/.env" 2>/dev/null; then
+        sed -i '/^APP_VERSION=/d' "$APP_DIR/.env"
+    fi
+    export APP_VERSION
+    log_info "Deployed version: $APP_VERSION"
+}
 
 cleanup_backup() {
     if [ -d "$BACKUP_DIR" ] && [ -f "$BACKUP_DIR/.backup_complete" ]; then
@@ -436,18 +575,36 @@ purge_old_backups() {
 }
 # ─── Main ──────────────────────────────────────────────────
 
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --setup)   MODE=setup ;;
+        --restart) FORCE_RESTART=1 ;;
+        --reload)  FORCE_RELOAD=1 ;;
+        --no-pull) NO_PULL=1 ;;
+        -h|--help)
+            echo "Usage: $0 [--setup|--restart|--reload|--no-pull]"
+            exit 0 ;;
+        *)
+            log_error "Unknown option: $1"
+            echo "Usage: $0 [--setup|--restart|--reload|--no-pull]"
+            exit 2 ;;
+    esac
+    shift
+done
+
 cd "$APP_DIR"
 
-if [ "${1:-}" = "--setup" ]; then
+if [ "$MODE" = "setup" ]; then
     log_info "=== First-time setup ==="
     ensure_system_deps
     setup_venv
-    source "$APP_DIR/venv/bin/activate"
     setup_env_file
     install_python
     build_rust
     build_frontend
+    write_version_file
     setup_permissions
+    django_release_steps
     setup_systemd
     health_check
     log_info "=== Setup complete! ==="
@@ -460,25 +617,17 @@ trap cleanup_backup ERR
 
 ensure_system_deps
 setup_venv
-source "$APP_DIR/venv/bin/activate"
 setup_env_file
+capture_pre_deploy_state
 backup_current   # <-- backup BEFORE pulling so we can rollback to known-good
 pull_latest
 install_python
 build_rust
 build_frontend
-# Export the deployed commit SHA so the app can report its version,
-# and persist it to .env atomically so systemd workers (EnvironmentFile=.env) see it.
-export APP_VERSION
-APP_VERSION="$(git -C "$APP_DIR" rev-parse --short HEAD 2>/dev/null || date +%s)"
-if [ -f "$APP_DIR/.env" ]; then
-    tmp_env="$(mktemp)"
-    grep -v "^APP_VERSION=" "$APP_DIR/.env" > "$tmp_env" || true
-    echo "APP_VERSION=$APP_VERSION" >> "$tmp_env"
-    mv "$tmp_env" "$APP_DIR/.env"
-    chmod 600 "$APP_DIR/.env" || true
-fi
+write_version_file
 setup_permissions
+django_release_steps
+compute_restart_need
 restart_service
 health_check
 

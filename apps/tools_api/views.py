@@ -9,7 +9,8 @@ import logging
 from urllib.parse import quote
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
-from apps.core.exceptions import AppException
+from django.views.decorators.csrf import csrf_exempt
+from apps.core.exceptions import AppException, ValidationException
 from apps.tools_api.services.image_service import ImageService
 from apps.tools_api.services.pdf_service import PDFService
 from apps.tools_api.services.crypto_service import CryptoService
@@ -25,7 +26,12 @@ _proxy_service = ProxyService(settings)
 _youtube_service = YouTubeService(settings)
 _ORIG_PROXY_EXECUTE = ProxyService.execute
 
+# Stateless public JSON APIs: no cookies or sessions are used, so CSRF tokens
+# are not applicable. They remain protected by OriginCheckMiddleware
+# (same-origin Origin/Referer), RateLimitMiddleware, and per-service validation.
 
+
+@csrf_exempt
 def remove_background_view(request):
     if request.method != "POST":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
@@ -47,6 +53,7 @@ def remove_background_view(request):
         return JsonResponse({"detail": "Background removal failed"}, status=500)
 
 
+@csrf_exempt
 def remove_watermark_view(request):
     if request.method != "POST":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
@@ -67,6 +74,7 @@ def remove_watermark_view(request):
         return JsonResponse({"detail": "Watermark removal failed"}, status=500)
 
 
+@csrf_exempt
 def convert_to_pdf_view(request):
     if request.method != "POST":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
@@ -158,6 +166,7 @@ def job_status_view(request, job_id):
     })
 
 
+@csrf_exempt
 def contact_view(request):
     if request.method != "POST":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
@@ -175,6 +184,7 @@ def contact_view(request):
     return JsonResponse({"status": "ok"})
 
 
+@csrf_exempt
 def generate_nft_view(request):
     if request.method != "POST":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
@@ -206,6 +216,7 @@ def crypto_predict_view(request):
         return JsonResponse({"detail": "Prediction failed"}, status=500)
 
 
+@csrf_exempt
 def proxy_request_view(request):
     if request.method != "POST":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
@@ -238,11 +249,17 @@ def proxy_request_view(request):
             )
             data = asyncio.run(res) if inspect.isawaitable(res) else res
         return JsonResponse(data)
+    except ValidationException as e:
+        # SSRF blocks are a policy decision (403); malformed/unsupported input
+        # is a client error (400). Never log the full URL: it may carry secrets.
+        status = 403 if "internal networks" in e.detail else 400
+        logger.warning("Proxy request rejected (%s): %s", status, e.detail)
+        return JsonResponse({"detail": e.detail}, status=status)
     except AppException as e:
-        logger.warning("Proxy request error for %s: %s", url, e.detail)
+        logger.warning("Proxy request error (%s): %s", e.status_code, e.detail)
         return JsonResponse({"detail": e.detail}, status=e.status_code)
     except Exception:
-        logger.exception("Proxy request failed for %s", url)
+        logger.exception("Proxy request failed")
         return JsonResponse({"detail": "Proxy request failed"}, status=500)
 
 

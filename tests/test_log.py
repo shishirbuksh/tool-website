@@ -101,3 +101,26 @@ class TestRequestIDContext:
         record = logging.LogRecord("t", logging.INFO, "", 0, "msg", (), None)
         output = json.loads(formatter.format(record))
         assert "request_id" not in output
+
+
+class TestSecretRedactionFilter:
+    def _redact(self, message: str) -> str:
+        from apps.core.log import SecretRedactionFilter
+
+        record = logging.LogRecord("t", logging.INFO, "", 0, message, (), None)
+        SecretRedactionFilter().filter(record)
+        return record.getMessage()
+
+    def test_redacts_env_style_secrets(self):
+        out = self._redact("SECRET_KEY=abc123 PASSWORD: hunter2")
+        assert "abc123" not in out
+        assert "hunter2" not in out
+        assert "SECRET_KEY=***" in out
+
+    def test_redacts_url_credentials(self):
+        out = self._redact("fetching https://user:pass@example.com/path")
+        assert "user:pass" not in out
+        assert "https://***:***@example.com/path" in out
+
+    def test_leaves_plain_messages(self):
+        assert self._redact("hello world") == "hello world"

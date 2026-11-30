@@ -284,10 +284,16 @@ class RateLimitMiddleware:
         self._lock = threading.Lock()
 
     def _client_ip(self, request) -> str:
+        # Nginx sets X-Real-IP from $remote_addr (not client-controlled).
+        # X-Forwarded-For is client-appendable, so only trust its LAST hop
+        # (the proxy that Nginx appended) as a fallback.
+        real = (request.headers.get("x-real-ip") or "").strip()
+        if real:
+            return real
         xff = request.META.get("HTTP_X_FORWARDED_FOR", "")
         if xff:
-            return xff.split(",")[0].strip()
-        return (request.headers.get("x-real-ip") or request.META.get("REMOTE_ADDR") or "unknown").strip()
+            return xff.split(",")[-1].strip()
+        return (request.META.get("REMOTE_ADDR") or "unknown").strip()
 
     def __call__(self, request):
         path = request.path
