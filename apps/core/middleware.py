@@ -15,6 +15,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.http import HttpResponse, HttpResponseNotModified, HttpResponsePermanentRedirect, JsonResponse
 
+from apps.core.client_ip import get_client_ip
 from apps.core.log import reset_request_id, set_request_id
 
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9-]{1,64}$")
@@ -284,16 +285,10 @@ class RateLimitMiddleware:
         self._lock = threading.Lock()
 
     def _client_ip(self, request) -> str:
-        # Nginx sets X-Real-IP from $remote_addr (not client-controlled).
-        # X-Forwarded-For is client-appendable, so only trust its LAST hop
-        # (the proxy that Nginx appended) as a fallback.
-        real = (request.headers.get("x-real-ip") or "").strip()
-        if real:
-            return real
-        xff = request.META.get("HTTP_X_FORWARDED_FOR", "")
-        if xff:
-            return xff.split(",")[-1].strip()
-        return (request.META.get("REMOTE_ADDR") or "unknown").strip()
+        # Cloudflare puts the visitor IP in CF-Connecting-IP while X-Real-IP is
+        # only the edge address; client_ip resolves that safely (trusting the
+        # CF header solely when the hop really is a Cloudflare edge).
+        return get_client_ip(request)
 
     def __call__(self, request):
         path = request.path

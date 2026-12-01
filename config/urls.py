@@ -8,15 +8,8 @@ from django.conf import settings
 from django.http import FileResponse, HttpResponse, JsonResponse
 from django.urls import include, path
 
-
-def _is_internal(request) -> bool:
-    remote_addr = request.META.get("REMOTE_ADDR", "").strip()
-    if remote_addr in ("127.0.0.1", "::1"):
-        real_ip = (request.headers.get("x-real-ip") or request.META.get("HTTP_X_REAL_IP", "")).strip()
-        if real_ip:
-            return real_ip in ("127.0.0.1", "::1", "localhost")
-        return True
-    return False
+from apps.core.client_ip import get_client_ip
+from apps.core.client_ip import is_internal_request as _is_internal
 
 
 def healthz(request):
@@ -37,7 +30,15 @@ def metrics_view(request):
 
 
 def versionz(request):
-    return JsonResponse({"version": getattr(settings, "APP_VERSION", "1.0.0")})
+    # client_ip is the caller's own address as resolved through Cloudflare
+    # (see apps/core/client_ip.py). Safe to return: a forged header can only
+    # ever make a caller see a value they themselves supplied.
+    return JsonResponse(
+        {
+            "version": getattr(settings, "APP_VERSION", "1.0.0"),
+            "client_ip": get_client_ip(request),
+        }
+    )
 
 
 def favicon_ico(request):

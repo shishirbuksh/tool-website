@@ -69,6 +69,19 @@ CORS_ORIGINS = env.list("CORS_ORIGINS", default=["https://www.storybrainai.com",
 USE_X_FORWARDED_HOST = True
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
+# --- Real client IP (Cloudflare -> Nginx -> Gunicorn) ---
+# Nginx's X-Real-IP is the Cloudflare edge address, so every visitor behind one
+# edge would share a single rate-limit bucket. CF-Connecting-IP carries the real
+# visitor but is spoofable if the origin is reachable directly, so it is only
+# trusted when the immediate hop is a Cloudflare edge (or a listed proxy).
+# See apps/core/client_ip.py. Set TRUST_CLOUDFLARE=false when no CDN is in use.
+TRUST_CLOUDFLARE = env.bool("TRUST_CLOUDFLARE", default=True)
+# Extra ranges to treat as Cloudflare (another CDN / load balancer).
+CLOUDFLARE_EXTRA_CIDRS = env.list("CLOUDFLARE_EXTRA_CIDRS", default=[])
+# Non-loopback proxies allowed to set forwarding headers. Loopback is always
+# trusted in code because it cannot be spoofed over the network.
+TRUSTED_PROXY_CIDRS = env.list("TRUSTED_PROXY_CIDRS", default=[])
+
 CSRF_TRUSTED_ORIGINS = env.list(
     "CSRF_TRUSTED_ORIGINS",
     default=["https://www.storybrainai.com", "https://storybrainai.com"],
