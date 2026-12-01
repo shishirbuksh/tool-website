@@ -64,98 +64,114 @@
 {% endblock %}
 {% block content %}
 {{ tool_hero_section("sliders", "CSS Filter Studio", "CSS FILTER", "GENERATOR", seo_data.description if seo_data else "Apply and preview CSS filter and backdrop-filter effects — blur, brightness, contrast, grayscale, hue-rotate, saturate, and drop-shadow.") }}
-<div x-data="filterGenerator()" class="container-site px-4 pb-24">
+<div x-data="filterGenerator()" @mousemove.window="onDrag($event)" @mouseup.window="stopDrag()" @touchmove.window="onTouchDrag($event)" @touchend.window="stopDrag()" class="container-site px-4 pb-24">
   <div class="grid grid-cols-1 lg:grid-cols-5 gap-8">
     <div class="lg:col-span-2 space-y-6">
       <div class="cfg-card">
         <label class="cfg-label">Filter Controls</label>
-        <div id="cfgFilters"></div>
+        <div id="cfgFilters">
+          <template x-for="f in filters" :key="f.id">
+            <div class="cfg-filt" :class="{'disabled': !f.enabled}">
+              <div class="f-header">
+                <label><input type="checkbox" class="cfg-toggle" x-model="f.enabled" @change="stopAnim()"> <span x-text="f.label"></span></label>
+                <span x-text="formatVal(f)"></span>
+              </div>
+              <div class="cfg-slider-row">
+                <input type="range" :min="f.min" :max="f.max" :step="f.step" x-model.number="f.val" :disabled="!f.enabled" @input="stopAnim()" :aria-label="f.label">
+              </div>
+            </div>
+          </template>
+        </div>
       </div>
       <div class="cfg-card">
         <label class="cfg-label">Drop Shadow</label>
         <div class="flex items-center gap-2 mb-2">
           <label class="flex items-center gap-1.5 cursor-pointer">
-            <input type="checkbox" class="toggle toggle-primary toggle-xs" id="cfgDsEnable">
+            <input type="checkbox" id="cfgDsEnable" class="toggle toggle-primary toggle-xs" x-model="ds.enabled" @change="stopAnim()">
             <span class="text-[10px] font-bold opacity-40">Enable</span>
           </label>
         </div>
-        <div id="cfgDsControls" class="space-y-1" style="opacity:.5;pointer-events:none">
+        <div class="space-y-1" :style="ds.enabled ? 'opacity:1;pointer-events:auto' : 'opacity:.5;pointer-events:none'">
           <div class="cfg-ds-row">
             <label>X</label>
-            <input type="range" id="cfgDsX" min="-20" max="20" value="4" step="1" class="cfg-ds-slider" aria-label="Drop shadow X offset">
-            <span class="ds-val" id="cfgDsValX">4</span>
+            <input type="range" min="-20" max="20" step="1" x-model.number="ds.x" @input="stopAnim()" class="cfg-ds-slider" aria-label="Drop shadow X offset">
+            <span class="ds-val" x-text="ds.x">4</span>
             <label style="min-width:12px">Y</label>
-            <input type="range" id="cfgDsY" min="-20" max="20" value="4" step="1" class="cfg-ds-slider" aria-label="Drop shadow Y offset">
-            <span class="ds-val" id="cfgDsValY">4</span>
+            <input type="range" min="-20" max="20" step="1" x-model.number="ds.y" @input="stopAnim()" class="cfg-ds-slider" aria-label="Drop shadow Y offset">
+            <span class="ds-val" x-text="ds.y">4</span>
           </div>
           <div class="cfg-ds-row">
             <label>BL</label>
-            <input type="range" id="cfgDsBlur" min="0" max="40" value="8" step="1" class="cfg-ds-slider" aria-label="Drop shadow blur">
-            <span class="ds-val" id="cfgDsValBlur">8</span>
+            <input type="range" min="0" max="40" step="1" x-model.number="ds.blur" @input="stopAnim()" class="cfg-ds-slider" aria-label="Drop shadow blur">
+            <span class="ds-val" x-text="ds.blur">8</span>
             <label style="min-width:24px">COL</label>
-            <input type="color" id="cfgDsColor" value="#000000" style="width:28px;height:24px;border-radius:4px;border:1px solid var(--color-base-300);padding:1px;cursor:pointer;background:none;flex-shrink:0" aria-label="Drop shadow color">
+            <input type="color" x-model="ds.color" @input="stopAnim()" style="width:28px;height:24px;border-radius:4px;border:1px solid var(--color-base-300);padding:1px;cursor:pointer;background:none;flex-shrink:0" aria-label="Drop shadow color">
           </div>
         </div>
       </div>
       <div class="cfg-card">
         <label class="cfg-label">Presets</label>
-        <div class="cfg-pill-wrap" id="cfgPresets">
-          <button class="cfg-pill" data-preset="glass" type="button">Blurred Glass</button>
-          <button class="cfg-pill" data-preset="duotone" type="button">Duotone Shock</button>
-          <button class="cfg-pill" data-preset="vintage" type="button">Vintage Warm</button>
-          <button class="cfg-pill" data-preset="hdr" type="button">Cool HDR</button>
-          <button class="cfg-pill" data-preset="noir" type="button">Noir</button>
-          <button class="cfg-pill" data-preset="glow" type="button">Soft Glow</button>
-          <button class="cfg-pill" data-preset="invert" type="button">Invert Art</button>
-          <button class="cfg-pill" data-preset="vivid" type="button">Vivid</button>
+        <div id="cfgPresets" class="cfg-pill-wrap">
+          <template x-for="p in presetList" :key="p.id">
+            <button type="button" class="cfg-pill" :class="{'on': activePreset === p.id}" @click="applyPreset(p.id)" x-text="p.label"></button>
+          </template>
         </div>
       </div>
       <div class="cfg-card">
         <label class="cfg-label">Mode</label>
         <label class="flex items-center gap-2 cursor-pointer">
           <span class="text-[10px] font-bold opacity-40">Filter</span>
-          <input type="checkbox" class="toggle toggle-primary toggle-xs" id="cfgBackdropMode">
+          <input type="checkbox" class="toggle toggle-primary toggle-xs" x-model="backdrop" @change="stopAnim()">
           <span class="text-[10px] font-bold opacity-40">Backdrop</span>
         </label>
       </div>
       <div class="cfg-card">
         <label class="cfg-label">Background</label>
         <div class="flex gap-2">
-          <button class="cfg-bg-btn light on" data-bg="light" type="button" title="Light background"></button>
-          <button class="cfg-bg-btn dark" data-bg="dark" type="button" title="Dark background"></button>
-          <button class="cfg-bg-btn gradient" data-bg="gradient" type="button" title="Gradient background"></button>
-          <button class="cfg-bg-btn checker" data-bg="checker" type="button" title="Checkerboard"></button>
-          <input type="file" id="cfgUploadInput" accept="image/*" hidden>
-          <label for="cfgUploadInput" class="cfg-bg-btn" style="cursor:pointer;font-size:16px;line-height:28px;text-align:center" title="Upload your own image">&#128247;</label>
+          <button type="button" class="cfg-bg-btn light" :class="{'on': bg === 'light'}" @click="setBg('light')" title="Light background"></button>
+          <button type="button" class="cfg-bg-btn dark" :class="{'on': bg === 'dark'}" @click="setBg('dark')" title="Dark background"></button>
+          <button type="button" class="cfg-bg-btn gradient" :class="{'on': bg === 'gradient'}" @click="setBg('gradient')" title="Gradient background"></button>
+          <button type="button" class="cfg-bg-btn checker" :class="{'on': bg === 'checker'}" @click="setBg('checker')" title="Checkerboard"></button>
+          <input type="file" id="cfgUploadInput" accept="image/*" hidden @change="handleUpload($event)">
+          <label for="cfgUploadInput" class="cfg-bg-btn" :class="{'on': bg === 'upload'}" style="cursor:pointer;font-size:16px;line-height:28px;text-align:center" title="Upload your own image">&#128247;</label>
         </div>
       </div>
       <div class="cfg-card">
         <div class="flex items-center justify-between mb-2">
           <label class="cfg-label" style="margin:0">Filter Library</label>
           <div class="flex gap-1.5">
-            <button class="btn btn-ghost btn-xs gap-1" id="cfgSaveLib" type="button">Save</button>
-            <button class="btn btn-ghost btn-xs gap-1 text-error" id="cfgClearLib" type="button">Clear</button>
+            <button type="button" id="cfgSaveLib" class="btn btn-ghost btn-xs gap-1" @click="saveCurrent()">Save</button>
+            <button type="button" id="cfgClearLib" class="btn btn-ghost btn-xs gap-1 text-error" @click="clearLib()">Clear</button>
           </div>
         </div>
-        <div id="cfgLibList" class="space-y-2 max-h-64 overflow-y-auto">
-          <p class="text-xs text-base-content/40 text-center py-3">No saved filters yet.</p>
+        <div class="space-y-2 max-h-64 overflow-y-auto">
+          <template x-if="!libItems.length">
+            <p class="text-xs text-base-content/40 text-center py-3">No saved filters yet.</p>
+          </template>
+          <template x-for="entry in reversedLib" :key="entry.key">
+            <div class="cfg-lib-item" @click="loadLibItem(entry.idx)">
+              <div class="lib-preview">&#9879;</div>
+              <span class="lib-name" x-text="entry.name"></span>
+              <button type="button" class="lib-del" @click.stop="deleteLibItem(entry.idx)" title="Delete">&times;</button>
+            </div>
+          </template>
         </div>
       </div>
     </div>
     <div class="lg:col-span-3 space-y-6">
       <div class="cfg-card">
         <div class="flex items-center justify-between mb-2">
-          <label class="cfg-label" style="margin:0">Preview <span id="cfgModeLabel" class="font-mono opacity-30">filter</span></label>
+          <label class="cfg-label" style="margin:0">Preview <span class="font-mono opacity-30" x-text="backdrop ? 'backdrop-filter' : 'filter'">filter</span></label>
           <div class="flex items-center gap-2">
             <label class="flex items-center gap-1.5 cursor-pointer">
-              <input type="checkbox" class="toggle toggle-primary toggle-xs" id="cfgSplitToggle" checked>
+              <input type="checkbox" class="toggle toggle-primary toggle-xs" x-model="splitOn">
               <span class="text-[10px] font-bold opacity-40">Split</span>
             </label>
-            <button class="btn btn-ghost btn-xs gap-1" id="cfgResetFilters" type="button">Reset</button>
+            <button type="button" class="btn btn-ghost btn-xs gap-1" @click="resetAll()">Reset</button>
           </div>
         </div>
-        <div class="cfg-preview-wrap" id="cfgPreviewWrap">
-          <div class="cfg-preview-box orig" id="cfgPreviewBoxOrig">
+        <div class="cfg-preview-wrap" x-ref="previewWrap" :style="{ background: previewWrapBg }">
+          <div class="cfg-preview-box orig" :style="origBoxStyle">
             <div class="p-content">
               <div class="p-row">
                 <div class="p-avatar">S</div>
@@ -171,7 +187,7 @@
               </div>
             </div>
           </div>
-          <div class="cfg-preview-box filt" id="cfgPreviewBox">
+          <div id="cfgPreviewBox" class="cfg-preview-box filt" :style="filtBoxStyle">
             <div class="p-content">
               <div class="p-row">
                 <div class="p-avatar">S</div>
@@ -187,423 +203,413 @@
               </div>
             </div>
           </div>
-          <div class="cfg-handle" id="cfgHandle"></div>
-          <span class="cfg-label-l" id="cfgLabelL">Original</span>
-          <span class="cfg-label-r" id="cfgLabelR">Filtered</span>
+          <div class="cfg-handle" x-show="splitOn" :style="{ left: splitPct + '%' }" @mousedown.prevent="startDrag()" @touchstart.prevent="startDrag()"></div>
+          <span class="cfg-label-l" x-show="splitOn">Original</span>
+          <span class="cfg-label-r" x-show="splitOn">Filtered</span>
         </div>
       </div>
       <div class="cfg-card">
         <div class="flex items-center justify-between mb-2">
           <label class="cfg-label" style="margin:0">CSS Output</label>
-          <button class="btn btn-ghost btn-xs gap-1" id="cfgCopyLink" type="button">Link</button>
+          <button type="button" id="cfgCopyLink" class="btn btn-ghost btn-xs gap-1" @click="copyLink()">Link</button>
         </div>
-        <div class="cfg-css-display" id="cfgCssOutput">filter: none;</div>
+        <div id="cfgCssOutput" class="cfg-css-display" x-text="cssOutput">filter: none;</div>
         <div class="flex gap-2 mt-3">
-          <button class="btn btn-primary btn-sm flex-1" id="cfgCopyCss" type="button">Copy CSS</button>
-          <button class="btn btn-ghost btn-sm flex-1" id="cfgResetAll" type="button">Reset All</button>
+          <button type="button" id="cfgCopyCss" class="btn btn-primary btn-sm flex-1" @click="copyCss()">Copy CSS</button>
+          <button type="button" id="cfgResetAll" class="btn btn-ghost btn-sm flex-1" @click="resetAll()">Reset All</button>
         </div>
       </div>
       <div class="cfg-card">
         <label class="cfg-label">Animate Preview</label>
         <div class="flex items-center gap-3">
-          <button class="btn btn-ghost btn-sm gap-1" id="cfgPlayBtn" type="button">&#9654; Play</button>
+          <button type="button" id="cfgPlayBtn" class="btn btn-ghost btn-sm gap-1" @click="togglePlay()" x-html="playing ? '&#9646; Stop' : '&#9654; Play'">&#9654; Play</button>
           <span class="text-[10px] font-bold opacity-40">Toggles the filter on and off to preview the transition effect.</span>
         </div>
       </div>
     </div>
   </div>
+  <div class="cfg-toast" :class="{'show': toastVisible}" x-text="toastMsg" role="status" aria-live="polite"></div>
 </div>
-<div id="cfgToast" class="cfg-toast" role="status" aria-live="polite"></div>
 {{ tool_section_end() }}
 {% endblock %}
 {% block scripts %}
 <script nonce="{{ nonce }}">
 window.filterGenerator = function() {
+  var animTimer = null;
+  var toastTimer = null;
+  var libKey = 'cfg_library';
+  var bgMap = {
+    light: '#ffffff',
+    dark: '#1a1a2e',
+    gradient: 'linear-gradient(135deg,#667eea,#764ba2,#f093fb)',
+    checker: 'repeating-conic-gradient(#ccc 0% 25%,#fff 0% 50%) 0 0 / 16px 16px'
+  };
+  var presets = {
+    glass: { blur: 8, brightness: 1.2, contrast: 0, grayscale: 0, 'hue-rotate': 0, invert: 0, opacity: 100, saturate: 0, sepia: 0 },
+    duotone: { blur: 0, brightness: 1.5, contrast: 1.5, grayscale: 100, 'hue-rotate': 180, invert: 0, opacity: 100, saturate: 0, sepia: 100 },
+    vintage: { blur: 0, brightness: 1.1, contrast: 0, grayscale: 0, 'hue-rotate': -10, invert: 0, opacity: 100, saturate: 1.3, sepia: 60 },
+    hdr: { blur: 0, brightness: 1.1, contrast: 1.4, grayscale: 0, 'hue-rotate': 0, invert: 0, opacity: 100, saturate: 1.5, sepia: 0 },
+    noir: { blur: 0, brightness: 0.8, contrast: 1.8, grayscale: 100, 'hue-rotate': 0, invert: 0, opacity: 100, saturate: 0, sepia: 0 },
+    glow: { blur: 2, brightness: 1.3, contrast: 0.9, grayscale: 0, 'hue-rotate': 0, invert: 0, opacity: 100, saturate: 0, sepia: 0 },
+    invert: { blur: 0, brightness: 0, contrast: 0, grayscale: 0, 'hue-rotate': 180, invert: 100, opacity: 100, saturate: 0, sepia: 0 },
+    vivid: { blur: 0, brightness: 1.1, contrast: 1.2, grayscale: 0, 'hue-rotate': 0, invert: 0, opacity: 100, saturate: 3, sepia: 0 }
+  };
 
-var toastEl=document.getElementById('cfgToast');
-function toast(m){toastEl.textContent=m;toastEl.classList.add('show');setTimeout(function(){toastEl.classList.remove('show');},2200);}
-var el=function(id){return document.getElementById(id)};
-var E=function(s){return document.querySelectorAll(s)};
-
-var backdrop=0,bg='light',splitOn=1,playing=0,animTimer=null;
-var savedBg='#ffffff';
-var filters=[
-{id:'blur',label:'Blur',unit:'px',min:0,max:20,step:.5,val:0,enabled:0},
-{id:'brightness',label:'Brightness',unit:'',min:0,max:5,step:.05,val:1,enabled:0,format:function(v){return Math.round(v*100)/100}},
-{id:'contrast',label:'Contrast',unit:'',min:0,max:5,step:.05,val:1,enabled:0,format:function(v){return Math.round(v*100)/100}},
-{id:'grayscale',label:'Grayscale',unit:'%',min:0,max:100,step:1,val:0,enabled:0},
-{id:'hue-rotate',label:'Hue Rotate',unit:'deg',min:0,max:360,step:1,val:0,enabled:0},
-{id:'invert',label:'Invert',unit:'%',min:0,max:100,step:1,val:0,enabled:0},
-{id:'opacity',label:'Opacity',unit:'%',min:0,max:100,step:1,val:100,enabled:1},
-{id:'saturate',label:'Saturate',unit:'',min:0,max:5,step:.05,val:1,enabled:0,format:function(v){return Math.round(v*100)/100}},
-{id:'sepia',label:'Sepia',unit:'%',min:0,max:100,step:1,val:0,enabled:0}
-];
-var ds={enabled:0,x:4,y:4,blur:8,color:'#000000'};
-function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#x27;')}
-function updateFilterDisplay(f){
-var span=document.getElementById('cfgVal_'+f.id);
-if(span){var display=f.format?f.format(f.val):f.val;span.textContent=display+f.unit}}
-
-function renderFilters(){
-var html='';
-for(var i=0;i<filters.length;i++){
-var f=filters[i];
-html+='<div class="cfg-filt'+(f.enabled?'':' disabled')+'" data-fi="'+i+'">';
-html+='<div class="f-header">';
-html+='<label><input type="checkbox" class="cfg-toggle" data-fid="'+f.id+'"'+(f.enabled?' checked':'')+'> '+f.label+'</label>';
-var display=f.format?f.format(f.val):f.val;
-html+='<span id="cfgVal_'+f.id+'">'+display+f.unit+'</span>';
-html+='</div>';
-html+='<div class="cfg-slider-row">';
-html+='<input type="range" id="cfgR_'+f.id+'" min="'+f.min+'" max="'+f.max+'" step="'+f.step+'" value="'+f.val+'"'+(f.enabled?'':' disabled')+'>';
-html+='</div></div>'}
-el('cfgFilters').innerHTML=html}
-
-function attachFilterEvents(){
-if(window._cfgAttached)return;window._cfgAttached=1;
-el('cfgFilters').addEventListener('change',function(e){
-var cb=e.target.closest('.cfg-toggle');
-if(!cb)return;
-var fid=cb.dataset.fid;
-for(var i=0;i<filters.length;i++){if(filters[i].id===fid){filters[i].enabled=cb.checked?1:0;break}}
-renderFilters();update()});
-el('cfgFilters').addEventListener('input',function(e){
-var r=e.target.closest('input[type=range]');
-if(!r)return;
-var fid=r.id.replace('cfgR_','');
-for(var i=0;i<filters.length;i++){if(filters[i].id===fid){filters[i].val=parseFloat(r.value)||0;updateFilterDisplay(filters[i]);break}}
-update()})}
-
-function buildFilterCss(){
-var parts=[];
-for(var i=0;i<filters.length;i++){
-var f=filters[i];
-if(!f.enabled)continue;
-var v=f.val;
-if(f.id==='blur'){parts.push('blur('+v+'px)')}
-else if(f.id==='brightness'){parts.push('brightness('+v+')')}
-else if(f.id==='contrast'){parts.push('contrast('+v+')')}
-else if(f.id==='grayscale'){parts.push('grayscale('+v+'%)')}
-else if(f.id==='hue-rotate'){parts.push('hue-rotate('+v+'deg)')}
-else if(f.id==='invert'){parts.push('invert('+v+'%)')}
-else if(f.id==='opacity'){parts.push('opacity('+v+'%)')}
-else if(f.id==='saturate'){parts.push('saturate('+v+')')}
-else if(f.id==='sepia'){parts.push('sepia('+v+'%)')}}
-if(ds.enabled){parts.push('drop-shadow('+ds.x+'px '+ds.y+'px '+ds.blur+'px '+ds.color+')')}
-return parts.join(' ')||'none'}
-
-function updatePreview(){
-if(playing){stopAnim()}
-var css=buildFilterCss();
-var box=el('cfgPreviewBox');
-var orig=el('cfgPreviewBoxOrig');
-var prop=backdrop?'backdropFilter':'filter';
-var cssVal=css==='none'?'none':css;
-box.style[prop]=cssVal;
-if(backdrop){
-box.style.background='rgba(255,255,255,0.25)';
-box.style.backdropFilter=cssVal;
-box.style.webkitBackdropFilter=cssVal
-}else{
-box.style.background='rgba(255,255,255,0.85)';
-box.style.backdropFilter='none';
-box.style.webkitBackdropFilter='none'}
-orig.style[prop]='none';
-orig.style.backdropFilter='none';
-orig.style.webkitBackdropFilter='none';
-orig.style.background=backdrop?'rgba(255,255,255,0.25)':'rgba(255,255,255,0.85)';
-var filtBox=el('cfgPreviewBox');
-var origBox=el('cfgPreviewBoxOrig');
-if(splitOn){
-el('cfgHandle').style.display='';
-el('cfgLabelL').style.display='';
-el('cfgLabelR').style.display='';
-filtBox.style.clipPath='inset(0 0 0 '+cfgSplitPct+'%)';
-origBox.style.clipPath='inset(0 '+(100-cfgSplitPct)+'% 0 0)';
-el('cfgHandle').style.left=cfgSplitPct+'%'
-}else{
-el('cfgHandle').style.display='none';
-el('cfgLabelL').style.display='none';
-el('cfgLabelR').style.display='none';
-filtBox.style.clipPath='none';
-origBox.style.clipPath='none'}
-updateCssOutput(css)}
-
-var cfgSplitPct=50;
-function syncSplitClips(){
-el('cfgPreviewBox').style.clipPath='inset(0 0 0 '+cfgSplitPct+'%)';
-el('cfgPreviewBoxOrig').style.clipPath='inset(0 '+(100-cfgSplitPct)+'% 0 0)'}
-
-function updateCssOutput(css){
-var prop=backdrop?'backdrop-filter':'filter';
-el('cfgCssOutput').textContent=prop+': '+(css==='none'?'none':css)+';';
-el('cfgModeLabel').textContent=backdrop?'backdrop-filter':'filter'}
-
-function update(){updatePreview()}
-
-function applyPreset(name){
-var presets={
-glass:{blur:8,brightness:1.2,contrast:0,grayscale:0,'hue-rotate':0,invert:0,opacity:100,saturate:0,sepia:0},
-duotone:{blur:0,brightness:1.5,contrast:1.5,grayscale:100,'hue-rotate':180,invert:0,opacity:100,saturate:0,sepia:100},
-vintage:{blur:0,brightness:1.1,contrast:0,grayscale:0,'hue-rotate':-10,invert:0,opacity:100,saturate:1.3,sepia:60},
-hdr:{blur:0,brightness:1.1,contrast:1.4,grayscale:0,'hue-rotate':0,invert:0,opacity:100,saturate:1.5,sepia:0},
-noir:{blur:0,brightness:0.8,contrast:1.8,grayscale:100,'hue-rotate':0,invert:0,opacity:100,saturate:0,sepia:0},
-glow:{blur:2,brightness:1.3,contrast:0.9,grayscale:0,'hue-rotate':0,invert:0,opacity:100,saturate:0,sepia:0},
-invert:{blur:0,brightness:0,contrast:0,grayscale:0,'hue-rotate':180,invert:100,opacity:100,saturate:0,sepia:0},
-vivid:{blur:0,brightness:1.1,contrast:1.2,grayscale:0,'hue-rotate':0,invert:0,opacity:100,saturate:3,sepia:0}};
-var p=presets[name];
-if(!p)return;
-ds.enabled=0;ds.x=4;ds.y=4;ds.blur=8;ds.color='#000000';
-el('cfgDsEnable').checked=0;syncDsControls();
-for(var i=0;i<filters.length;i++){
-var fid=filters[i].id;
-if(p[fid]!==undefined){filters[i].val=p[fid];var defs={brightness:1,contrast:1,saturate:1,opacity:100};filters[i].enabled=Math.abs(p[fid]-(defs[fid]||0))>0.01||fid==='opacity'?1:0}}
-renderFilters();update();toast('Preset applied')}
-
-function resetAll(){
-for(var i=0;i<filters.length;i++){
-var f=filters[i];
-f.val=(f.id==='brightness'||f.id==='contrast'||f.id==='saturate')?1:f.id==='opacity'?100:0;
-f.enabled=f.id==='opacity'?1:0}
-ds.enabled=0;ds.x=4;ds.y=4;ds.blur=8;ds.color='#000000';
-backdrop=0;el('cfgBackdropMode').checked=0;
-el('cfgDsEnable').checked=0;syncDsControls();
-setBg('light');
-renderFilters();update();toast('Reset')}
-
-function setBg(name){
-E('.cfg-bg-btn').forEach(function(b){b.classList.remove('on')});
-if(name==='upload'){var ul=document.querySelector('label[for="cfgUploadInput"]');if(ul){ul.classList.add('on')}}
-else{var btn=document.querySelector('.cfg-bg-btn.'+name);if(btn){btn.classList.add('on')}}
-bg=name;
-var wrap=el('cfgPreviewWrap');
-if(name==='light'){wrap.style.background='#ffffff';savedBg='#ffffff'}
-else if(name==='dark'){wrap.style.background='#1a1a2e';savedBg='#1a1a2e'}
-else if(name==='gradient'){wrap.style.background='linear-gradient(135deg,#667eea,#764ba2,#f093fb)';savedBg='linear-gradient(135deg,#667eea,#764ba2,#f093fb)'}
-else if(name==='checker'){wrap.style.background='repeating-conic-gradient(#ccc 0% 25%,#fff 0% 50%) 0 0 / 16px 16px';savedBg='repeating-conic-gradient(#ccc 0% 25%,#fff 0% 50%) 0 0 / 16px 16px'}
-else if(name==='upload'){savedBg=wrap.style.background}
-if(backdrop&&name!=='gradient'&&name!=='checker'&&name!=='upload'){wrap.style.background='linear-gradient(135deg,#667eea,#764ba2,#f093fb)'}}
-
-el('cfgPresets').addEventListener('click',function(e){
-var btn=e.target.closest('.cfg-pill');
-if(!btn)return;
-E('#cfgPresets .cfg-pill').forEach(function(b){b.classList.remove('on')});
-btn.classList.add('on');
-applyPreset(btn.dataset.preset)});
-
-el('cfgBackdropMode').addEventListener('change',function(){
-backdrop=this.checked?1:0;
-var wrap=el('cfgPreviewWrap');
-if(backdrop){
-wrap.style.background='linear-gradient(135deg,#667eea,#764ba2,#f093fb)'
-}else{
-wrap.style.background=savedBg}
-update()});
-
-/* Background buttons */
-E('.cfg-bg-btn[data-bg]').forEach(function(btn){
-btn.addEventListener('click',function(){
-setBg(this.dataset.bg)})});
-
-el('cfgUploadInput').addEventListener('change',function(){
-if(this.files&&this.files[0]){
-var reader=new FileReader();
-reader.onload=function(e){
-E('.cfg-bg-btn').forEach(function(b){b.classList.remove('on')});
-var uploadBtn=document.querySelector('label[for="cfgUploadInput"]');
-if(uploadBtn){uploadBtn.classList.add('on')}
-var url='url('+e.target.result+') center/cover no-repeat';
-el('cfgPreviewWrap').style.background=url;
-savedBg=url;
-bg='upload'};
-reader.readAsDataURL(this.files[0])}});
-
-/* Drop-shadow */
-function syncDsControls(){
-el('cfgDsX').value=ds.x;el('cfgDsValX').textContent=ds.x;
-el('cfgDsY').value=ds.y;el('cfgDsValY').textContent=ds.y;
-el('cfgDsBlur').value=ds.blur;el('cfgDsValBlur').textContent=ds.blur;
-el('cfgDsColor').value=ds.color;
-var ctrl=el('cfgDsControls');
-if(ds.enabled){ctrl.style.opacity='1';ctrl.style.pointerEvents='auto'}
-else{ctrl.style.opacity='.5';ctrl.style.pointerEvents='none'}}
-
-el('cfgDsEnable').addEventListener('change',function(){
-ds.enabled=this.checked?1:0;
-syncDsControls();
-update()});
-
-['cfgDsX','cfgDsY','cfgDsBlur'].forEach(function(id){
-el(id).addEventListener('input',function(){
-var key=id.replace('cfgDs','').toLowerCase();
-var v=parseFloat(this.value)||0;
-ds[key]=v;
-el('cfgDsVal'+key.charAt(0).toUpperCase()+key.slice(1)).textContent=v;
-update()})});
-
-el('cfgDsColor').addEventListener('input',function(){
-ds.color=this.value;update()});
-
-el('cfgSplitToggle').addEventListener('change',function(){
-splitOn=this.checked?1:0;
-update()});
-
-el('cfgResetFilters').addEventListener('click',resetAll);
-el('cfgResetAll').addEventListener('click',resetAll);
-
-function copy(text){
-  navigator.clipboard.writeText(text).then(function(){ toast('Copied!'); });
-}
-
-el('cfgCopyCss').addEventListener('click',function(){
-copy(el('cfgCssOutput').textContent)});
-
-/* Split handle drag */
-
-var handle=el('cfgHandle');
-var wrap=el('cfgPreviewWrap');
-var down=0;
-handle.addEventListener('mousedown',function(e){down=1;e.preventDefault()});
-document.addEventListener('mousemove',function(e){
-if(!down)return;
-var r=wrap.getBoundingClientRect();
-cfgSplitPct=Math.max(5,Math.min(95,(e.clientX-r.left)/r.width*100));
-syncSplitClips();
-handle.style.left=cfgSplitPct+'%'});
-document.addEventListener('mouseup',function(){down=0});
-handle.addEventListener('touchstart',function(e){down=1;e.preventDefault()},{passive:false});
-document.addEventListener('touchmove',function(e){
-if(!down)return;
-var t=e.touches[0];
-var r=wrap.getBoundingClientRect();
-cfgSplitPct=Math.max(5,Math.min(95,(t.clientX-r.left)/r.width*100));
-syncSplitClips();
-handle.style.left=cfgSplitPct+'%'});
-document.addEventListener('touchend',function(){down=0});
-
-/* ---- Filter Library (localStorage) ---- */
-var libKey='cfg_library';
-function loadLib(){try{var r=localStorage.getItem(libKey);return r?JSON.parse(r):[]}catch(e){return[]}}
-function saveLib(d){try{localStorage.setItem(libKey,JSON.stringify(d))}catch(e){}}
-
-function getFilterState(){
-var fcopy=[];
-for(var i=0;i<filters.length;i++){fcopy.push({id:filters[i].id,val:filters[i].val,enabled:filters[i].enabled})}
-return{filts:fcopy,ds:{enabled:ds.enabled,x:ds.x,y:ds.y,blur:ds.blur,color:ds.color},backdrop:backdrop,bg:bg}}
-
-function applyFilterState(s){
-if(!s)return;
-if(s.filts){
-for(var i=0;i<filters.length;i++){
-var found=0;
-for(var j=0;j<s.filts.length;j++){if(s.filts[j].id===filters[i].id){filters[i].val=s.filts[j].val;filters[i].enabled=s.filts[j].enabled;found=1;break}}
-if(!found){filters[i].val=(filters[i].id==='brightness'||filters[i].id==='contrast'||filters[i].id==='saturate')?1:filters[i].id==='opacity'?100:0;filters[i].enabled=filters[i].id==='opacity'?1:0}}}
-if(s.ds){ds.enabled=s.ds.enabled||0;ds.x=s.ds.x||4;ds.y=s.ds.y||4;ds.blur=s.ds.blur||8;ds.color=s.ds.color||'#000000'}
-if(s.backdrop!==undefined){backdrop=s.backdrop?1:0;el('cfgBackdropMode').checked=backdrop?1:0}
-if(s.bg&&s.bg!=='upload'){setBg(s.bg)}
-else if(s.bg==='upload'){setBg('gradient')}
-if(backdrop){el('cfgPreviewWrap').style.background='linear-gradient(135deg,#667eea,#764ba2,#f093fb)'}
-el('cfgDsEnable').checked=ds.enabled?1:0;
-syncDsControls();
-renderFilters();update()}
-
-function renderLib(){
-var items=loadLib();
-var el_=el('cfgLibList');
-if(!items.length){el_.innerHTML='<p class="text-xs text-base-content/40 text-center py-3">No saved filters yet.</p>';return}
-var html='';
-for(var i=items.length-1;i>=0;i--){
-var it=items[i];
-if(!it||!it.state)continue;
-html+='<div class="cfg-lib-item" data-lib="'+i+'">';
-html+='<div class="lib-preview">&#9879;</div>';
-html+='<span class="lib-name">'+esc(it.name||'Filter '+(i+1))+'</span>';
-html+='<button type="button" class="lib-del" data-ld="'+i+'" title="Delete">&times;</button>';
-html+='</div>'}
-el_.innerHTML=html}
-
-function saveCurrent(){
-var name=prompt('Name this filter:');
-if(!name||!name.trim())return;
-var items=loadLib();
-items.push({name:name.trim(),state:getFilterState(),ts:Date.now()});
-if(items.length>30){items=items.slice(-30)}
-saveLib(items);renderLib();toast('Filter saved')}
-
-function loadLibItem(idx){
-var items=loadLib();
-var it=items[idx];
-if(!it||!it.state)return;
-applyFilterState(it.state);toast('Filter restored')}
-
-function deleteLibItem(idx){
-var items=loadLib();items.splice(idx,1);saveLib(items);renderLib()}
-
-el('cfgLibList').addEventListener('click',function(e){
-var item=e.target.closest('.cfg-lib-item');
-var del=e.target.closest('[data-ld]');
-if(del){deleteLibItem(parseInt(del.dataset.ld));return}
-if(item){loadLibItem(parseInt(item.dataset.lib))}});
-
-el('cfgSaveLib').addEventListener('click',saveCurrent);
-el('cfgClearLib').addEventListener('click',function(){
-if(confirm('Delete all saved filters?')){saveLib([]);renderLib();toast('Library cleared')}});
-
-/* ---- URL Sharing ---- */
-function encodeState(){
-var state=getFilterState();
-try{return btoa(JSON.stringify(state))}catch(e){return''}}
-
-function decodeState(str){
-try{var s=JSON.parse(atob(str));if(!s||!s.filts)return null;return s}catch(e){return null}}
-
-function restoreFromHash(){
-var hash=window.location.hash.slice(1);
-if(!hash)return;
-var s=decodeState(hash);
-if(!s)return;
-applyFilterState(s)}
-
-el('cfgCopyLink').addEventListener('click',function(){
-var url=window.location.href.split('#')[0]+'#'+encodeState();
-navigator.clipboard.writeText(url).then(function(){ toast('Link copied!'); });});
-
-/* ---- Animate Preview ---- */
-function stopAnim(){
-playing=0;
-if(animTimer){clearInterval(animTimer);animTimer=null}
-el('cfgPlayBtn').innerHTML='&#9654; Play';
-el('cfgPreviewBox').style.transition='none'}
-
-el('cfgPlayBtn').addEventListener('click',function(){
-if(playing){stopAnim();return}
-var box=el('cfgPreviewBox');
-playing=1;
-el('cfgPlayBtn').innerHTML='&#9646; Stop';
-var toggle=0;
-box.style.transition='filter .5s ease,backdrop-filter .5s ease,-webkit-backdrop-filter .5s ease';
-animTimer=setInterval(function(){
-toggle=toggle?0:1;
-var css=toggle?buildFilterCss():'none';
-var prop=backdrop?'backdropFilter':'filter';
-box.style[prop]=css==='none'?'none':css;
-if(backdrop){box.style.backdropFilter=css==='none'?'none':css;box.style.webkitBackdropFilter=css==='none'?'none':css}},900)});
-
-/* ---- Init ---- */
-function init(){
-restoreFromHash();
-renderFilters();
-attachFilterEvents();
-syncDsControls();
-renderLib();
-update()}
-init();
-
-return {
-  init: function() {
-    init();
+  function defaultFilters() {
+    return [
+      { id: 'blur', label: 'Blur', unit: 'px', min: 0, max: 20, step: 0.5, val: 0, enabled: false, decimals: false },
+      { id: 'brightness', label: 'Brightness', unit: '', min: 0, max: 5, step: 0.05, val: 1, enabled: false, decimals: true },
+      { id: 'contrast', label: 'Contrast', unit: '', min: 0, max: 5, step: 0.05, val: 1, enabled: false, decimals: true },
+      { id: 'grayscale', label: 'Grayscale', unit: '%', min: 0, max: 100, step: 1, val: 0, enabled: false, decimals: false },
+      { id: 'hue-rotate', label: 'Hue Rotate', unit: 'deg', min: 0, max: 360, step: 1, val: 0, enabled: false, decimals: false },
+      { id: 'invert', label: 'Invert', unit: '%', min: 0, max: 100, step: 1, val: 0, enabled: false, decimals: false },
+      { id: 'opacity', label: 'Opacity', unit: '%', min: 0, max: 100, step: 1, val: 100, enabled: true, decimals: false },
+      { id: 'saturate', label: 'Saturate', unit: '', min: 0, max: 5, step: 0.05, val: 1, enabled: false, decimals: true },
+      { id: 'sepia', label: 'Sepia', unit: '%', min: 0, max: 100, step: 1, val: 0, enabled: false, decimals: false }
+    ];
   }
-};
+
+  function loadLibStorage() {
+    try {
+      var r = localStorage.getItem(libKey);
+      var parsed = r ? JSON.parse(r) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveLibStorage(items) {
+    try { localStorage.setItem(libKey, JSON.stringify(items)); } catch (e) {}
+  }
+
+  return {
+    backdrop: false,
+    bg: 'light',
+    uploadedBg: '',
+    splitOn: true,
+    splitPct: 50,
+    dragging: false,
+    playing: false,
+    animToggle: false,
+    activePreset: '',
+    toastMsg: '',
+    toastVisible: false,
+    filters: defaultFilters(),
+    ds: { enabled: false, x: 4, y: 4, blur: 8, color: '#000000' },
+    presetList: [
+      { id: 'glass', label: 'Blurred Glass' },
+      { id: 'duotone', label: 'Duotone Shock' },
+      { id: 'vintage', label: 'Vintage Warm' },
+      { id: 'hdr', label: 'Cool HDR' },
+      { id: 'noir', label: 'Noir' },
+      { id: 'glow', label: 'Soft Glow' },
+      { id: 'invert', label: 'Invert Art' },
+      { id: 'vivid', label: 'Vivid' }
+    ],
+    libItems: [],
+
+    get reversedLib() {
+      var out = [];
+      for (var i = this.libItems.length - 1; i >= 0; i--) {
+        var it = this.libItems[i];
+        if (!it || !it.state) continue;
+        out.push({
+          idx: i,
+          key: String(it.ts || i) + '-' + i,
+          name: it.name || ('Filter ' + (i + 1))
+        });
+      }
+      return out;
+    },
+
+    get filterCss() {
+      var parts = [];
+      for (var i = 0; i < this.filters.length; i++) {
+        var f = this.filters[i];
+        if (!f.enabled) continue;
+        var v = f.val;
+        if (f.id === 'blur') parts.push('blur(' + v + 'px)');
+        else if (f.id === 'brightness') parts.push('brightness(' + v + ')');
+        else if (f.id === 'contrast') parts.push('contrast(' + v + ')');
+        else if (f.id === 'grayscale') parts.push('grayscale(' + v + '%)');
+        else if (f.id === 'hue-rotate') parts.push('hue-rotate(' + v + 'deg)');
+        else if (f.id === 'invert') parts.push('invert(' + v + '%)');
+        else if (f.id === 'opacity') parts.push('opacity(' + v + '%)');
+        else if (f.id === 'saturate') parts.push('saturate(' + v + ')');
+        else if (f.id === 'sepia') parts.push('sepia(' + v + '%)');
+      }
+      if (this.ds.enabled) {
+        parts.push('drop-shadow(' + this.ds.x + 'px ' + this.ds.y + 'px ' + this.ds.blur + 'px ' + this.ds.color + ')');
+      }
+      return parts.join(' ') || 'none';
+    },
+
+    get cssOutput() {
+      var prop = this.backdrop ? 'backdrop-filter' : 'filter';
+      return prop + ': ' + this.filterCss + ';';
+    },
+
+    get previewWrapBg() {
+      if (this.backdrop && this.bg !== 'gradient' && this.bg !== 'checker' && this.bg !== 'upload') {
+        return bgMap.gradient;
+      }
+      if (this.bg === 'upload') return this.uploadedBg || bgMap.light;
+      return bgMap[this.bg] || bgMap.light;
+    },
+
+    get activePreviewCss() {
+      if (this.playing && !this.animToggle) return 'none';
+      return this.filterCss;
+    },
+
+    get filtBoxStyle() {
+      var cssVal = this.activePreviewCss;
+      return {
+        background: this.backdrop ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.85)',
+        filter: this.backdrop ? 'none' : cssVal,
+        backdropFilter: this.backdrop ? cssVal : 'none',
+        WebkitBackdropFilter: this.backdrop ? cssVal : 'none',
+        clipPath: this.splitOn ? 'inset(0 0 0 ' + this.splitPct + '%)' : 'none',
+        transition: this.playing ? 'filter .5s ease,backdrop-filter .5s ease,-webkit-backdrop-filter .5s ease' : 'none'
+      };
+    },
+
+    get origBoxStyle() {
+      return {
+        background: this.backdrop ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.85)',
+        filter: 'none',
+        backdropFilter: 'none',
+        WebkitBackdropFilter: 'none',
+        clipPath: this.splitOn ? 'inset(0 ' + (100 - this.splitPct) + '% 0 0)' : 'none'
+      };
+    },
+
+    formatVal: function(f) {
+      var display = f.decimals ? (Math.round(f.val * 100) / 100) : f.val;
+      return String(display) + f.unit;
+    },
+
+    toast: function(msg) {
+      var self = this;
+      self.toastMsg = msg;
+      self.toastVisible = true;
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(function() {
+        self.toastVisible = false;
+      }, 2200);
+    },
+
+    stopAnim: function() {
+      this.playing = false;
+      this.animToggle = false;
+      if (animTimer) {
+        clearInterval(animTimer);
+        animTimer = null;
+      }
+    },
+
+    togglePlay: function() {
+      if (this.playing) {
+        this.stopAnim();
+        return;
+      }
+      var self = this;
+      self.playing = true;
+      self.animToggle = false;
+      animTimer = setInterval(function() {
+        self.animToggle = !self.animToggle;
+      }, 900);
+    },
+
+    setBg: function(name) {
+      this.bg = name;
+    },
+
+    handleUpload: function(e) {
+      var input = e.target;
+      if (!input.files || !input.files[0]) return;
+      var self = this;
+      var reader = new FileReader();
+      reader.onload = function(ev) {
+        self.uploadedBg = 'url(' + ev.target.result + ') center/cover no-repeat';
+        self.bg = 'upload';
+      };
+      reader.readAsDataURL(input.files[0]);
+    },
+
+    applyPreset: function(name) {
+      var p = presets[name];
+      if (!p) return;
+      this.stopAnim();
+      this.activePreset = name;
+      this.ds = { enabled: false, x: 4, y: 4, blur: 8, color: '#000000' };
+      var defs = { brightness: 1, contrast: 1, saturate: 1, opacity: 100 };
+      for (var i = 0; i < this.filters.length; i++) {
+        var f = this.filters[i];
+        if (p[f.id] !== undefined) {
+          f.val = p[f.id];
+          f.enabled = Math.abs(p[f.id] - (defs[f.id] || 0)) > 0.01 || f.id === 'opacity';
+        }
+      }
+      this.toast('Preset applied');
+    },
+
+    resetAll: function() {
+      this.stopAnim();
+      this.activePreset = '';
+      this.filters = defaultFilters();
+      this.ds = { enabled: false, x: 4, y: 4, blur: 8, color: '#000000' };
+      this.backdrop = false;
+      this.bg = 'light';
+      this.toast('Reset');
+    },
+
+    copyCss: function() {
+      var self = this;
+      navigator.clipboard.writeText(self.cssOutput).then(function() {
+        self.toast('Copied!');
+      });
+    },
+
+    startDrag: function() {
+      this.dragging = true;
+    },
+
+    stopDrag: function() {
+      this.dragging = false;
+    },
+
+    updateSplitFromClientX: function(clientX) {
+      var wrap = this.$refs.previewWrap;
+      if (!wrap) return;
+      var r = wrap.getBoundingClientRect();
+      if (!r.width) return;
+      this.splitPct = Math.max(5, Math.min(95, ((clientX - r.left) / r.width) * 100));
+    },
+
+    onDrag: function(e) {
+      if (!this.dragging) return;
+      this.updateSplitFromClientX(e.clientX);
+    },
+
+    onTouchDrag: function(e) {
+      if (!this.dragging || !e.touches || !e.touches[0]) return;
+      this.updateSplitFromClientX(e.touches[0].clientX);
+    },
+
+    getFilterState: function() {
+      var fcopy = [];
+      for (var i = 0; i < this.filters.length; i++) {
+        fcopy.push({
+          id: this.filters[i].id,
+          val: this.filters[i].val,
+          enabled: this.filters[i].enabled ? 1 : 0
+        });
+      }
+      return {
+        filts: fcopy,
+        ds: {
+          enabled: this.ds.enabled ? 1 : 0,
+          x: this.ds.x,
+          y: this.ds.y,
+          blur: this.ds.blur,
+          color: this.ds.color
+        },
+        backdrop: this.backdrop ? 1 : 0,
+        bg: this.bg
+      };
+    },
+
+    applyFilterState: function(s) {
+      if (!s) return;
+      this.stopAnim();
+      if (s.filts) {
+        for (var i = 0; i < this.filters.length; i++) {
+          var f = this.filters[i];
+          var found = false;
+          for (var j = 0; j < s.filts.length; j++) {
+            if (s.filts[j].id === f.id) {
+              f.val = Number(s.filts[j].val);
+              f.enabled = !!s.filts[j].enabled;
+              found = true;
+              break;
+            }
+          }
+          if (!found) {
+            f.val = (f.id === 'brightness' || f.id === 'contrast' || f.id === 'saturate') ? 1 : f.id === 'opacity' ? 100 : 0;
+            f.enabled = f.id === 'opacity';
+          }
+        }
+      }
+      if (s.ds) {
+        this.ds = {
+          enabled: !!s.ds.enabled,
+          x: s.ds.x !== undefined ? s.ds.x : 4,
+          y: s.ds.y !== undefined ? s.ds.y : 4,
+          blur: s.ds.blur !== undefined ? s.ds.blur : 8,
+          color: s.ds.color || '#000000'
+        };
+      }
+      if (s.backdrop !== undefined) this.backdrop = !!s.backdrop;
+      if (s.bg && s.bg !== 'upload') this.bg = s.bg;
+      else if (s.bg === 'upload') this.bg = 'gradient';
+    },
+
+    saveCurrent: function() {
+      var name = prompt('Name this filter:');
+      if (!name || !name.trim()) return;
+      var items = loadLibStorage();
+      items.push({ name: name.trim(), state: this.getFilterState(), ts: Date.now() });
+      if (items.length > 30) items = items.slice(-30);
+      saveLibStorage(items);
+      this.libItems = items;
+      this.toast('Filter saved');
+    },
+
+    loadLibItem: function(idx) {
+      var it = this.libItems[idx];
+      if (!it || !it.state) return;
+      this.applyFilterState(it.state);
+      this.toast('Filter restored');
+    },
+
+    deleteLibItem: function(idx) {
+      var items = this.libItems.slice();
+      items.splice(idx, 1);
+      saveLibStorage(items);
+      this.libItems = items;
+    },
+
+    clearLib: function() {
+      if (confirm('Delete all saved filters?')) {
+        saveLibStorage([]);
+        this.libItems = [];
+        this.toast('Library cleared');
+      }
+    },
+
+    copyLink: function() {
+      var encoded = '';
+      try { encoded = btoa(JSON.stringify(this.getFilterState())); } catch (e) {}
+      var url = window.location.href.split('#')[0] + '#' + encoded;
+      var self = this;
+      navigator.clipboard.writeText(url).then(function() {
+        self.toast('Link copied!');
+      });
+    },
+
+    init: function() {
+      this.libItems = loadLibStorage();
+      var hash = window.location.hash.slice(1);
+      if (hash) {
+        try {
+          var s = JSON.parse(atob(hash));
+          if (s && s.filts) this.applyFilterState(s);
+        } catch (e) {}
+      }
+    }
+  };
 };
 </script>
 {% endblock %}

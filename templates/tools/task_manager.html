@@ -86,408 +86,553 @@
   <div class="feature-card p-6 md:p-8">
     <h2 class="text-xl font-black mb-6 tracking-tight flex items-center gap-3">{{ lucide_icon("list","w-5 h-5", 20) | safe }} My Tasks</h2>
     <div class="flex gap-2 mb-3">
-      <input type="text" id="tmInput" class="input flex-1 cal-input bg-base-300/30 border-base-content/20 text-base-content font-bold rounded-xl text-sm" placeholder="Add a new task..." autocomplete="off" maxlength="200" aria-label="New task description">
+      <input type="text" x-ref="taskInput" x-model="newText" @keydown.enter.prevent="addTask()" class="input flex-1 cal-input bg-base-300/30 border-base-content/20 text-base-content font-bold rounded-xl text-sm" placeholder="Add a new task..." autocomplete="off" maxlength="200" aria-label="New task description">
       <div class="tm-pp-group" role="group" aria-label="Priority">
-        <button type="button" class="tm-pp" data-p="0" aria-label="Low priority">L</button>
-        <button type="button" class="tm-pp active" data-p="1" aria-label="Medium priority">M</button>
-        <button type="button" class="tm-pp" data-p="2" aria-label="High priority">H</button>
+        <button type="button" class="tm-pp" :class="{ active: activeP === 0 }" data-p="0" @click="activeP = 0" aria-label="Low priority">L</button>
+        <button type="button" class="tm-pp" :class="{ active: activeP === 1 }" data-p="1" @click="activeP = 1" aria-label="Medium priority">M</button>
+        <button type="button" class="tm-pp" :class="{ active: activeP === 2 }" data-p="2" @click="activeP = 2" aria-label="High priority">H</button>
       </div>
-      <button type="button" id="tmAddBtn" class="tm-pri">{{ lucide_icon("plus","w-4 h-4", 16) | safe }} Add</button>
+      <button type="button" @click="addTask()" class="tm-pri">{{ lucide_icon("plus","w-4 h-4", 16) | safe }} Add</button>
     </div>
     <div class="tm-search-wrap mb-3">
       {{ lucide_icon("search","tm-search-icon w-3.5 h-3.5", 14) | safe }}
-      <input type="text" id="tmSearch" class="input w-full cal-input bg-base-300/30 border-base-content/20 text-base-content font-bold rounded-xl text-sm" placeholder="Search tasks..." autocomplete="off" aria-label="Search tasks">
+      <input type="text" x-model="search" class="input w-full cal-input bg-base-300/30 border-base-content/20 text-base-content font-bold rounded-xl text-sm" placeholder="Search tasks..." autocomplete="off" aria-label="Search tasks">
     </div>
     <div class="flex gap-1 mb-1" role="tablist" aria-label="Filter by status">
-      <button type="button" class="tm-pill active" data-filter="all" role="tab" aria-selected="true">All</button>
-      <button type="button" class="tm-pill" data-filter="active" role="tab" aria-selected="false">Active</button>
-      <button type="button" class="tm-pill" data-filter="completed" role="tab" aria-selected="false">Completed</button>
+      <button type="button" class="tm-pill" :class="{ active: filter === 'all' }" @click="filter = 'all'" role="tab" :aria-selected="filter === 'all' ? 'true' : 'false'" x-text="totalCount ? 'All (' + totalCount + ')' : 'All'">All</button>
+      <button type="button" class="tm-pill" :class="{ active: filter === 'active' }" @click="filter = 'active'" role="tab" :aria-selected="filter === 'active' ? 'true' : 'false'" x-text="activeCount ? 'Active (' + activeCount + ')' : 'Active'">Active</button>
+      <button type="button" class="tm-pill" :class="{ active: filter === 'completed' }" @click="filter = 'completed'" role="tab" :aria-selected="filter === 'completed' ? 'true' : 'false'" x-text="doneCount ? 'Completed (' + doneCount + ')' : 'Completed'">Completed</button>
     </div>
     <div class="flex gap-1 mb-2" role="group" aria-label="Filter by priority">
-      <button type="button" class="tm-pill active-p" data-pf="">All</button>
-      <button type="button" class="tm-pill" data-pf="2">🔴 High</button>
-      <button type="button" class="tm-pill" data-pf="1">🟡 Med</button>
-      <button type="button" class="tm-pill" data-pf="0">🟢 Low</button>
+      <button type="button" class="tm-pill" :class="{ 'active-p': pf === '' }" data-pf="" @click="pf = ''" x-text="totalCount ? 'All (' + totalCount + ')' : 'All'">All</button>
+      <button type="button" class="tm-pill" :class="{ 'active-p': pf === '2' }" data-pf="2" @click="pf = '2'" x-text="'🔴 ' + (pfCounts[2] ? pfCounts[2] + ' ' : '') + 'High'">🔴 High</button>
+      <button type="button" class="tm-pill" :class="{ 'active-p': pf === '1' }" data-pf="1" @click="pf = '1'" x-text="'🟡 ' + (pfCounts[1] ? pfCounts[1] + ' ' : '') + 'Med'">🟡 Med</button>
+      <button type="button" class="tm-pill" :class="{ 'active-p': pf === '0' }" data-pf="0" @click="pf = '0'" x-text="'🟢 ' + (pfCounts[0] ? pfCounts[0] + ' ' : '') + 'Low'">🟢 Low</button>
     </div>
-    <div id="tmCatFilters" class="flex gap-1 flex-wrap mb-2"></div>
+    <div class="flex gap-1 flex-wrap mb-2">
+      <button type="button" class="tm-cat-pill" :class="{ active: catFilter === '' }" @click="catFilter = ''" x-text="catCounts[''] ? 'All (' + catCounts[''] + ')' : 'All'">All</button>
+      <template x-for="c in visibleCats" :key="c">
+        <button type="button" class="tm-cat-pill" :class="{ active: catFilter === c }" @click="catFilter = c" x-text="(catIcons[c] || '') + ' ' + capFirst(c) + (catCounts[c] ? ' (' + catCounts[c] + ')' : '')"></button>
+      </template>
+    </div>
     <div class="flex items-center gap-2 mb-2">
-      <div class="flex gap-1 flex-wrap flex-1" id="tmFiltersMeta"></div>
-      <select id="tmSort" class="tm-sort-select" aria-label="Sort tasks">
-        <option value="custom">Custom</option>
-        <option value="priority">Priority</option>
-        <option value="due">Due date</option>
-        <option value="created">Created</option>
-        <option value="alpha">A-Z</option>
+      <div class="flex gap-1 flex-wrap flex-1"></div>
+      <select x-model="sort" class="tm-sort-select" aria-label="Sort tasks">
+        <option value="custom" :selected="sort === 'custom'">Custom</option>
+        <option value="priority" :selected="sort === 'priority'">Priority</option>
+        <option value="due" :selected="sort === 'due'">Due date</option>
+        <option value="created" :selected="sort === 'created'">Created</option>
+        <option value="alpha" :selected="sort === 'alpha'">A-Z</option>
       </select>
     </div>
-    <div id="tmList" aria-live="polite" role="list" aria-label="Task list"></div>
-    <div id="tmStats" class="tm-stats">
+    <div aria-live="polite" role="list" aria-label="Task list">
+      <template x-if="filteredTasks.length === 0">
+        <div class="tm-empty" x-text="emptyMessage"></div>
+      </template>
+      <template x-for="t in filteredTasks" :key="t.id">
+        <div class="tm-task" :class="{ done: t.d, dragging: dragId === t.id, 'drag-over': dragOverId === t.id }" :draggable="sort === 'custom' ? 'true' : 'false'" role="listitem" @dragstart="onDragStart($event, t.id)" @dragend="onDragEnd()" @dragover.prevent="onDragOver(t.id)" @drop.prevent="onDrop(t.id)">
+          <template x-if="sort === 'custom'">
+            <button type="button" class="tm-move tm-up" @click="moveTask(t.id, -1)" aria-label="Move up">&#9650;</button>
+          </template>
+          <template x-if="sort === 'custom'">
+            <button type="button" class="tm-move tm-down" @click="moveTask(t.id, 1)" aria-label="Move down">&#9660;</button>
+          </template>
+          <button type="button" class="tm-circle" :class="{ checked: t.d }" @click="toggleTask(t.id)" :aria-label="t.d ? 'Mark incomplete' : 'Mark complete'">{{ lucide_icon("check","w-3 h-3", 12) | safe }}</button>
+          <span x-show="editingId !== t.id" class="tm-task-text flex-1 text-sm font-semibold" @click="startEdit(t, $el)" @keydown.enter.prevent="startEdit(t, $el)" role="button" tabindex="0" aria-label="Edit task" x-text="t.t"></span>
+          <input x-show="editingId === t.id" type="text" class="tm-edit-input flex-1 text-sm font-semibold" x-model="editValue" aria-label="Edit task text" @blur="finishEdit(true)" @keydown.enter.prevent="$event.target.blur()" @keydown.escape.prevent="finishEdit(false)">
+          <template x-if="t.cat">
+            <button type="button" class="tm-cbadge" @click="cycleCategory(t.id)" :aria-label="'Category: ' + capFirst(t.cat)" x-text="(catIcons[t.cat] || '') + capFirst(t.cat)"></button>
+          </template>
+          <button type="button" class="tm-pbadge" :class="prioClass(t.p)" @click="cyclePriority(t.id)" :aria-label="'Priority: ' + prioShort(t.p)" x-text="prioEmoji(t.p) + prioShort(t.p)"></button>
+          <button type="button" class="tm-due" :class="dueClass(t.due)" @click="editDue(t.id)" aria-label="Due date" x-text="'📅' + (t.due ? ' ' + formatDate(t.due) : '')"></button>
+          <button type="button" class="tm-del" @click="deleteTask(t.id)" aria-label="Delete task">{{ lucide_icon("x","w-3 h-3", 12) | safe }}</button>
+        </div>
+      </template>
+    </div>
+    <div class="tm-stats">
       <div class="tm-progress-wrap">
-        <div class="tm-progress-bar"><div id="tmProgress" style="width:0%"></div></div>
-        <span id="tmStatText" class="tm-stat-text">0 tasks</span>
+        <div class="tm-progress-bar"><div :style="'width:' + progressPct + '%'"></div></div>
+        <span class="tm-stat-text" x-text="statSummary">0 tasks</span>
       </div>
       <div class="tm-actions">
-        <button type="button" id="tmClearBtn" class="tm-sec" style="padding:.3rem .6rem;font-size:12px">{{ lucide_icon("trash-2","w-3 h-3", 12) | safe }} Completed</button>
-        <button type="button" id="tmExportBtn" class="tm-sec" style="padding:.3rem .6rem;font-size:12px" aria-label="Export tasks">{{ lucide_icon("download","w-3 h-3", 12) | safe }}</button>
-        <button type="button" id="tmHistToggle" class="tm-section-toggle" aria-expanded="false" aria-controls="tmHistWrap">{{ lucide_icon("clock","w-3 h-3", 12) | safe }}</button>
-        <button type="button" id="tmMarkAllBtn" class="tm-mark-all" aria-label="Mark all visible complete">{{ lucide_icon("check","w-3 h-3", 12) | safe }} All done</button>
+        <button type="button" @click="clearCompleted()" class="tm-sec" style="padding:.3rem .6rem;font-size:12px">{{ lucide_icon("trash-2","w-3 h-3", 12) | safe }} Completed</button>
+        <button type="button" @click="exportTasks()" class="tm-sec" style="padding:.3rem .6rem;font-size:12px" aria-label="Export tasks">{{ lucide_icon("download","w-3 h-3", 12) | safe }}</button>
+        <button type="button" @click="toggleHistory()" class="tm-section-toggle" :aria-expanded="histOpen ? 'true' : 'false'" aria-controls="tmHistWrap">{{ lucide_icon("clock","w-3 h-3", 12) | safe }}</button>
+        <button type="button" @click="markAllVisible()" class="tm-mark-all" aria-label="Mark all visible complete">{{ lucide_icon("check","w-3 h-3", 12) | safe }} All done</button>
       </div>
     </div>
-    <div id="tmUndoToast" class="tm-toast" role="alert" aria-live="assertive">{{ lucide_icon("trash-2","w-3.5 h-3.5", 14) | safe }} <span id="tmToastMsg">Task deleted</span><button type="button" id="tmUndoBtn" class="tm-toast-btn">{{ lucide_icon("rotate-ccw","w-3 h-3", 12) | safe }} Undo</button><button type="button" id="tmToastClose" class="tm-toast-close" aria-label="Dismiss">{{ lucide_icon("x","w-3 h-3", 12) | safe }}</button></div>
-    <div id="tmHistWrap" hidden class="mt-3">
+    <div class="tm-toast" :class="{ show: undoVisible }" role="alert" aria-live="assertive">{{ lucide_icon("trash-2","w-3.5 h-3.5", 14) | safe }} <span>Task deleted</span><button type="button" @click="undoDelete()" class="tm-toast-btn">{{ lucide_icon("rotate-ccw","w-3 h-3", 12) | safe }} Undo</button><button type="button" @click="hideToast()" class="tm-toast-close" aria-label="Dismiss">{{ lucide_icon("x","w-3 h-3", 12) | safe }}</button></div>
+    <div id="tmHistWrap" x-show="histOpen" x-cloak class="mt-3">
       <div class="flex items-center justify-between mb-2">
         <span class="tm-label-sm">Saved lists</span>
         <div class="flex gap-2">
-          <button type="button" id="tmHistSave" class="tm-sec" style="padding:.25rem .5rem;font-size:12px">{{ lucide_icon("save","w-3 h-3", 12) | safe }} Save</button>
-          <button type="button" id="tmHistClear" class="tm-sec" style="padding:.25rem .5rem;font-size:12px">{{ lucide_icon("trash-2","w-3 h-3", 12) | safe }} Clear</button>
+          <button type="button" @click="saveHistory()" class="tm-sec" style="padding:.25rem .5rem;font-size:12px">{{ lucide_icon("save","w-3 h-3", 12) | safe }} Save</button>
+          <button type="button" @click="clearHistory()" class="tm-sec" style="padding:.25rem .5rem;font-size:12px">{{ lucide_icon("trash-2","w-3 h-3", 12) | safe }} Clear</button>
         </div>
       </div>
-      <div id="tmHistList" class="flex flex-col gap-1.5"></div>
+      <div class="flex flex-col gap-1.5">
+        <template x-if="savedLists.length === 0">
+          <span class="text-[10px] font-bold opacity-30 text-center py-2 block">No saved lists</span>
+        </template>
+        <template x-for="(item, idx) in savedLists" :key="item.ts + '_' + idx">
+          <div class="tm-hist-item" @click="loadHistory(idx)" @keydown.enter.prevent="loadHistory(idx)" role="button" tabindex="0" :aria-label="'Load list from ' + relTime(item.ts)">
+            <div class="flex items-center gap-2.5">
+              <span class="font-bold" x-text="item.count + ' tasks'"></span>
+              <span class="opacity-40">&middot;</span>
+              <span class="opacity-40" x-text="(item.active || 0) + ' active'"></span>
+              <span class="opacity-40">&middot;</span>
+              <span class="opacity-40" x-text="relTime(item.ts)"></span>
+            </div>
+            <button type="button" class="tm-hist-del" @click.stop="deleteHistory(idx)" aria-label="Delete history item">{{ lucide_icon("x","w-3 h-3", 12) | safe }}</button>
+          </div>
+        </template>
+      </div>
     </div>
+    <a x-ref="dlLink" class="hidden" aria-hidden="true" tabindex="-1"></a>
   </div>
 </div>
 <script nonce="{{ nonce }}">
 window.taskManager = function() {
-
-var LS_KEY='sb_tm2';
-var inp=document.getElementById('tmInput'),addBtn=document.getElementById('tmAddBtn');
-var searchInp=document.getElementById('tmSearch');
-var list=document.getElementById('tmList');
-var progressBar=document.getElementById('tmProgress'),statText=document.getElementById('tmStatText');
-var clearBtn=document.getElementById('tmClearBtn'),exportBtn=document.getElementById('tmExportBtn');
-var filterBtns=document.querySelectorAll('.tm-pill[data-filter]');
-var pfBtns=document.querySelectorAll('.tm-pill[data-pf]');
-var ppBtns=document.querySelectorAll('.tm-pp');
-var catFilters=document.getElementById('tmCatFilters');
-var histToggle=document.getElementById('tmHistToggle'),histWrap=document.getElementById('tmHistWrap');
-var histList=document.getElementById('tmHistList'),histSave=document.getElementById('tmHistSave'),histClear=document.getElementById('tmHistClear');
-
-var toast=document.getElementById('tmUndoToast');
-var toastMsg=document.getElementById('tmToastMsg'),undoBtn=document.getElementById('tmUndoBtn'),toastClose=document.getElementById('tmToastClose');
-var toastTimer=null;var deletedTask=null;var deletedIdx=-1;
-
-var tasks=[];var nextId=1;
-var currentFilter='all';var currentPf='';var currentCat='';var currentSearch='';var currentSort='custom';
-var activeP=1;
-var CAT_ICONS={work:'💼',personal:'🏠',shopping:'🛒',health:'💪',finance:'💰'};
-var CAT_LIST=['work','personal','shopping','health','finance'];
-
-function loadTasks(){
-  try{var d=JSON.parse(localStorage.getItem(LS_KEY));if(d&&Array.isArray(d.tasks)){tasks=d.tasks;nextId=d.nextId||1;var mx=0;tasks.forEach(function(t){if(t.id>mx)mx=t.id});if(mx>=nextId)nextId=mx+1}}catch(e){}
-}
-function saveTasks(){
-  try{localStorage.setItem(LS_KEY,JSON.stringify({tasks:tasks,nextId:nextId}))}catch(e){}
-}
-
-function esc(s){var d=document.createElement('div');d.appendChild(document.createTextNode(s));return d.innerHTML}
-
-function taskPassesFilter(t){
-  if(currentFilter==='active'&&t.d)return false;
-  if(currentFilter==='completed'&&!t.d)return false;
-  if(currentPf!==''&&String(t.p||0)!==currentPf)return false;
-  if(currentCat!==''&&(t.cat||'')!==currentCat)return false;
-  if(currentSearch){var q=currentSearch.toLowerCase();if(t.t.toLowerCase().indexOf(q)===-1)return false}
-  return true;
-}
-
-function formatDate(dStr){
-  if(!dStr)return'';var m=dStr.substring(5,7),d=dStr.substring(8,10);return m+'/'+d;
-}
-
-function dueClass(dStr){
-  if(!dStr)return'';
-  var due=new Date(dStr+'T23:59:59');
-  var today=new Date();today.setHours(0,0,0,0);
-  var to=due.getTime(),td=today.getTime();
-  if(to<td)return' overdue';
-  if(to>=td&&to<td+86400000)return' today';
-  return'';
-}
-
-function getSortedIndices(){
-  var idxs=[];
-  for(var i=0;i<tasks.length;i++) idxs.push(i);
-  if(currentSort==='custom') return idxs;
-  idxs.sort(function(a,b){
-    var ta=tasks[a],tb=tasks[b];
-    if(currentSort==='priority') return (tb.p||0)-(ta.p||0);
-    if(currentSort==='due') return (ta.due||'9999-12-31').localeCompare(tb.due||'9999-12-31');
-    if(currentSort==='created') return (tb.ts||0)-(ta.ts||0);
-    if(currentSort==='alpha') return ta.t.localeCompare(tb.t);
-    return 0;
-  });
-  return idxs;
-}
-
-function render(){
-  var html='';var shown=0;
-  var indices=getSortedIndices();
-  for(var si=0;si<indices.length;si++){
-    var i=indices[si];var t=tasks[i];if(!taskPassesFilter(t))continue;shown++;
-    var p=t.p||0;
-    var pCls=['p-l','p-m','p-h'][p];
-    var pLbl=['Low','Med','High'][p];
-    var cat=t.cat||'';
-    var catLbl=cat?cat.charAt(0).toUpperCase()+cat.slice(1):'';
-    var dueDisp=formatDate(t.due);
-    var dueCls=dueClass(t.due);
-    var isSorted=currentSort!=='custom';
-    html+='<div class="tm-task'+(t.d?' done':'')+'" draggable="true" role="listitem" data-idx="'+i+'">'+
-      (isSorted?'':'<button type="button" class="tm-move tm-up" data-idx="'+i+'" aria-label="Move up">&#9650;</button>')+
-      (isSorted?'':'<button type="button" class="tm-move tm-down" data-idx="'+i+'" aria-label="Move down">&#9660;</button>')+
-      '<button type="button" class="tm-circle'+(t.d?' checked':'')+'" data-idx="'+i+'" aria-label="'+(t.d?'Mark incomplete':'Mark complete')+'">{{ lucide_icon("check","w-3 h-3", 12) | safe }}</button>'+
-      '<span class="tm-task-text flex-1 text-sm font-semibold" data-idx="'+i+'" role="button" tabindex="0" aria-label="Edit task">'+esc(t.t)+'</span>'+
-      (cat?'<button type="button" class="tm-cbadge" data-idx="'+i+'" aria-label="Category: '+catLbl+'">'+(CAT_ICONS[cat]||'')+catLbl+'</button>':'')+
-      '<button type="button" class="tm-pbadge '+pCls+'" data-idx="'+i+'" aria-label="Priority: '+pLbl+'">'+(p===2?'🔴':p===1?'🟡':'🟢')+pLbl+'</button>'+
-      '<button type="button" class="tm-due'+dueCls+'" data-idx="'+i+'" aria-label="Due date">📅'+(dueDisp?' '+dueDisp:'')+'</button>'+
-      '<button type="button" class="tm-del" data-idx="'+i+'" aria-label="Delete task">{{ lucide_icon("x","w-3 h-3", 12) | safe }}</button></div>';
-  }
-  if(!shown){
-    var msg=currentSearch?'No tasks match "'+esc(currentSearch)+'".':currentCat?'No tasks in this category.':currentPf!==''?'No tasks at this priority level.':currentFilter==='all'?'No tasks yet. Add one above.':currentFilter==='active'?'No active tasks.':'No completed tasks.';
-    list.innerHTML='<div class="tm-empty">'+msg+'</div>';
-  }else{list.innerHTML=html}
-  var total=tasks.length,active=tasks.filter(function(t){return!t.d}).length;
-  var pct=total?Math.round((total-active)/total*100):0;
-  progressBar.style.width=pct+'%';
-  statText.textContent=active+' active'+(total?', '+total+' total':'')+(pct?' · '+pct+'% done':'');
-  renderCatFilters();
-  renderFilterCounts();
-}
-
-function renderFilterCounts(){
-  var total=tasks.length;
-  var active=tasks.filter(function(t){return!t.d}).length;
-  var done=total-active;
-  filterBtns.forEach(function(b){
-    var f=b.getAttribute('data-filter');
-    var cnt=f==='all'?total:f==='active'?active:done;
-    var label=f.charAt(0).toUpperCase()+f.slice(1);
-    b.textContent=label+(cnt?' ('+cnt+')':'');
-  });
-  var pfCounts={};tasks.forEach(function(t){var k=String(t.p||0);pfCounts[k]=(pfCounts[k]||0)+1});
-  pfBtns.forEach(function(b){
-    var pf=b.getAttribute('data-pf');
-    if(pf===''){b.textContent='All'+(total?' ('+total+')':'')}
-    else{var cnt=pfCounts[pf]||0;var em=pf==='2'?'🔴':pf==='1'?'🟡':'🟢';b.textContent=em+' '+(cnt?cnt+' ':'')+({2:'High',1:'Med',0:'Low'}[pf])}
-  });
-}
-
-function renderCatFilters(){
-  var counts={};tasks.forEach(function(t){var c=t.cat||'';counts[c]=(counts[c]||0)+1});
-  var html='<button type="button" class="tm-cat-pill'+(currentCat===''?' active':'')+'" data-cat="">All'+(counts['']?' ('+counts['']+')':'')+'</button>';
-  for(var ci=0;ci<CAT_LIST.length;ci++){
-    var c=CAT_LIST[ci];var cnt=counts[c]||0;if(!cnt&&currentCat!==c)continue;
-    var lbl=c.charAt(0).toUpperCase()+c.slice(1);
-    html+='<button type="button" class="tm-cat-pill'+(currentCat===c?' active':'')+'" data-cat="'+c+'">'+(CAT_ICONS[c]||'')+' '+lbl+(cnt?' ('+cnt+')':'')+'</button>';
-  }
-  catFilters.innerHTML=html;
-  catFilters.querySelectorAll('.tm-cat-pill').forEach(function(el){el.addEventListener('click',function(){currentCat=this.getAttribute('data-cat');renderCatFilters();render()})});
-}
-
-function addTask(){
-  var t=inp.value.trim();if(!t)return;
-  tasks.push({id:nextId++,t:t,d:false,p:activeP,cat:'',due:'',ts:Date.now()});
-  inp.value='';inp.focus();saveTasks();render();
-}
-
-function toggleTask(idx){
-  if(idx<0||idx>=tasks.length)return;
-  tasks[idx].d=!tasks[idx].d;saveTasks();render();
-}
-
-function deleteTask(idx){
-  if(idx<0||idx>=tasks.length)return;
-  var t=tasks.splice(idx,1)[0];deletedTask=t;deletedIdx=idx;
-  saveTasks();render();showToast();
-}
-
-function hideToast(){toast.classList.remove('show');if(toastTimer){clearTimeout(toastTimer);toastTimer=null}}
-function showToast(){hideToast();toast.classList.add('show');toastTimer=setTimeout(function(){hideToast();deletedTask=null;deletedIdx=-1},4000)}
-function undoDelete(){hideToast();if(!deletedTask||deletedIdx<0)return;tasks.splice(deletedIdx,0,deletedTask);deletedTask=null;deletedIdx=-1;saveTasks();render()}
-
-function moveTask(idx,dir){
-  if(idx<0||idx>=tasks.length)return;
-  var nidx=idx+dir;if(nidx<0||nidx>=tasks.length)return;
-  var tmp=tasks[idx];tasks[idx]=tasks[nidx];tasks[nidx]=tmp;saveTasks();render();
-}
-
-function clearCompleted(){
-  tasks=tasks.filter(function(t){return!t.d});saveTasks();render();
-}
-
-function markAllVisible(){
-  var changed=false;
-  for(var i=0;i<tasks.length;i++){
-    if(!tasks[i].d&&taskPassesFilter(tasks[i])){tasks[i].d=true;changed=true}
-  }
-  if(changed){saveTasks();render()}
-}
-
-function cyclePriority(idx){
-  if(idx<0||idx>=tasks.length)return;
-  tasks[idx].p=((tasks[idx].p||0)+1)%3;saveTasks();render();
-}
-
-function cycleCategory(idx){
-  if(idx<0||idx>=tasks.length)return;
-  var cur=tasks[idx].cat||'';var pos=CAT_LIST.indexOf(cur);
-  tasks[idx].cat=pos<CAT_LIST.length-1?CAT_LIST[pos+1]:'';saveTasks();render();
-}
-
-function setDue(idx,val){
-  if(idx<0||idx>=tasks.length)return;
-  tasks[idx].due=val||'';saveTasks();render();
-}
-
-function startEdit(idx,textEl){
-  var t=tasks[idx];if(!t)return;
-  if(textEl.querySelector('input'))return;
-  var orig=t.t;
-  var inpEl=document.createElement('input');
-  inpEl.type='text';inpEl.className='tm-edit-input';inpEl.value=orig;
-  inpEl.setAttribute('aria-label','Edit task text');
-  textEl.textContent='';textEl.appendChild(inpEl);inpEl.focus();inpEl.select();
-  function finish(save){
-    if(save){var v=inpEl.value.trim();if(v){t.t=v;saveTasks();render()}else{render()}}
-    else{render()}
-  }
-  inpEl.addEventListener('blur',function(){finish(true)});
-  inpEl.addEventListener('keydown',function(e){
-    if(e.key==='Enter'){e.preventDefault();inpEl.blur()}
-    if(e.key==='Escape'){e.preventDefault();finish(false)}
-  });
-}
-
-function exportTasks(){
-  var lines=['=== Task List ===','Exported: '+new Date().toLocaleString(),'',''];
-  var active=tasks.filter(function(t){return!t.d});
-  var done=tasks.filter(function(t){return t.d});
-  if(active.length){lines.push('--- Active ('+active.length+') ---');active.forEach(function(t){lines.push('[ ] '+t.t+prioLabel(t.p)+catLabel(t.cat)+dueLabel(t.due))})}
-  if(done.length){lines.push('--- Completed ('+done.length+') ---');done.forEach(function(t){lines.push('[x] '+t.t+prioLabel(t.p)+catLabel(t.cat)+dueLabel(t.due))})}
-  lines.push('','--- Stats ---');
-  lines.push('Total: '+tasks.length+' | Active: '+active.length+' | Completed: '+done.length);
-  lines.push('Progress: '+((tasks.length?Math.round((tasks.length-active.length)/tasks.length*100):0))+'%');
-  var blob=new Blob([lines.join('\n')],{type:'text/plain;charset=utf-8'});var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='tasks-'+Date.now()+'.txt';a.click();URL.revokeObjectURL(a.href);
-}
-function prioLabel(p){var ls=[' Low',' Med',' High'];return' ['+ls[p||0]+']'}
-function catLabel(c){return c?' ('+c.charAt(0).toUpperCase()+c.slice(1)+')':''}
-function dueLabel(d){return d?' Due: '+d:''}
-
-function saveHistory(){
-  try{var h=JSON.parse(localStorage.getItem(LS_KEY+'hist'))||[];var active=tasks.filter(function(t){return!t.d}).length;
-  h.unshift({tasks:JSON.parse(JSON.stringify(tasks)),count:tasks.length,active:active,ts:Date.now()});
-  if(h.length>10)h=h.slice(0,10);localStorage.setItem(LS_KEY+'hist',JSON.stringify(h));renderHistory()}catch(e){}
-}
-
-function renderHistory(){
-  try{var h=JSON.parse(localStorage.getItem(LS_KEY+'hist'))||[];
-  if(!h.length){histList.innerHTML='<span class="text-[10px] font-bold opacity-30 text-center py-2 block">No saved lists</span>';return}
-  var html='';for(var i=0;i<h.length;i++){
-    var d=new Date(h[i].ts),now=new Date();var diff=Math.round((now-d)/1000);
-    var rel=diff<60?'just now':diff<3600?Math.floor(diff/60)+'m ago':diff<86400?Math.floor(diff/3600)+'h ago':Math.floor(diff/86400)+'d ago';
-    html+='<div class="tm-hist-item" data-idx="'+i+'" role="button" tabindex="0" aria-label="Load list from '+rel+'">'+
-      '<div class="flex items-center gap-2.5"><span class="font-bold">'+h[i].count+' tasks</span><span class="opacity-40">·</span><span class="opacity-40">'+(h[i].active||0)+' active</span><span class="opacity-40">·</span><span class="opacity-40">'+rel+'</span></div>'+
-      '<button type="button" class="tm-hist-del" data-del="'+i+'" aria-label="Delete history item">{{ lucide_icon("x","w-3 h-3", 12) | safe }}</button></div>'}
-  histList.innerHTML=html;
-  histList.querySelectorAll('.tm-hist-item').forEach(function(el){el.addEventListener('click',function(e){if(e.target.closest('.tm-hist-del'))return;loadHistory(parseInt(this.getAttribute('data-idx')))})});
-  histList.querySelectorAll('.tm-hist-del').forEach(function(el){el.addEventListener('click',function(e){e.stopPropagation();deleteHistory(parseInt(this.getAttribute('data-del')))})})}catch(e){}
-}
-
-function loadHistory(idx){
-  try{var h=JSON.parse(localStorage.getItem(LS_KEY+'hist'))||[];if(!h[idx])return;
-  tasks=JSON.parse(JSON.stringify(h[idx].tasks));var mx=0;tasks.forEach(function(t){if(t.id>mx)mx=t.id});nextId=mx+1;
-  saveTasks();render();histWrap.hidden=true;histToggle.setAttribute('aria-expanded','false')}catch(e){}
-}
-
-function deleteHistory(idx){
-  try{var h=JSON.parse(localStorage.getItem(LS_KEY+'hist'))||[];h.splice(idx,1);localStorage.setItem(LS_KEY+'hist',JSON.stringify(h));renderHistory()}catch(e){}
-}
-
-addBtn.addEventListener('click',addTask);
-inp.addEventListener('keydown',function(e){if(e.key==='Enter')addTask()});
-searchInp.addEventListener('input',function(){currentSearch=searchInp.value.trim();render()});
-clearBtn.addEventListener('click',clearCompleted);
-exportBtn.addEventListener('click',exportTasks);
-document.getElementById('tmMarkAllBtn').addEventListener('click',markAllVisible);
-document.getElementById('tmSort').addEventListener('change',function(){currentSort=this.value;render()});
-
-var dragIdx=null;
-list.addEventListener('dragstart',function(e){
-  var el=e.target.closest('[data-idx]');if(!el)return;
-  if(currentSort!=='custom'){e.preventDefault();return}
-  dragIdx=parseInt(el.getAttribute('data-idx'));
-  el.classList.add('dragging');
-  e.dataTransfer.effectAllowed='move';
-});
-list.addEventListener('dragend',function(e){
-  var el=e.target.closest('[data-idx]');if(el)el.classList.remove('dragging');
-  list.querySelectorAll('.drag-over').forEach(function(x){x.classList.remove('drag-over')});
-});
-list.addEventListener('dragover',function(e){
-  e.preventDefault();e.dataTransfer.dropEffect='move';
-  var el=e.target.closest('[data-idx]');if(!el||dragIdx===null)return;
-  list.querySelectorAll('.drag-over').forEach(function(x){x.classList.remove('drag-over')});
-  el.classList.add('drag-over');
-});
-list.addEventListener('drop',function(e){
-  e.preventDefault();if(dragIdx===null)return;
-  var el=e.target.closest('[data-idx]');if(!el)return;
-  var dropIdx=parseInt(el.getAttribute('data-idx'));
-  if(dragIdx!==dropIdx){
-    var tmp=tasks.splice(dragIdx,1)[0];
-    var newIdx=dropIdx>dragIdx?dropIdx-1:dropIdx;
-    tasks.splice(newIdx,0,tmp);
-    saveTasks();render();
-  }
-  dragIdx=null;
-  list.querySelectorAll('.drag-over').forEach(function(x){x.classList.remove('drag-over')});
-});
-
-ppBtns.forEach(function(b){b.addEventListener('click',function(){var p=parseInt(this.getAttribute('data-p'));activeP=p;ppBtns.forEach(function(x){x.classList.toggle('active',x===b)})})});
-
-filterBtns.forEach(function(b){b.addEventListener('click',function(){currentFilter=this.getAttribute('data-filter');filterBtns.forEach(function(x){var is=x.getAttribute('data-filter')===currentFilter;x.classList.toggle('active',is);x.setAttribute('aria-selected',is)});render()})});
-
-pfBtns.forEach(function(b){b.addEventListener('click',function(){currentPf=this.getAttribute('data-pf');pfBtns.forEach(function(x){x.classList.toggle('active-p',x.getAttribute('data-pf')===currentPf)});render()})});
-
-list.addEventListener('click',function(e){
-  var el=e.target.closest('[data-idx]');if(!el)return;
-  var idx=parseInt(el.getAttribute('data-idx'));
-  if(isNaN(idx))return;
-  if(el.classList.contains('tm-circle')){toggleTask(idx);return}
-  if(el.classList.contains('tm-del')){deleteTask(idx);return}
-  if(el.classList.contains('tm-up')){moveTask(idx,-1);return}
-  if(el.classList.contains('tm-down')){moveTask(idx,1);return}
-  if(el.classList.contains('tm-pbadge')){cyclePriority(idx);return}
-  if(el.classList.contains('tm-cbadge')){cycleCategory(idx);return}
-  if(el.classList.contains('tm-due')){
-    var t=tasks[idx];if(!t)return;
-    var currentDue=t.due||'';
-    var newDue=prompt('Enter due date (YYYY-MM-DD) or leave empty to remove:',currentDue);
-    if(newDue!==null){newDue=newDue.trim();if(newDue&&!/^\d{4}-\d{2}-\d{2}$/.test(newDue)){alert('Use YYYY-MM-DD format (e.g. 2026-07-15)');return}setDue(idx,newDue)}
-    return
-  }
-  if(el.classList.contains('tm-task-text')){startEdit(idx,el);return}
-});
-
-undoBtn.addEventListener('click',undoDelete);
-toastClose.addEventListener('click',hideToast);
-
-histToggle.addEventListener('click',function(){var o=histToggle.getAttribute('aria-expanded')==='true';histToggle.setAttribute('aria-expanded',!o);histWrap.hidden=o;if(!o)renderHistory()});
-histSave.addEventListener('click',saveHistory);
-histClear.addEventListener('click',function(){if(confirm('Clear all saved lists?')){localStorage.removeItem(LS_KEY+'hist');renderHistory()}});
-
-loadTasks();render();
-
+  var LS_KEY = 'sb_tm2';
+  var CAT_ICONS = { work: '💼', personal: '🏠', shopping: '🛒', health: '💪', finance: '💰' };
+  var CAT_LIST = ['work', 'personal', 'shopping', 'health', 'finance'];
+  var toastTimer = null;
 
   return {
+    tasks: [],
+    nextId: 1,
+    newText: '',
+    search: '',
+    filter: 'all',
+    pf: '',
+    catFilter: '',
+    sort: 'custom',
+    activeP: 1,
+    editingId: null,
+    editValue: '',
+    dragId: null,
+    dragOverId: null,
+    undoVisible: false,
+    deletedTask: null,
+    deletedIdx: -1,
+    histOpen: false,
+    savedLists: [],
+    catIcons: CAT_ICONS,
+
     init: function() {
-      if (typeof calc === 'function') calc();
-      else if (typeof generate === 'function') generate();
-      else if (typeof gen === 'function') gen();
-      else if (typeof render === 'function') render();
-      else if (typeof update === 'function') update();
-      else if (typeof calculate === 'function') calculate();
-      else if (typeof build === 'function') build();
+      this.loadTasks();
+      this.loadSavedLists();
+    },
+
+    loadTasks: function() {
+      try {
+        var d = JSON.parse(localStorage.getItem(LS_KEY));
+        if (d && Array.isArray(d.tasks)) {
+          this.tasks = d.tasks;
+          this.nextId = d.nextId || 1;
+          var mx = 0;
+          this.tasks.forEach(function(t) { if (t.id > mx) mx = t.id; });
+          if (mx >= this.nextId) this.nextId = mx + 1;
+        }
+      } catch (e) {}
+    },
+
+    saveTasks: function() {
+      try {
+        localStorage.setItem(LS_KEY, JSON.stringify({ tasks: this.tasks, nextId: this.nextId }));
+      } catch (e) {}
+    },
+
+    loadSavedLists: function() {
+      try {
+        this.savedLists = JSON.parse(localStorage.getItem(LS_KEY + 'hist')) || [];
+      } catch (e) {
+        this.savedLists = [];
+      }
+    },
+
+    capFirst: function(s) {
+      return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+    },
+
+    prioClass: function(p) {
+      return ['p-l', 'p-m', 'p-h'][p || 0];
+    },
+
+    prioShort: function(p) {
+      return ['Low', 'Med', 'High'][p || 0];
+    },
+
+    prioEmoji: function(p) {
+      return p === 2 ? '🔴' : p === 1 ? '🟡' : '🟢';
+    },
+
+    formatDate: function(dStr) {
+      if (!dStr) return '';
+      return dStr.substring(5, 7) + '/' + dStr.substring(8, 10);
+    },
+
+    dueClass: function(dStr) {
+      if (!dStr) return '';
+      var due = new Date(dStr + 'T23:59:59');
+      var today = new Date();
+      today.setHours(0, 0, 0, 0);
+      var to = due.getTime(), td = today.getTime();
+      if (to < td) return 'overdue';
+      if (to >= td && to < td + 86400000) return 'today';
+      return '';
+    },
+
+    taskPassesFilter: function(t) {
+      if (this.filter === 'active' && t.d) return false;
+      if (this.filter === 'completed' && !t.d) return false;
+      if (this.pf !== '' && String(t.p || 0) !== this.pf) return false;
+      if (this.catFilter !== '' && (t.cat || '') !== this.catFilter) return false;
+      var q = (this.search || '').trim().toLowerCase();
+      if (q && (t.t || '').toLowerCase().indexOf(q) === -1) return false;
+      return true;
+    },
+
+    get totalCount() {
+      return this.tasks.length;
+    },
+
+    get activeCount() {
+      var c = 0;
+      for (var i = 0; i < this.tasks.length; i++) {
+        if (!this.tasks[i].d) c++;
+      }
+      return c;
+    },
+
+    get doneCount() {
+      return this.totalCount - this.activeCount;
+    },
+
+    get progressPct() {
+      return this.totalCount ? Math.round((this.totalCount - this.activeCount) / this.totalCount * 100) : 0;
+    },
+
+    get statSummary() {
+      var total = this.totalCount, active = this.activeCount, pct = this.progressPct;
+      return active + ' active' + (total ? ', ' + total + ' total' : '') + (pct ? ' · ' + pct + '% done' : '');
+    },
+
+    get pfCounts() {
+      var counts = { 0: 0, 1: 0, 2: 0 };
+      for (var i = 0; i < this.tasks.length; i++) {
+        var k = this.tasks[i].p || 0;
+        counts[k] = (counts[k] || 0) + 1;
+      }
+      return counts;
+    },
+
+    get catCounts() {
+      var counts = {};
+      for (var i = 0; i < this.tasks.length; i++) {
+        var c = this.tasks[i].cat || '';
+        counts[c] = (counts[c] || 0) + 1;
+      }
+      return counts;
+    },
+
+    get visibleCats() {
+      var counts = this.catCounts;
+      var cf = this.catFilter;
+      return CAT_LIST.filter(function(c) {
+        return (counts[c] || 0) > 0 || cf === c;
+      });
+    },
+
+    get filteredTasks() {
+      var self = this;
+      var list = this.tasks.filter(function(t) { return self.taskPassesFilter(t); });
+      if (this.sort === 'custom') return list;
+      var sorted = list.slice();
+      var sortBy = this.sort;
+      sorted.sort(function(ta, tb) {
+        if (sortBy === 'priority') return (tb.p || 0) - (ta.p || 0);
+        if (sortBy === 'due') return (ta.due || '9999-12-31').localeCompare(tb.due || '9999-12-31');
+        if (sortBy === 'created') return (tb.ts || 0) - (ta.ts || 0);
+        if (sortBy === 'alpha') return (ta.t || '').localeCompare(tb.t || '');
+        return 0;
+      });
+      return sorted;
+    },
+
+    get emptyMessage() {
+      var q = (this.search || '').trim();
+      if (q) return 'No tasks match "' + q + '".';
+      if (this.catFilter) return 'No tasks in this category.';
+      if (this.pf !== '') return 'No tasks at this priority level.';
+      if (this.filter === 'all') return 'No tasks yet. Add one above.';
+      if (this.filter === 'active') return 'No active tasks.';
+      return 'No completed tasks.';
+    },
+
+    findIdx: function(id) {
+      for (var i = 0; i < this.tasks.length; i++) {
+        if (this.tasks[i].id === id) return i;
+      }
+      return -1;
+    },
+
+    addTask: function() {
+      var t = (this.newText || '').trim();
+      if (!t) return;
+      this.tasks.push({ id: this.nextId++, t: t, d: false, p: this.activeP, cat: '', due: '', ts: Date.now() });
+      this.newText = '';
+      this.saveTasks();
+      var inp = this.$refs.taskInput;
+      if (inp) inp.focus();
+    },
+
+    toggleTask: function(id) {
+      var idx = this.findIdx(id);
+      if (idx < 0) return;
+      this.tasks[idx].d = !this.tasks[idx].d;
+      this.saveTasks();
+    },
+
+    deleteTask: function(id) {
+      var idx = this.findIdx(id);
+      if (idx < 0) return;
+      this.deletedTask = this.tasks.splice(idx, 1)[0];
+      this.deletedIdx = idx;
+      this.saveTasks();
+      this.showToast();
+    },
+
+    hideToast: function() {
+      this.undoVisible = false;
+      if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+    },
+
+    showToast: function() {
+      var self = this;
+      this.hideToast();
+      this.undoVisible = true;
+      toastTimer = setTimeout(function() {
+        self.hideToast();
+        self.deletedTask = null;
+        self.deletedIdx = -1;
+      }, 4000);
+    },
+
+    undoDelete: function() {
+      this.hideToast();
+      if (!this.deletedTask || this.deletedIdx < 0) return;
+      this.tasks.splice(this.deletedIdx, 0, this.deletedTask);
+      this.deletedTask = null;
+      this.deletedIdx = -1;
+      this.saveTasks();
+    },
+
+    moveTask: function(id, dir) {
+      var idx = this.findIdx(id);
+      if (idx < 0) return;
+      var nidx = idx + dir;
+      if (nidx < 0 || nidx >= this.tasks.length) return;
+      var tmp = this.tasks[idx];
+      this.tasks[idx] = this.tasks[nidx];
+      this.tasks[nidx] = tmp;
+      this.saveTasks();
+    },
+
+    clearCompleted: function() {
+      this.tasks = this.tasks.filter(function(t) { return !t.d; });
+      this.saveTasks();
+    },
+
+    markAllVisible: function() {
+      var changed = false;
+      for (var i = 0; i < this.tasks.length; i++) {
+        if (!this.tasks[i].d && this.taskPassesFilter(this.tasks[i])) {
+          this.tasks[i].d = true;
+          changed = true;
+        }
+      }
+      if (changed) this.saveTasks();
+    },
+
+    cyclePriority: function(id) {
+      var idx = this.findIdx(id);
+      if (idx < 0) return;
+      this.tasks[idx].p = ((this.tasks[idx].p || 0) + 1) % 3;
+      this.saveTasks();
+    },
+
+    cycleCategory: function(id) {
+      var idx = this.findIdx(id);
+      if (idx < 0) return;
+      var cur = this.tasks[idx].cat || '';
+      var pos = CAT_LIST.indexOf(cur);
+      this.tasks[idx].cat = pos < CAT_LIST.length - 1 ? CAT_LIST[pos + 1] : '';
+      this.saveTasks();
+    },
+
+    editDue: function(id) {
+      var idx = this.findIdx(id);
+      if (idx < 0) return;
+      var currentDue = this.tasks[idx].due || '';
+      var newDue = prompt('Enter due date (YYYY-MM-DD) or leave empty to remove:', currentDue);
+      if (newDue !== null) {
+        newDue = newDue.trim();
+        if (newDue && !/^\d{4}-\d{2}-\d{2}$/.test(newDue)) {
+          alert('Use YYYY-MM-DD format (e.g. 2026-07-15)');
+          return;
+        }
+        this.tasks[idx].due = newDue || '';
+        this.saveTasks();
+      }
+    },
+
+    startEdit: function(t, spanEl) {
+      this.editingId = t.id;
+      this.editValue = t.t;
+      this.$nextTick(function() {
+        var inp = spanEl ? spanEl.nextElementSibling : null;
+        if (inp) { inp.focus(); inp.select(); }
+      });
+    },
+
+    finishEdit: function(save) {
+      if (this.editingId === null) return;
+      var id = this.editingId;
+      this.editingId = null;
+      if (save) {
+        var v = (this.editValue || '').trim();
+        if (v) {
+          var idx = this.findIdx(id);
+          if (idx >= 0) {
+            this.tasks[idx].t = v;
+            this.saveTasks();
+          }
+        }
+      }
+    },
+
+    onDragStart: function(e, id) {
+      if (this.sort !== 'custom') { e.preventDefault(); return; }
+      this.dragId = id;
+      if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+    },
+
+    onDragEnd: function() {
+      this.dragId = null;
+      this.dragOverId = null;
+    },
+
+    onDragOver: function(id) {
+      if (this.dragId === null || this.sort !== 'custom') return;
+      this.dragOverId = id;
+    },
+
+    onDrop: function(targetId) {
+      if (this.dragId === null || this.sort !== 'custom') return;
+      var fromIdx = this.findIdx(this.dragId);
+      var dropIdx = this.findIdx(targetId);
+      if (fromIdx >= 0 && dropIdx >= 0 && fromIdx !== dropIdx) {
+        var tmp = this.tasks.splice(fromIdx, 1)[0];
+        var newIdx = dropIdx > fromIdx ? dropIdx - 1 : dropIdx;
+        this.tasks.splice(newIdx, 0, tmp);
+        this.saveTasks();
+      }
+      this.dragId = null;
+      this.dragOverId = null;
+    },
+
+    prioLabel: function(p) {
+      return ' [' + [' Low', ' Med', ' High'][p || 0] + ']';
+    },
+
+    catLabel: function(c) {
+      return c ? ' (' + this.capFirst(c) + ')' : '';
+    },
+
+    dueLabel: function(d) {
+      return d ? ' Due: ' + d : '';
+    },
+
+    exportTasks: function() {
+      var self = this;
+      var lines = ['=== Task List ===', 'Exported: ' + new Date().toLocaleString(), '', ''];
+      var active = this.tasks.filter(function(t) { return !t.d; });
+      var done = this.tasks.filter(function(t) { return t.d; });
+      if (active.length) {
+        lines.push('--- Active (' + active.length + ') ---');
+        active.forEach(function(t) {
+          lines.push('[ ] ' + t.t + self.prioLabel(t.p) + self.catLabel(t.cat) + self.dueLabel(t.due));
+        });
+      }
+      if (done.length) {
+        lines.push('--- Completed (' + done.length + ') ---');
+        done.forEach(function(t) {
+          lines.push('[x] ' + t.t + self.prioLabel(t.p) + self.catLabel(t.cat) + self.dueLabel(t.due));
+        });
+      }
+      lines.push('', '--- Stats ---');
+      lines.push('Total: ' + this.tasks.length + ' | Active: ' + active.length + ' | Completed: ' + done.length);
+      lines.push('Progress: ' + this.progressPct + '%');
+      var blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = this.$refs.dlLink;
+      if (a) {
+        a.href = url;
+        a.download = 'tasks-' + Date.now() + '.txt';
+        a.click();
+      }
+      URL.revokeObjectURL(url);
+    },
+
+    toggleHistory: function() {
+      this.histOpen = !this.histOpen;
+      if (this.histOpen) this.loadSavedLists();
+    },
+
+    saveHistory: function() {
+      try {
+        var h = JSON.parse(localStorage.getItem(LS_KEY + 'hist')) || [];
+        var active = this.activeCount;
+        h.unshift({ tasks: JSON.parse(JSON.stringify(this.tasks)), count: this.tasks.length, active: active, ts: Date.now() });
+        if (h.length > 10) h = h.slice(0, 10);
+        localStorage.setItem(LS_KEY + 'hist', JSON.stringify(h));
+        this.savedLists = h;
+      } catch (e) {}
+    },
+
+    loadHistory: function(idx) {
+      var item = this.savedLists[idx];
+      if (!item) return;
+      try {
+        this.tasks = JSON.parse(JSON.stringify(item.tasks));
+        var mx = 0;
+        this.tasks.forEach(function(t) { if (t.id > mx) mx = t.id; });
+        this.nextId = mx + 1;
+        this.saveTasks();
+        this.histOpen = false;
+      } catch (e) {}
+    },
+
+    deleteHistory: function(idx) {
+      try {
+        var h = JSON.parse(localStorage.getItem(LS_KEY + 'hist')) || [];
+        h.splice(idx, 1);
+        localStorage.setItem(LS_KEY + 'hist', JSON.stringify(h));
+        this.savedLists = h;
+      } catch (e) {}
+    },
+
+    clearHistory: function() {
+      if (confirm('Clear all saved lists?')) {
+        try { localStorage.removeItem(LS_KEY + 'hist'); } catch (e) {}
+        this.savedLists = [];
+      }
+    },
+
+    relTime: function(ts) {
+      var diff = Math.round((Date.now() - ts) / 1000);
+      return diff < 60 ? 'just now' : diff < 3600 ? Math.floor(diff / 60) + 'm ago' : diff < 86400 ? Math.floor(diff / 3600) + 'h ago' : Math.floor(diff / 86400) + 'd ago';
     }
   };
 };

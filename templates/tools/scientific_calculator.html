@@ -50,173 +50,220 @@
 {% block content %}
 {{ tool_hero_section("flask-conical", "Scientific Math", "SCIENTIFIC", "CALCULATOR", seo_data.description if seo_data else "Advanced scientific calculator with trig, logs, exponentials, hyperbolic functions, equation solver, constants library, and graph plotter.") }}
 
-<div x-data="scientificCalculator()" class="max-w-lg mx-auto reveal">
+<div x-data="scientificCalculator()" @keydown.window="handleKeydown($event)" @resize.window="if (tab === 'graph') drawG()" class="max-w-lg mx-auto reveal">
   <div class="feature-card rounded-xl p-4 md:p-5 mb-4">
     <div class="flex flex-wrap gap-2 mb-4" role="tablist">
-      <button type="button" class="tab-btn active" data-tab="calc" role="tab" aria-selected="true" aria-controls="tab-calc">Calculator</button>
-      <button type="button" class="tab-btn" data-tab="solve" role="tab" aria-selected="false" aria-controls="tab-solve">Solver</button>
-      <button type="button" class="tab-btn" data-tab="graph" role="tab" aria-selected="false" aria-controls="tab-graph">Graph</button>
+      <button type="button" class="tab-btn" :class="{'active': tab === 'calc'}" @click="setTab('calc')" role="tab" :aria-selected="tab === 'calc' ? 'true' : 'false'" aria-controls="tab-calc">Calculator</button>
+      <button type="button" class="tab-btn" :class="{'active': tab === 'solve'}" @click="setTab('solve')" role="tab" :aria-selected="tab === 'solve' ? 'true' : 'false'" aria-controls="tab-solve">Solver</button>
+      <button type="button" class="tab-btn" :class="{'active': tab === 'graph'}" @click="setTab('graph')" role="tab" :aria-selected="tab === 'graph' ? 'true' : 'false'" aria-controls="tab-graph">Graph</button>
     </div>
   </div>
 
-  <div id="tab-calc" class="tab-content" role="tabpanel">
+  <div id="tab-calc" x-show="tab === 'calc'" class="tab-content" role="tabpanel">
     <div class="feature-card rounded-xl p-4 md:p-5">
       <div class="display-area mb-2">
         <div class="flex justify-between items-center mb-1">
           <div class="flex gap-2 items-center">
-            <span id="sciMode" class="display-mode">DEG</span>
-            <span id="sciMem" class="display-memory"></span>
+            <span class="display-mode" x-text="deg ? 'DEG' : 'RAD'">DEG</span>
+            <span class="display-memory" x-text="m !== 0 ? 'M' : ''"></span>
           </div>
-          <div class="display-expr" id="sciExpr"></div>
+          <div class="display-expr" x-text="ex"></div>
         </div>
-        <div class="display-main" id="sciDisplay">0</div>
+        <div class="display-main" x-text="displayValue">0</div>
       </div>
 
       <div class="sci-grid mb-2">
-        <button type="button" class="sci-btn cons" data-action="const-c">c</button>
-        <button type="button" class="sci-btn cons" data-action="const-h">h</button>
-        <button type="button" class="sci-btn cons" data-action="const-G">G</button>
-        <button type="button" class="sci-btn cons" data-action="const-g">g</button>
-        <button type="button" class="sci-btn cons" data-action="const-atm">atm</button>
-        <button type="button" class="sci-btn cons" data-action="const-R">R</button>
-        <button type="button" class="sci-btn cons" data-action="const-k">k</button>
-        <button type="button" class="sci-btn cons" data-action="const-NA">N<sub>A</sub></button>
-        <button type="button" class="sci-btn cons" data-action="const-me">m<sub>e</sub></button>
-        <button type="button" class="sci-btn cons" data-action="const-mp">m<sub>p</sub></button>
+        <button type="button" class="sci-btn cons" @click="action('const-c')">c</button>
+        <button type="button" class="sci-btn cons" @click="action('const-h')">h</button>
+        <button type="button" class="sci-btn cons" @click="action('const-G')">G</button>
+        <button type="button" class="sci-btn cons" @click="action('const-g')">g</button>
+        <button type="button" class="sci-btn cons" @click="action('const-atm')">atm</button>
+        <button type="button" class="sci-btn cons" @click="action('const-R')">R</button>
+        <button type="button" class="sci-btn cons" @click="action('const-k')">k</button>
+        <button type="button" class="sci-btn cons" @click="action('const-NA')">N<sub>A</sub></button>
+        <button type="button" class="sci-btn cons" @click="action('const-me')">m<sub>e</sub></button>
+        <button type="button" class="sci-btn cons" @click="action('const-mp')">m<sub>p</sub></button>
       </div>
 
       <div class="space-y-1.5">
         <div class="sci-grid">
-          <button type="button" class="sci-btn fn" data-action="left-paren">(</button>
-          <button type="button" class="sci-btn fn" data-action="right-paren">)</button>
-          <button type="button" class="sci-btn mem" data-action="mc">MC</button>
-          <button type="button" class="sci-btn mem" data-action="mr">MR</button>
-          <button type="button" class="sci-btn mem" data-action="mplus">M+</button>
+          <button type="button" class="sci-btn fn" @click="action('left-paren')">(</button>
+          <button type="button" class="sci-btn fn" @click="action('right-paren')">)</button>
+          <button type="button" class="sci-btn mem" @click="action('mc')">MC</button>
+          <button type="button" class="sci-btn mem" @click="action('mr')">MR</button>
+          <button type="button" class="sci-btn mem" @click="action('mplus')">M+</button>
         </div>
         <div class="sci-grid">
-          <button type="button" class="sci-btn fn" data-action="deg-rad">DEG</button>
-          <button type="button" class="sci-btn fn" data-action="inv">INV</button>
-          <button type="button" class="sci-btn fn" data-action="const-pi">π</button>
-          <button type="button" class="sci-btn fn" data-action="const-e">e</button>
-          <button type="button" class="sci-btn fn" data-action="fact">x!</button>
+          <button type="button" class="sci-btn fn" @click="action('deg-rad')">DEG</button>
+          <button type="button" class="sci-btn fn" :style="{ opacity: inv ? '1' : '0.6' }" @click="action('inv')">INV</button>
+          <button type="button" class="sci-btn fn" @click="action('const-pi')">π</button>
+          <button type="button" class="sci-btn fn" @click="action('const-e')">e</button>
+          <button type="button" class="sci-btn fn" @click="action('fact')">x!</button>
         </div>
         <div class="sci-grid">
-          <button type="button" class="sci-btn fn" data-action="sin">sin</button>
-          <button type="button" class="sci-btn fn" data-action="cos">cos</button>
-          <button type="button" class="sci-btn fn" data-action="tan">tan</button>
-          <button type="button" class="sci-btn fn" data-action="pow2">x²</button>
-          <button type="button" class="sci-btn fn" data-action="invx">1/x</button>
+          <button type="button" class="sci-btn fn" @click="action('sin')">sin</button>
+          <button type="button" class="sci-btn fn" @click="action('cos')">cos</button>
+          <button type="button" class="sci-btn fn" @click="action('tan')">tan</button>
+          <button type="button" class="sci-btn fn" @click="action('pow2')">x²</button>
+          <button type="button" class="sci-btn fn" @click="action('invx')">1/x</button>
         </div>
         <div class="sci-grid">
-          <button type="button" class="sci-btn fn" data-action="log">log</button>
-          <button type="button" class="sci-btn fn" data-action="ln">ln</button>
-          <button type="button" class="sci-btn fn" data-action="sqrt">√</button>
-          <button type="button" class="sci-btn fn" data-action="pow3">x³</button>
-          <button type="button" class="sci-btn fn" data-action="powY">xʸ</button>
+          <button type="button" class="sci-btn fn" @click="action('log')">log</button>
+          <button type="button" class="sci-btn fn" @click="action('ln')">ln</button>
+          <button type="button" class="sci-btn fn" @click="action('sqrt')">√</button>
+          <button type="button" class="sci-btn fn" @click="action('pow3')">x³</button>
+          <button type="button" class="sci-btn fn" @click="action('powY')">xʸ</button>
         </div>
         <div class="sci-grid">
-          <button type="button" class="sci-btn fn" data-action="sinh">sinh</button>
-          <button type="button" class="sci-btn fn" data-action="cosh">cosh</button>
-          <button type="button" class="sci-btn fn" data-action="tanh">tanh</button>
-          <button type="button" class="sci-btn fn" data-action="tenX">10ˣ</button>
-          <button type="button" class="sci-btn fn" data-action="eX">eˣ</button>
+          <button type="button" class="sci-btn fn" @click="action('sinh')">sinh</button>
+          <button type="button" class="sci-btn fn" @click="action('cosh')">cosh</button>
+          <button type="button" class="sci-btn fn" @click="action('tanh')">tanh</button>
+          <button type="button" class="sci-btn fn" @click="action('tenX')">10ˣ</button>
+          <button type="button" class="sci-btn fn" @click="action('eX')">eˣ</button>
         </div>
         <hr class="border-base-content/8 my-1">
         <div class="sci-grid">
-          <button type="button" class="sci-btn fn" data-action="asin">sin⁻¹</button>
-          <button type="button" class="sci-btn fn" data-action="acos">cos⁻¹</button>
-          <button type="button" class="sci-btn fn" data-action="atan">tan⁻¹</button>
-          <button type="button" class="sci-btn fn" data-action="cbrt">∛</button>
-          <button type="button" class="sci-btn fn" data-action="rootY">ʸ√x</button>
+          <button type="button" class="sci-btn fn" @click="action('asin')">sin⁻¹</button>
+          <button type="button" class="sci-btn fn" @click="action('acos')">cos⁻¹</button>
+          <button type="button" class="sci-btn fn" @click="action('atan')">tan⁻¹</button>
+          <button type="button" class="sci-btn fn" @click="action('cbrt')">∛</button>
+          <button type="button" class="sci-btn fn" @click="action('rootY')">ʸ√x</button>
         </div>
         <div class="sci-grid">
-          <button type="button" class="sci-btn cl" data-action="clear">AC</button>
-          <button type="button" class="sci-btn cl" data-action="backspace">⌫</button>
-          <button type="button" class="sci-btn op" data-action="percent">%</button>
-          <button type="button" class="sci-btn op" data-action="toggle-sign">±</button>
-          <button type="button" class="sci-btn op" data-action="op-÷">÷</button>
+          <button type="button" class="sci-btn cl" @click="action('clear')">AC</button>
+          <button type="button" class="sci-btn cl" @click="action('backspace')">⌫</button>
+          <button type="button" class="sci-btn op" @click="action('percent')">%</button>
+          <button type="button" class="sci-btn op" @click="action('toggle-sign')">±</button>
+          <button type="button" class="sci-btn op" @click="action('op-÷')">÷</button>
         </div>
         <div class="sci-grid">
-          <button type="button" class="sci-btn" data-action="7">7</button>
-          <button type="button" class="sci-btn" data-action="8">8</button>
-          <button type="button" class="sci-btn" data-action="9">9</button>
-          <button type="button" class="sci-btn op" data-action="op-×">×</button>
-          <button type="button" class="sci-btn op" data-action="op-−">−</button>
+          <button type="button" class="sci-btn" @click="action('7')">7</button>
+          <button type="button" class="sci-btn" @click="action('8')">8</button>
+          <button type="button" class="sci-btn" @click="action('9')">9</button>
+          <button type="button" class="sci-btn op" @click="action('op-×')">×</button>
+          <button type="button" class="sci-btn op" @click="action('op-−')">−</button>
         </div>
         <div class="sci-grid">
-          <button type="button" class="sci-btn" data-action="4">4</button>
-          <button type="button" class="sci-btn" data-action="5">5</button>
-          <button type="button" class="sci-btn" data-action="6">6</button>
-          <button type="button" class="sci-btn op" data-action="op-+">+</button>
-          <button type="button" class="sci-btn eq" data-action="equals">=</button>
+          <button type="button" class="sci-btn" @click="action('4')">4</button>
+          <button type="button" class="sci-btn" @click="action('5')">5</button>
+          <button type="button" class="sci-btn" @click="action('6')">6</button>
+          <button type="button" class="sci-btn op" @click="action('op-+')">+</button>
+          <button type="button" class="sci-btn eq" @click="action('equals')">=</button>
         </div>
         <div class="sci-grid">
-          <button type="button" class="sci-btn" data-action="0">0</button>
-          <button type="button" class="sci-btn" data-action="decimal">.</button>
-          <button type="button" class="sci-btn fn" data-action="mminus">M−</button>
-          <button type="button" class="sci-btn fn" data-action="ms">MS</button>
-          <button type="button" class="sci-btn fn" data-action="pi-e">⏎</button>
+          <button type="button" class="sci-btn" @click="action('0')">0</button>
+          <button type="button" class="sci-btn" @click="action('decimal')">.</button>
+          <button type="button" class="sci-btn fn" @click="action('mminus')">M−</button>
+          <button type="button" class="sci-btn fn" @click="action('ms')">MS</button>
+          <button type="button" class="sci-btn fn" @click="action('pi-e')">⏎</button>
         </div>
       </div>
 
       <div class="mt-3">
-        <button type="button" id="histToggle" class="w-full text-[11px] uppercase tracking-[.15em] font-bold opacity-40 hover:opacity-80 transition-opacity py-1">History ({count})</button>
-        <div id="histPanel" class="hidden max-h-32 overflow-y-auto text-sm" style="scrollbar-width:thin"></div>
+        <button type="button" @click="showHist = !showHist" class="w-full text-[11px] uppercase tracking-[.15em] font-bold opacity-40 hover:opacity-80 transition-opacity py-1" x-text="historyLabel + ' (' + history.length + ')'">History (0)</button>
+        <div x-show="showHist" class="max-h-32 overflow-y-auto text-sm" style="scrollbar-width:thin">
+          <template x-if="!history.length">
+            <div class="opacity-40 text-xs text-center py-2" x-text="noCalcLabel">No calculations yet</div>
+          </template>
+          <template x-for="(item, idx) in history" :key="idx">
+            <div class="hist-item" @click="loadHistItem(item.result)">
+              <span class="hist-expr" x-text="item.expr"></span>
+              <span class="hist-result" x-text="item.result"></span>
+            </div>
+          </template>
+        </div>
       </div>
     </div>
   </div>
 
-  <div id="tab-solve" class="tab-content hidden" role="tabpanel">
+  <div id="tab-solve" x-show="tab === 'solve'" class="tab-content" role="tabpanel">
     <div class="feature-card rounded-xl p-5 md:p-6">
       <p class="text-[11px] uppercase tracking-[0.15em] font-bold text-base-content/40 mb-4">Solve quadratic and linear equations with step-by-step breakdown</p>
       <div class="flex gap-2 mb-4">
-        <button type="button" id="solveModeQuad" class="tab-btn active flex-1" style="border-radius:.5rem;padding:.35rem .75rem;font-size:.7rem">Quadratic</button>
-        <button type="button" id="solveModeLin" class="tab-btn flex-1" style="border-radius:.5rem;padding:.35rem .75rem;font-size:.7rem">Linear</button>
+        <button type="button" @click="solveMode = 'quad'" class="tab-btn flex-1" :class="{'active': solveMode === 'quad'}" style="border-radius:.5rem;padding:.35rem .75rem;font-size:.7rem">Quadratic</button>
+        <button type="button" @click="solveMode = 'lin'" class="tab-btn flex-1" :class="{'active': solveMode === 'lin'}" style="border-radius:.5rem;padding:.35rem .75rem;font-size:.7rem">Linear</button>
       </div>
-      <div id="solveQuad">
+      <div x-show="solveMode === 'quad'">
         <p class="text-center text-lg font-bold font-mono mb-4">ax² + bx + c = 0</p>
         <div class="grid grid-cols-3 gap-3 mb-4">
-          <div><label class="text-[10px] uppercase tracking-[.15em] font-bold text-base-content/45 block mb-1 text-center">a =</label><input type="number" id="solveA" class="input-solve" value="1" step="any" aria-label="Quadratic coefficient a"></div>
-          <div><label class="text-[10px] uppercase tracking-[.15em] font-bold text-base-content/45 block mb-1 text-center">b =</label><input type="number" id="solveB" class="input-solve" value="-3" step="any" aria-label="Quadratic coefficient b"></div>
-          <div><label class="text-[10px] uppercase tracking-[.15em] font-bold text-base-content/45 block mb-1 text-center">c =</label><input type="number" id="solveC" class="input-solve" value="2" step="any" aria-label="Quadratic constant c"></div>
+          <div><label class="text-[10px] uppercase tracking-[.15em] font-bold text-base-content/45 block mb-1 text-center">a =</label><input type="number" x-model="solveA" class="input-solve" step="any" aria-label="Quadratic coefficient a"></div>
+          <div><label class="text-[10px] uppercase tracking-[.15em] font-bold text-base-content/45 block mb-1 text-center">b =</label><input type="number" x-model="solveB" class="input-solve" step="any" aria-label="Quadratic coefficient b"></div>
+          <div><label class="text-[10px] uppercase tracking-[.15em] font-bold text-base-content/45 block mb-1 text-center">c =</label><input type="number" x-model="solveC" class="input-solve" step="any" aria-label="Quadratic constant c"></div>
         </div>
       </div>
-      <div id="solveLin" class="hidden">
+      <div x-show="solveMode === 'lin'">
         <p class="text-center text-lg font-bold font-mono mb-4">ax + b = 0</p>
         <div class="grid grid-cols-2 gap-3 mb-4">
-          <div><label class="text-[10px] uppercase tracking-[.15em] font-bold text-base-content/45 block mb-1 text-center">a =</label><input type="number" id="linA" class="input-solve" value="2" step="any" aria-label="Linear coefficient a"></div>
-          <div><label class="text-[10px] uppercase tracking-[.15em] font-bold text-base-content/45 block mb-1 text-center">b =</label><input type="number" id="linB" class="input-solve" value="-6" step="any" aria-label="Linear constant b"></div>
+          <div><label class="text-[10px] uppercase tracking-[.15em] font-bold text-base-content/45 block mb-1 text-center">a =</label><input type="number" x-model="linA" class="input-solve" step="any" aria-label="Linear coefficient a"></div>
+          <div><label class="text-[10px] uppercase tracking-[.15em] font-bold text-base-content/45 block mb-1 text-center">b =</label><input type="number" x-model="linB" class="input-solve" step="any" aria-label="Linear constant b"></div>
         </div>
       </div>
-      <div id="solveSteps" class="space-y-2"></div>
-      <div id="solveResults" class="grid grid-cols-2 gap-3 mt-4"></div>
+      <div class="space-y-2">
+        <template x-for="(st, idx) in solveOutput.steps" :key="idx">
+          <div class="step-box" :class="{'opacity-60': st.muted}">
+            <template x-if="st.title"><strong x-text="st.title + ' '"></strong></template>
+            <span x-text="st.body"></span>
+            <template x-if="st.highlight"><strong x-text="st.highlight"></strong></template>
+            <template x-for="(ln, li) in (st.extraLines || [])" :key="li">
+              <div><span x-text="ln.prefix"></span><strong x-text="ln.val"></strong></div>
+            </template>
+          </div>
+        </template>
+      </div>
+      <div class="grid grid-cols-2 gap-3 mt-4">
+        <template x-for="(card, ci) in solveOutput.cards" :key="ci">
+          <div class="solve-card text-center" :style="card.fullSpan ? 'grid-column:1/-1' : ''">
+            <span class="text-[11px] uppercase tracking-[.15em] font-bold block opacity-45" x-text="card.label"></span>
+            <span :class="card.smallText ? 'text-lg font-black' : 'text-2xl font-black'" style="color:var(--color-primary)" x-text="card.val"></span>
+          </div>
+        </template>
+      </div>
     </div>
   </div>
 
   <!-- Tab 3: Graph Plotter -->
-  <div id="tab-graph" class="tab-content hidden" role="tabpanel">
+  <div id="tab-graph" x-show="tab === 'graph'" class="tab-content" role="tabpanel">
     <div class="feature-card rounded-xl p-4 md:p-5">
       <p class="text-[11px] uppercase tracking-[0.15em] font-bold text-base-content/40 mb-3">Plot y = f(x) functions on an interactive graph</p>
 
       <div class="flex gap-2 mb-3">
-        <input id="graphInput" type="text" placeholder="f(x) = sin(x)" class="input-visible flex-1 min-w-0 px-3 py-2 rounded-xl text-sm font-mono" aria-label="Function expression to graph">
-        <input type="color" id="graphColor" value="#3b82f6" class="w-9 h-9 rounded-xl cursor-pointer border-0 p-0.5 flex-shrink-0" title="Line color">
-        <button type="button" id="graphPlotBtn" class="btn btn-primary btn-sm rounded-xl px-4 font-bold flex-shrink-0" style="min-height:2.25rem">Plot</button>
+        <input x-model="graphExpr" @keydown.enter="addG()" type="text" placeholder="f(x) = sin(x)" class="input-visible flex-1 min-w-0 px-3 py-2 rounded-xl text-sm font-mono" :style="graphInputErr ? 'border-color:var(--color-error)' : ''" aria-label="Function expression to graph">
+        <input type="color" x-model="graphColor" class="w-9 h-9 rounded-xl cursor-pointer border-0 p-0.5 flex-shrink-0" title="Line color">
+        <button type="button" @click="addG()" class="btn btn-primary btn-sm rounded-xl px-4 font-bold flex-shrink-0" style="min-height:2.25rem">Plot</button>
       </div>
 
-      <div id="graphFuncList" class="mb-3 space-y-0.5 max-h-28 overflow-y-auto" style="scrollbar-width:thin"><div class="text-[11px] opacity-40 italic text-center py-1">No functions plotted. Enter an expression and click Plot.</div></div>
+      <div class="mb-3 space-y-0.5 max-h-28 overflow-y-auto" style="scrollbar-width:thin">
+        <template x-if="!gFs.length">
+          <div class="text-[11px] opacity-40 italic text-center py-1">No functions plotted. Enter an expression and click Plot.</div>
+        </template>
+        <template x-for="(gf, gi) in gFs" :key="gf.id">
+          <div class="gfunc-item">
+            <span class="gfunc-swatch" :style="{ background: gf.c }"></span>
+            <span class="gfunc-expr" :class="{ 'line-through': !gf.v }">f<sub x-text="gi + 1"></sub>(x) = <span x-text="gf.e"></span></span>
+            <button type="button" class="gfunc-btn" @click="tgG(gi)" x-text="gf.v ? 'Hide' : 'Show'"></button>
+            <button type="button" class="gfunc-btn del" @click="rmG(gi)">✕</button>
+          </div>
+        </template>
+      </div>
 
-      <div class="relative rounded-xl overflow-hidden bg-base-200/30" style="aspect-ratio:7/4;min-height:200px">
-        <canvas id="graphCanvas" class="w-full h-full cursor-crosshair"></canvas>
-        <div id="graphCoords" class="absolute bottom-2 left-2 text-[10px] font-mono opacity-60 px-2 py-1 rounded bg-base-100/60 pointer-events-none">x: 0.00  y: 0.00</div>
-        <div id="graphLoading" class="absolute inset-0 flex items-center justify-center text-sm opacity-40 pointer-events-none">Loading graph...</div>
+      <div class="relative rounded-xl overflow-hidden bg-base-200/30" style="aspect-ratio:7/4;min-height:200px" x-ref="graphWrap">
+        <canvas x-ref="graphCanvas" class="w-full h-full cursor-crosshair" @mousedown="gMD($event)" @mousemove="gMM($event)" @mouseup="gMU()" @mouseleave="gMU()" @wheel.prevent="gWheel($event)" @dblclick="fitG()"></canvas>
+        <div class="absolute bottom-2 left-2 text-[10px] font-mono opacity-60 px-2 py-1 rounded bg-base-100/60 pointer-events-none" x-text="graphCoords">x: 0.00  y: 0.00</div>
+        <div x-show="graphLoading" class="absolute inset-0 flex items-center justify-center text-sm opacity-40 pointer-events-none">Loading graph...</div>
+      </div>
+
+      <div style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;opacity:0" aria-hidden="true">
+        <span x-ref="probeBg" style="background:color-mix(in oklab,var(--color-base-100) 50%,var(--color-base-200))"></span>
+        <span x-ref="probeLn" style="background:color-mix(in oklab,var(--color-base-content) 18%,transparent)"></span>
+        <span x-ref="probeAx" style="background:color-mix(in oklab,var(--color-base-content) 50%,transparent)"></span>
+        <span x-ref="probeLb" style="background:color-mix(in oklab,var(--color-base-content) 40%,transparent)"></span>
       </div>
 
       <div class="flex justify-center gap-2 mt-2">
-        <button type="button" id="graphZoomIn" class="sci-btn fn" style="min-height:1.8rem;padding:.3rem .7rem;font-size:.7rem">Zoom +</button>
-        <button type="button" id="graphZoomOut" class="sci-btn fn" style="min-height:1.8rem;padding:.3rem .7rem;font-size:.7rem">Zoom −</button>
-        <button type="button" id="graphFit" class="sci-btn fn" style="min-height:1.8rem;padding:.3rem .7rem;font-size:.7rem">Fit</button>
-        <button type="button" id="graphReset" class="sci-btn fn" style="min-height:1.8rem;padding:.3rem .7rem;font-size:.7rem">Reset</button>
+        <button type="button" @click="zoomG(0.7)" class="sci-btn fn" style="min-height:1.8rem;padding:.3rem .7rem;font-size:.7rem">Zoom +</button>
+        <button type="button" @click="zoomG(1.4)" class="sci-btn fn" style="min-height:1.8rem;padding:.3rem .7rem;font-size:.7rem">Zoom −</button>
+        <button type="button" @click="fitG()" class="sci-btn fn" style="min-height:1.8rem;padding:.3rem .7rem;font-size:.7rem">Fit</button>
+        <button type="button" @click="resetG()" class="sci-btn fn" style="min-height:1.8rem;padding:.3rem .7rem;font-size:.7rem">Reset</button>
       </div>
 
       <div class="text-[10px] opacity-40 text-center mt-2">Drag to pan · Scroll to zoom · Hover to trace coordinates</div>
@@ -226,400 +273,591 @@
 
 <script nonce="{{ nonce }}">
 window.scientificCalculator = function() {
+  var historyLabel = {{ ('History' | tojson) }};
+  var noCalcLabel = {{ ('No calculations yet' | tojson) }};
+  var constVals = {
+    c: '299792458', h: '6.62607015e-34', G: '6.6743e-11', g: '9.80665', atm: '101325',
+    R: '8.314462618', k: '1.380649e-23', NA: '6.02214076e23', me: '9.1093837e-31', mp: '1.6726219e-27'
+  };
+  var gCL = ['#3b82f6', '#ef4444', '#22c55e', '#f59e0b', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316'];
+  var gMr = { l: 50, r: 15, t: 15, b: 30 };
 
-var d=document.getElementById('sciDisplay'),e=document.getElementById('sciExpr'),md=document.getElementById('sciMode'),mi=document.getElementById('sciMem');
-var v='0',ex='',m=0,inv=false,deg=true,paren=0;
-var f=null,op=null,wait=false,justEq=false;
-var history=[],histPanel=document.getElementById('histPanel'),histToggle=document.getElementById('histToggle');
-var historyLabel={{ ('History' | tojson) }};
-var noCalcLabel={{ ('No calculations yet' | tojson) }};
+  // Closure state for graph plotter canvas & compiled functions
+  var compiledFns = {};
+  var nextGraphId = 1;
+  var gC_w = 0;
+  var gC_h = 0;
+  var gxM = -10, gxX = 10, gyM = -10, gyX = 10;
+  var gPan = false, gPx = 0, gPy = 0, gPxM = -10, gPxX = 10, gPyM = -10, gPyX = 10;
+  var errResetTimer = null;
 
-function fmt(n){if(!isFinite(n)||isNaN(n))return'Error';if(Math.abs(n)>1e15||(Math.abs(n)<1e-10&&n!==0))return n.toExponential(6);var s=parseFloat(n.toFixed(10)).toString();return s;}
-
-function upd(){
-  var dv=v;if(dv.length>14&&!dv.includes('e')){var nu=parseFloat(dv);if(!isNaN(nu))dv=nu.toPrecision(10).replace(/(?:\.0+|(\.\d+?)0+)$/,'$1');}
-  d.textContent=dv;e.textContent=ex;md.textContent=deg?'DEG':'RAD';mi.textContent=m!==0?'M':'';
-}
-
-function addHist(exprRes,res){
-  history.unshift({expr:exprRes,result:res});if(history.length>50)history.pop();
-  histToggle.textContent=historyLabel+' ('+history.length+')';
-  if(!histPanel.classList.contains('hidden'))renderHist();
-}
-
-function renderHist(){
-  if(!history.length){histPanel.innerHTML='<div class="opacity-40 text-xs text-center py-2">'+noCalcLabel+'</div>';return;}
-  var h='';for(var i=0;i<history.length;i++){h+='<div class="hist-item" data-idx="'+i+'"><span class="hist-expr">'+history[i].expr+'</span><span class="hist-result">'+history[i].result+'</span></div>';}
-  histPanel.innerHTML=h;
-  histPanel.querySelectorAll('.hist-item').forEach(function(el){el.addEventListener('click',function(){v=history[parseInt(this.getAttribute('data-idx'))].result;wait=false;justEq=false;upd();});});
-}
-
-function dig(x){
-  if(wait||justEq){v=x;wait=false;justEq=false;upd();return;}
-  if(v==='0'&&x!=='.')v=x;else v+=x;upd();
-}
-function dec(){
-  if(wait||justEq){v='0.';wait=false;justEq=false;upd();return;}
-  if(!v.includes('.'))v+='.';upd();
-}
-function setOp(nxt){
-  var cv=parseFloat(v);if(isNaN(cv))return;
-  if(f!==null&&op&&!wait){
-    var r=calc(f,cv,op);if(r==='Error'){v='Error';ex='';f=null;op=null;wait=false;upd();return;}
-    v=fmt(r);f=r;
-  }else{f=cv;}
-  wait=true;op=nxt;ex=f+[' + ',' − ',' × ',' ÷ ']['+-×÷'.indexOf(nxt)];
-  if(paren>0)ex='('.repeat(paren)+ex;upd();
-}
-function calc(a,b,o){
-  switch(o){case'+':return a+b;case'−':return a-b;case'×':return a*b;case'÷':return b===0?NaN:a/b;default:return b;}
-}
-function fnc(na){
-  var cv=parseFloat(v);if(isNaN(cv)||v==='Error')return;
-  var r=cv,sn=na,rad=deg?Math.PI/180:1,degR=deg?180/Math.PI:1;
-  if(na==='sin'){r=Math.sin(cv*rad);sn='sin';}else if(na==='cos'){r=Math.cos(cv*rad);sn='cos';}else if(na==='tan'){r=Math.tan(cv*rad);sn='tan';}
-  else if(na==='asin'){r=Math.asin(cv)*degR;sn='sin⁻¹';}else if(na==='acos'){r=Math.acos(cv)*degR;sn='cos⁻¹';}else if(na==='atan'){r=Math.atan(cv)*degR;sn='tan⁻¹';}
-  else if(na==='sinh'){r=Math.sinh(cv);sn='sinh';}else if(na==='cosh'){r=Math.cosh(cv);sn='cosh';}else if(na==='tanh'){r=Math.tanh(cv);sn='tanh';}
-  else if(na==='log'){r=Math.log10(cv);sn='log';}else if(na==='ln'){r=Math.log(cv);sn='ln';}else if(na==='sqrt'){r=Math.sqrt(cv);sn='√';}
-  else if(na==='cbrt'){r=Math.cbrt(cv);sn='∛';}else if(na==='invx'){r=1/cv;sn='1/';}
-  else if(na==='pow2'){r=cv*cv;sn='sq';}else if(na==='pow3'){r=cv*cv*cv;sn='cube';}
-  else if(na==='tenX'){r=Math.pow(10,cv);sn='10^';}else if(na==='eX'){r=Math.exp(cv);sn='e^';}
-  else if(na==='fact'){if(cv<0||!Number.isInteger(cv)||cv>170){r=NaN;sn='fact';}else{var f2=1;for(var i=2;i<=cv;i++)f2*=i;r=f2;sn='fact';}}
-  if(isNaN(r)||!isFinite(r)){v='Error';ex='';f=null;op=null;wait=false;upd();return;}
-  if(Math.abs(r)<1e-12)r=0;v=fmt(r);ex=sn+'('+cv+')';wait=true;justEq=false;upd();
-}
-function eq(){
-  if(!op)return;
-  var cv=parseFloat(v);if(isNaN(cv))return;
-  if(f===null){f=cv;wait=false;}
-  var r=calc(f,cv,op);if(isNaN(r)||!isFinite(r)){v='Error';ex='';f=null;op=null;wait=false;upd();return;}
-  ex+=cv+' =';v=fmt(r);addHist(ex.replace(' =','')+' =',v);f=r;op=null;wait=true;justEq=true;upd();
-}
-function clr(){v='0';ex='';f=null;op=null;wait=false;justEq=false;paren=0;upd();}
-function bsp(){if(wait||justEq||v==='Error')return;v=v.length>1?v.slice(0,-1):'0';upd();}
-function tgl(){if(['0','0.','Error'].includes(v))return;v=v[0]==='−'?v.slice(1):'−'+v;upd();}
-function pct(){if(v==='Error')return;v=fmt(parseFloat(v.replace('−','-'))/100);upd();}
-function lP(){paren++;ex+='(';upd();}
-function rP(){if(paren<=0)return;paren--;ex+=')';upd();}
-function cPI(){v=fmt(Math.PI);wait=false;justEq=false;upd();}
-function cE(){v=fmt(Math.E);wait=false;justEq=false;upd();}
-function tDR(){deg=!deg;md.textContent=deg?'DEG':'RAD';}
-function cConst(n){
-  var vals={c:'299792458',h:'6.62607015e-34',G:'6.6743e-11',g:'9.80665',atm:'101325',R:'8.314462618',k:'1.380649e-23',NA:'6.02214076e23',me:'9.1093837e-31',mp:'1.6726219e-27'};
-  v=vals[n];wait=false;justEq=false;upd();
-}
-
-histToggle.addEventListener('click',function(){
-  histPanel.classList.toggle('hidden');
-  renderHist();
-});
-
-// --- Equation Solver ---
-var qa=document.getElementById('solveA'),qb=document.getElementById('solveB'),qc=document.getElementById('solveC');
-var la=document.getElementById('linA'),lb=document.getElementById('linB');
-var steps=document.getElementById('solveSteps'),results=document.getElementById('solveResults');
-var modeQuad=document.getElementById('solveModeQuad'),modeLin=document.getElementById('solveModeLin');
-var qDiv=document.getElementById('solveQuad'),lDiv=document.getElementById('solveLin');
-
-function solveQuad(){
-  var a=parseFloat(qa.value)||0,b=parseFloat(qb.value)||0,c=parseFloat(qc.value)||0;
-  if(a===0){steps.innerHTML='<div class="step-box opacity-60">Not a quadratic equation (a=0). Switch to Linear mode.</div>';results.innerHTML='';return;}
-  var disc=b*b-4*a*c,sqrtD=Math.sqrt(Math.abs(disc)),x1=(-b+sqrtD)/(2*a),x2=(-b-sqrtD)/(2*a);
-  var s='';
-  s+='<div class="step-box"><strong>Step 1:</strong> Discriminant Δ = b² − 4ac = '+b.toFixed(4)+'² − 4·'+a.toFixed(4)+'·'+c.toFixed(4)+' = <strong>'+disc.toFixed(4)+'</strong></div>';
-  if(disc>0){
-    s+='<div class="step-box"><strong>Step 2:</strong> Δ > 0 → Two real roots</div>';
-    s+='<div class="step-box"><strong>Step 3:</strong> x = (−b ± √Δ) / 2a<br>x₁ = ('+(-b).toFixed(4)+' + '+sqrtD.toFixed(4)+') / '+(2*a).toFixed(4)+' = <strong>'+x1.toFixed(6)+'</strong><br>x₂ = ('+(-b).toFixed(4)+' − '+sqrtD.toFixed(4)+') / '+(2*a).toFixed(4)+' = <strong>'+x2.toFixed(6)+'</strong></div>';
-  }else if(disc===0){
-    s+='<div class="step-box"><strong>Step 2:</strong> Δ = 0 → One repeated real root</div>';
-    s+='<div class="step-box"><strong>Step 3:</strong> x = −b / 2a = '+(-b).toFixed(4)+' / '+(2*a).toFixed(4)+' = <strong>'+x1.toFixed(6)+'</strong></div>';
-  }else{
-    var realP=-b/(2*a),imagP=sqrtD/(2*a);
-    s+='<div class="step-box"><strong>Step 2:</strong> Δ < 0 → Two complex roots</div>';
-    s+='<div class="step-box"><strong>Step 3:</strong> x = (−b ± i√|Δ|) / 2a<br>x₁ = <strong>'+realP.toFixed(6)+' + '+imagP.toFixed(6)+'i</strong><br>x₂ = <strong>'+realP.toFixed(6)+' − '+imagP.toFixed(6)+'i</strong></div>';
+  function fmt(n) {
+    if (!isFinite(n) || isNaN(n)) return 'Error';
+    if (Math.abs(n) > 1e15 || (Math.abs(n) < 1e-10 && n !== 0)) return n.toExponential(6);
+    return parseFloat(n.toFixed(10)).toString();
   }
-  steps.innerHTML=s;
-  if(disc>=0){results.innerHTML='<div class="solve-card text-center"><span class="text-[11px] uppercase tracking-[.15em] font-bold block opacity-45">x₁</span><span class="text-2xl font-black" style="color:var(--color-primary)">'+x1.toFixed(6)+'</span></div><div class="solve-card text-center"><span class="text-[11px] uppercase tracking-[.15em] font-bold block opacity-45">x₂</span><span class="text-2xl font-black" style="color:var(--color-primary)">'+x2.toFixed(6)+'</span></div>';}
-  else{results.innerHTML='<div class="solve-card text-center" style="grid-column:1/-1"><span class="text-[11px] uppercase tracking-[.15em] font-bold block opacity-45">Roots</span><span class="text-lg font-black" style="color:var(--color-primary)">'+realP.toFixed(6)+' ± '+imagP.toFixed(6)+'i</span></div>';}
-}
 
-function solveLin(){
-  var a=parseFloat(la.value)||0,b=parseFloat(lb.value)||0;
-  if(a===0){
-    if(b===0)steps.innerHTML='<div class="step-box">Infinite solutions (0 = 0)</div>';
-    else steps.innerHTML='<div class="step-box">No solution (contradiction: '+b.toFixed(4)+' ≠ 0)</div>';
-    results.innerHTML='';return;
-  }
-  var x=-b/a;
-  steps.innerHTML='<div class="step-box"><strong>Step 1:</strong> ax + b = 0 → x = −b / a = -('+b.toFixed(4)+') / '+a.toFixed(4)+'</div><div class="step-box"><strong>Solution:</strong> x = <strong>'+x.toFixed(6)+'</strong></div>';
-  results.innerHTML='<div class="solve-card text-center" style="grid-column:1/-1"><span class="text-[11px] uppercase tracking-[.15em] font-bold block opacity-45">Solution</span><span class="text-2xl font-black" style="color:var(--color-primary)">x = '+x.toFixed(6)+'</span></div>';
-}
-
-modeQuad.addEventListener('click',function(){modeQuad.classList.add('active');modeLin.classList.remove('active');qDiv.classList.remove('hidden');lDiv.classList.add('hidden');solveQuad();});
-modeLin.addEventListener('click',function(){modeLin.classList.add('active');modeQuad.classList.remove('active');lDiv.classList.remove('hidden');qDiv.classList.add('hidden');solveLin();});
-qa.addEventListener('input',solveQuad);qb.addEventListener('input',solveQuad);qc.addEventListener('input',solveQuad);
-la.addEventListener('input',solveLin);lb.addEventListener('input',solveLin);
-
-document.querySelectorAll('[data-action]').forEach(function(b){
-  b.addEventListener('click',function(){
-    var a=this.getAttribute('data-action');
-    if(a==='equals'){eq();return;}if(a==='clear'){clr();return;}if(a==='backspace'){bsp();return;}
-    if(a==='toggle-sign'){tgl();return;}if(a==='percent'){pct();return;}if(a==='decimal'){dec();return;}
-    if(a==='left-paren'){lP();return;}if(a==='right-paren'){rP();return;}
-    if(a==='const-pi'){cPI();return;}if(a==='const-e'){cE();return;}if(a==='deg-rad'){tDR();return;}
-    if(a==='inv'){inv=!inv;this.style.opacity=inv?'1':'0.6';return;}
-    if(a==='mc'){m=0;mi.textContent='';return;}if(a==='mr'){v=fmt(m);wait=false;justEq=false;upd();return;}
-    if(a==='mplus'){m+=parseFloat(v.replace('−','-'))||0;mi.textContent='M';return;}
-    if(a==='mminus'){m-=parseFloat(v.replace('−','-'))||0;mi.textContent='M';return;}
-    if(a==='ms'){m=parseFloat(v.replace('−','-'))||0;mi.textContent='M';return;}
-    if(a==='pi-e'){v=inv?fmt(Math.E):fmt(Math.PI);inv=false;document.querySelector('[data-action=inv]').style.opacity='0.6';wait=false;justEq=false;upd();return;}
-    if(a.startsWith('const-')){cConst(a.replace('const-',''));return;}
-    if(a.startsWith('op-')){var sym=a.replace('op-','');if(sym==='+')setOp('+');else if(sym==='−')setOp('−');else if(sym==='×')setOp('×');else if(sym==='÷')setOp('÷');return;}
-    if(a==='powY'){setOp('^');return;}if(a==='rootY'){setOp('√');return;}
-    var funcs=['sin','cos','tan','asin','acos','atan','sinh','cosh','tanh','log','ln','sqrt','cbrt','invx','pow2','pow3','tenX','eX','fact'];
-    if(funcs.includes(a)){fnc(a);return;}
-    if(a>='0'&&a<='9'){dig(a);return;}
-  });
-});
-
-document.addEventListener('keydown',function(ke){
-  if(document.activeElement && (document.activeElement.tagName==='INPUT' || document.activeElement.tagName==='TEXTAREA')) return;
-  var k=ke.key;
-  if(k>='0'&&k<='9'){dig(k);ke.preventDefault();}
-  else if(k==='.'){dec();ke.preventDefault();}
-  else if(k==='Enter'||k==='='){eq();ke.preventDefault();}
-  else if(k==='Backspace'){bsp();ke.preventDefault();}
-  else if(k==='Escape'){clr();ke.preventDefault();}
-  else if(k==='+'||k==='-'){setOp(k==='+'?'+':'−');ke.preventDefault();}
-  else if(k==='*'){setOp('×');ke.preventDefault();}
-  else if(k==='/'){setOp('÷');ke.preventDefault();}
-  else if(k==='^'){setOp('^');ke.preventDefault();}
-  else if(k==='%'){pct();ke.preventDefault();}
-  else if(k==='('){lP();ke.preventDefault();}
-  else if(k===')'){rP();ke.preventDefault();}
-});
-
-var tabs=document.querySelectorAll('.tab-btn[data-tab]');
-for(var i=0;i<tabs.length;i++){
-  tabs[i].addEventListener('click',function(){
-    var t=this.getAttribute('data-tab');
-    document.querySelectorAll('.tab-btn[data-tab]').forEach(function(b){b.classList.remove('active');b.setAttribute('aria-selected','false');});
-    this.classList.add('active');this.setAttribute('aria-selected','true');
-    document.querySelectorAll('.tab-content').forEach(function(c){c.classList.add('hidden');c.setAttribute('aria-hidden','true');});
-    var p=document.getElementById('tab-'+t);
-    if(p){p.classList.remove('hidden');p.setAttribute('aria-hidden','false');}
-    if(t==='solve'){solveQuad();}
-    if(t==='graph'){initG();drawG();}
-  });
-}
-
-// --- Graph Plotter ---
-var gC = document.getElementById('graphCanvas'), gX = gC.getContext('2d');
-var gI = document.getElementById('graphInput'), gP = document.getElementById('graphPlotBtn');
-var gCol = document.getElementById('graphColor'), gList = document.getElementById('graphFuncList');
-var gCoord = document.getElementById('graphCoords'), gLoad = document.getElementById('graphLoading');
-var gZi = document.getElementById('graphZoomIn'), gZo = document.getElementById('graphZoomOut');
-var gFit = document.getElementById('graphFit'), gRst = document.getElementById('graphReset');
-var gFs = [], gInited = false;
-var gxM = -10, gxX = 10, gyM = -10, gyX = 10;
-var gPan = false, gPx, gPy, gPxM, gPxX, gPyM, gPyX;
-const gCL = ['#3b82f6','#ef4444','#22c55e','#f59e0b','#8b5cf6','#ec4899','#14b8a6','#f97316'];
-const gMr = {l:50,r:15,t:15,b:30};
-
-function initG(){
-  if(gInited)return; gInited=true;
-  // Event listeners
-  gP.addEventListener('click',addG);
-  gI.addEventListener('keydown',function(ke){if(ke.key==='Enter')addG();});
-  gZi.addEventListener('click',function(){zoomG(0.7);});
-  gZo.addEventListener('click',function(){zoomG(1.4);});
-  gFit.addEventListener('click',fitG);
-  gRst.addEventListener('click',resetG);
-  gC.addEventListener('mousedown',gMD); gC.addEventListener('mousemove',gMM);
-  gC.addEventListener('mouseup',gMU); gC.addEventListener('mouseleave',gMU);
-  gC.addEventListener('wheel',gWheel,{passive:true});
-  gC.addEventListener('dblclick',function(){fitG();});
-  window.addEventListener('resize',function(){if(!gC.closest('.hidden'))drawG();});
-}
-
-function resizeG(){
-  var p = gC.parentElement; if(!p)return;
-  var r = p.getBoundingClientRect();
-  var w = Math.floor(r.width), h = Math.floor(r.height);
-  if(!w||!h)return;
-  if(gC._w===w&&gC._h===h)return;
-  var dpr = window.devicePixelRatio||1;
-  gC.width = w*dpr; gC.height = h*dpr; gC._w = w; gC._h = h;
-}
-
-function setupG(){ resizeG(); var dpr = window.devicePixelRatio||1; gX.setTransform(dpr,0,0,dpr,0,0); }
-
-function compG(e){
-  var s = e.replace(/\^/g,'**').replace(/π/g,'('+Math.PI+')').replace(/\be\b/g,'('+Math.E+')');
-  var reps=[['sinh','Math.sinh'],['cosh','Math.cosh'],['tanh','Math.tanh'],['asin','Math.asin'],['acos','Math.acos'],['atan','Math.atan'],['sqrt','Math.sqrt'],['cbrt','Math.cbrt'],['ceil','Math.ceil'],['floor','Math.floor'],['round','Math.round'],['abs','Math.abs'],['sin','Math.sin'],['cos','Math.cos'],['tan','Math.tan'],['log','Math.log10'],['ln','Math.log'],['exp','Math.exp'],['sign','Math.sign']];
-  for(var i=0;i<reps.length;i++){s=s.replace(new RegExp(reps[i][0]+'\\(','g'),reps[i][1]+'(');}
-  try{return new Function('x','return '+s);}catch(e){return null;}
-}
-
-function x2S(x){var w=gC._w||500;return gMr.l+(x-gxM)/(gxX-gxM)*(w-gMr.l-gMr.r);}
-function y2S(y){var h=gC._h||300;return gMr.t+(gyX-y)/(gyX-gyM)*(h-gMr.t-gMr.b);}
-function s2X(sx){var w=gC._w||500;return (sx-gMr.l)/(w-gMr.l-gMr.r)*(gxX-gxM)+gxM;}
-function s2Y(sy){var h=gC._h||300;return gyX-(sy-gMr.t)/(h-gMr.t-gMr.b)*(gyX-gyM);}
-
-function nSt(r){var r2=r/6,m=Math.pow(10,Math.floor(Math.log10(r2))),n=r2/m;return n<1.5?m:n<3.5?2*m:n<7.5?5*m:10*m;}
-
-function cssC(v){
-  var sd=document.createElement('div');
-  sd.style.cssText='position:fixed;pointer-events:none;opacity:0;'+v;
-  document.body.appendChild(sd);
-  var c=getComputedStyle(sd).backgroundColor;
-  document.body.removeChild(sd);
-  return c||'rgba(100,116,139,0.3)';
-}
-
-function drawG(){
-  setupG(); var w=gC._w,h=gC._h; if(!w||!h)return;
-  var bg=cssC('background:color-mix(in oklab,var(--color-base-100) 50%,var(--color-base-200))');
-  var fg=cssC('color:color-mix(in oklab,var(--color-base-content) 55%,transparent)');
-  var ln=cssC('color:color-mix(in oklab,var(--color-base-content) 18%,transparent)');
-  var ax=cssC('color:color-mix(in oklab,var(--color-base-content) 50%,transparent)');
-  var lb=cssC('color:color-mix(in oklab,var(--color-base-content) 40%,transparent)');
-  // Fill bg
-  gX.fillStyle=bg; gX.fillRect(0,0,w,h);
-  // Clip
-  var pw=w-gMr.l-gMr.r,ph=h-gMr.t-gMr.b;
-  gX.save(); gX.beginPath(); gX.rect(gMr.l,gMr.t,pw,ph); gX.clip();
-  // Grid
-  var xS=nSt(gxX-gxM),yS=nSt(gyX-gyM);
-  var xSt=Math.ceil(gxM/xS)*xS,ySt=Math.ceil(gyM/yS)*yS;
-  gX.strokeStyle=ln; gX.lineWidth=0.5;
-  for(var x=xSt;x<=gxX;x+=xS){var sx=x2S(x);if(sx>=gMr.l&&sx<=w-gMr.r){gX.beginPath();gX.moveTo(sx,gMr.t);gX.lineTo(sx,h-gMr.b);gX.stroke();}}
-  for(var y=ySt;y<=gyX;y+=yS){var sy=y2S(y);if(sy>=gMr.t&&sy<=h-gMr.b){gX.beginPath();gX.moveTo(gMr.l,sy);gX.lineTo(w-gMr.r,sy);gX.stroke();}}
-  // Axes
-  var x0=x2S(0),y0=y2S(0); gX.strokeStyle=ax; gX.lineWidth=1.5;
-  if(x0>=gMr.l&&x0<=w-gMr.r){gX.beginPath();gX.moveTo(x0,gMr.t);gX.lineTo(x0,h-gMr.b);gX.stroke();}
-  if(y0>=gMr.t&&y0<=h-gMr.b){gX.beginPath();gX.moveTo(gMr.l,y0);gX.lineTo(w-gMr.r,y0);gX.stroke();}
-  gX.restore();
-  // Labels
-  gX.fillStyle=lb; gX.font='10px monospace'; gX.textAlign='center'; gX.textBaseline='top';
-  for(var x=xSt;x<=gxX;x+=xS){if(x===0)continue;var sx=x2S(x);if(sx>=gMr.l&&sx<=w-gMr.r){gX.fillText(parseFloat(x.toFixed(4)).toString(),sx,h-gMr.b+4);}}
-  gX.textAlign='right'; gX.textBaseline='middle';
-  for(var y=ySt;y<=gyX;y+=yS){if(y===0)continue;var sy=y2S(y);if(sy>=gMr.t&&sy<=h-gMr.b){gX.fillText(parseFloat(y.toFixed(4)).toString(),gMr.l-4,sy);}}
-  // Curves
-  var np=Math.min(Math.max(Math.floor(pw),200),1000);
-  for(var fi=0;fi<gFs.length;fi++){
-    if(!gFs[fi].v||!gFs[fi].fn)continue;
-    var fn=gFs[fi].fn,col=gFs[fi].c;
-    gX.strokeStyle=col; gX.lineWidth=2; gX.beginPath(); var st=false,pY=null;
-    for(var pi=0;pi<=np;pi++){
-      var xv=gxM+(gxX-gxM)*pi/np,yv; try{yv=fn(xv);}catch(e){yv=NaN;}
-      if(!isFinite(yv)||Math.abs(yv)>1e10){st=false;pY=null;continue;}
-      var sx=x2S(xv),sy=y2S(yv);
-      if(sx>=gMr.l-1&&sx<=w-gMr.r+1){
-        if(!st){gX.moveTo(sx,sy);st=true;}
-        else if(pY!==null&&Math.abs(yv-pY)<(gyX-gyM)*3){gX.lineTo(sx,sy);}
-        else{gX.moveTo(sx,sy);}
-        pY=yv;
-      }else{st=false;pY=null;}
-    }
-    gX.stroke();
-  }
-  if(gLoad)gLoad.classList.add('hidden');
-}
-
-function addG(){
-  var e=gI.value.trim();if(!e)return;
-  var fn=compG(e);
-  if(!fn){gI.style.borderColor='var(--color-error)';setTimeout(function(){gI.style.borderColor='';},1200);return;}
-  gI.style.borderColor='';
-  var ci=gFs.length%gCL.length;var col=gCol.value||gCL[ci];
-  gFs.push({e:e,fn:fn,c:col,v:true});gI.value='';
-  renderGList();fitG();
-}
-
-function rmG(i){gFs.splice(i,1);renderGList();drawG();}
-function tgG(i){gFs[i].v=!gFs[i].v;renderGList();drawG();}
-
-function renderGList(){
-  if(!gFs.length){gList.innerHTML='<div class="text-[11px] opacity-40 italic text-center py-1">No functions plotted. Enter an expression and click Plot.</div>';return;}
-  var h='';for(var i=0;i<gFs.length;i++){var f=gFs[i];
-    h+='<div class="gfunc-item"><span class="gfunc-swatch" style="background:'+f.c+'"></span>';
-    h+='<span class="gfunc-expr">'+(!f.v?'<s>':'')+'f<sub>'+(i+1)+'</sub>(x) = '+f.e+(!f.v?'</s>':'')+'</span>';
-    h+='<button type="button" class="gfunc-btn" data-gi="'+i+'">'+(f.v?'Hide':'Show')+'</button>';
-    h+='<button type="button" class="gfunc-btn del" data-gi="'+i+'">✕</button></div>';
-  }
-  gList.innerHTML=h;
-  gList.querySelectorAll('.gfunc-btn:not(.del)').forEach(function(b){b.addEventListener('click',function(){tgG(parseInt(this.getAttribute('data-gi')));});});
-  gList.querySelectorAll('.gfunc-btn.del').forEach(function(b){b.addEventListener('click',function(){rmG(parseInt(this.getAttribute('data-gi')));});});
-  drawG();
-}
-
-function fitG(){
-  if(!gFs.length){resetG();return;}
-  var aY=[];var np=300;
-  for(var fi=0;fi<gFs.length;fi++){if(!gFs[fi].v||!gFs[fi].fn)continue;
-    for(var pi=0;pi<=np;pi++){var xv=gxM+(gxX-gxM)*pi/np,yv;try{yv=gFs[fi].fn(xv);}catch(e){yv=NaN;}
-      if(isFinite(yv)&&Math.abs(yv)<1e10)aY.push(yv);}
-  }
-  if(!aY.length){resetG();return;}
-  var mn=Math.min.apply(null,aY),mx=Math.max.apply(null,aY),pd=(mx-mn)*0.15||1;
-  gyM=mn-pd;gyX=mx+pd;drawG();
-}
-
-function resetG(){gxM=-10;gxX=10;gyM=-10;gyX=10;drawG();}
-
-function zoomG(f,cx,cy){
-  if(cx===undefined){cx=(gMr.l+gC._w-gMr.r)/2;cy=(gMr.t+gC._h-gMr.b)/2;}
-  var mx=s2X(cx),my=s2Y(cy);
-  var pw=gC._w-gMr.l-gMr.r,ph=gC._h-gMr.t-gMr.b;
-  var nw=(gxX-gxM)*f,nh=(gyX-gyM)*f;
-  if(pw>0&&ph>0)nh=nw/(pw/ph);
-  gxM=mx-(mx-gxM)*f;gxX=mx+(gxX-mx)*f;gyM=my-(my-gyM)*f;gyX=my+(gyX-my)*f;drawG();
-}
-
-// Mouse handlers
-function gMD(me){
-  var r=gC.getBoundingClientRect();
-  gPan=true;gPx=me.clientX-r.left;gPy=me.clientY-r.top;
-  gPxM=gxM;gPxX=gxX;gPyM=gyM;gPyX=gyX;
-}
-
-function gMM(me){
-  var r=gC.getBoundingClientRect();
-  var cx=me.clientX-r.left,cy=me.clientY-r.top;
-  if(gPan){
-    var dx=(gPx-cx)/(gC._w-gMr.l-gMr.r)*(gPxX-gPxM);
-    var dy=(gPy-cy)/(gC._h-gMr.t-gMr.b)*(gPyX-gPyM);
-    gxM=gPxM+dx;gxX=gPxX+dx;gyM=gPyM+dy;gyX=gPyX+dy;drawG();
-  }else{
-    var mx=s2X(cx),my=s2Y(cy);
-    if(cx>=gMr.l&&cx<=gC._w-gMr.r&&cy>=gMr.t&&cy<=gC._h-gMr.b){
-      gCoord.textContent='x: '+mx.toFixed(4)+'  y: '+my.toFixed(4);
+  function calcOp(a, b, o) {
+    switch (o) {
+      case '+': return a + b;
+      case '−': return a - b;
+      case '×': return a * b;
+      case '÷': return b === 0 ? NaN : a / b;
+      case '^': return Math.pow(a, b);
+      case '√': return a === 0 ? NaN : Math.pow(b, 1 / a);
+      default: return b;
     }
   }
-}
 
-function gMU(){gPan=false;}
+  function compG(expr) {
+    var s = expr.replace(/\^/g, '**').replace(/π/g, '(' + Math.PI + ')').replace(/\be\b/g, '(' + Math.E + ')');
+    var reps = [
+      ['sinh', 'Math.sinh'], ['cosh', 'Math.cosh'], ['tanh', 'Math.tanh'],
+      ['asin', 'Math.asin'], ['acos', 'Math.acos'], ['atan', 'Math.atan'],
+      ['sqrt', 'Math.sqrt'], ['cbrt', 'Math.cbrt'], ['ceil', 'Math.ceil'],
+      ['floor', 'Math.floor'], ['round', 'Math.round'], ['abs', 'Math.abs'],
+      ['sin', 'Math.sin'], ['cos', 'Math.cos'], ['tan', 'Math.tan'],
+      ['log', 'Math.log10'], ['ln', 'Math.log'], ['exp', 'Math.exp'], ['sign', 'Math.sign']
+    ];
+    for (var i = 0; i < reps.length; i++) {
+      s = s.replace(new RegExp(reps[i][0] + '\\(', 'g'), reps[i][1] + '(');
+    }
+    try {
+      return new Function('x', 'return ' + s);
+    } catch (e) {
+      return null;
+    }
+  }
 
-function gWheel(we){
-  we.preventDefault();
-  var r=gC.getBoundingClientRect();
-  var cx=we.clientX-r.left,cy=we.clientY-r.top;
-  zoomG(we.deltaY>0?1.15:0.85,cx,cy);
-}
+  function nSt(r) {
+    var r2 = r / 6;
+    var m = Math.pow(10, Math.floor(Math.log10(r2)));
+    var n = r2 / m;
+    return n < 1.5 ? m : n < 3.5 ? 2 * m : n < 7.5 ? 5 * m : 10 * m;
+  }
 
-upd();histToggle.textContent='History (0)';solveQuad();initG();
-
+  function x2S(x) { var w = gC_w || 500; return gMr.l + (x - gxM) / (gxX - gxM) * (w - gMr.l - gMr.r); }
+  function y2S(y) { var h = gC_h || 300; return gMr.t + (gyX - y) / (gyX - gyM) * (h - gMr.t - gMr.b); }
+  function s2X(sx) { var w = gC_w || 500; return (sx - gMr.l) / (w - gMr.l - gMr.r) * (gxX - gxM) + gxM; }
+  function s2Y(sy) { var h = gC_h || 300; return gyX - (sy - gMr.t) / (h - gMr.t - gMr.b) * (gyX - gyM); }
 
   return {
-    init: function() {
-      if (typeof calc === 'function') calc();
-      else if (typeof generate === 'function') generate();
-      else if (typeof gen === 'function') gen();
-      else if (typeof render === 'function') render();
-      else if (typeof update === 'function') update();
-      else if (typeof calculate === 'function') calculate();
-    }
+    tab: 'calc',
+    v: '0',
+    ex: '',
+    m: 0,
+    inv: false,
+    deg: true,
+    paren: 0,
+    f: null,
+    op: null,
+    wait: false,
+    justEq: false,
+    showHist: false,
+    history: [],
+    historyLabel: historyLabel,
+    noCalcLabel: noCalcLabel,
+
+    solveMode: 'quad',
+    solveA: 1,
+    solveB: -3,
+    solveC: 2,
+    linA: 2,
+    linB: -6,
+
+    graphExpr: '',
+    graphColor: '#3b82f6',
+    graphInputErr: false,
+    graphCoords: 'x: 0.00  y: 0.00',
+    graphLoading: true,
+    gFs: [],
+
+    get displayValue() {
+      var dv = String(this.v);
+      if (dv.length > 14 && dv.indexOf('e') === -1) {
+        var nu = parseFloat(dv);
+        if (!isNaN(nu)) dv = nu.toPrecision(10).replace(/(?:\.0+|(\.\d+?)0+)$/, '$1');
+      }
+      return dv;
+    },
+
+    get solveOutput() {
+      if (this.solveMode === 'lin') {
+        var la = parseFloat(this.linA) || 0;
+        var lb = parseFloat(this.linB) || 0;
+        if (la === 0) {
+          return {
+            steps: [{ body: lb === 0 ? 'Infinite solutions (0 = 0)' : 'No solution (contradiction: ' + lb.toFixed(4) + ' ≠ 0)' }],
+            cards: []
+          };
+        }
+        var lx = -lb / la;
+        return {
+          steps: [
+            { title: 'Step 1:', body: 'ax + b = 0 → x = −b / a = -(' + lb.toFixed(4) + ') / ' + la.toFixed(4) },
+            { title: 'Solution:', body: 'x = ', highlight: lx.toFixed(6) }
+          ],
+          cards: [{ label: 'Solution', val: 'x = ' + lx.toFixed(6), fullSpan: true }]
+        };
+      }
+
+      var a = parseFloat(this.solveA) || 0;
+      var b = parseFloat(this.solveB) || 0;
+      var c = parseFloat(this.solveC) || 0;
+      if (a === 0) {
+        return {
+          steps: [{ body: 'Not a quadratic equation (a=0). Switch to Linear mode.', muted: true }],
+          cards: []
+        };
+      }
+      var disc = b * b - 4 * a * c;
+      var sqrtD = Math.sqrt(Math.abs(disc));
+      var x1 = (-b + sqrtD) / (2 * a);
+      var x2 = (-b - sqrtD) / (2 * a);
+      var st = [
+        {
+          title: 'Step 1:',
+          body: 'Discriminant Δ = b² − 4ac = ' + b.toFixed(4) + '² − 4·' + a.toFixed(4) + '·' + c.toFixed(4) + ' = ',
+          highlight: disc.toFixed(4)
+        }
+      ];
+      var cards = [];
+      if (disc > 0) {
+        st.push({ title: 'Step 2:', body: 'Δ > 0 → Two real roots' });
+        st.push({
+          title: 'Step 3:',
+          body: 'x = (−b ± √Δ) / 2a',
+          extraLines: [
+            { prefix: 'x₁ = (' + (-b).toFixed(4) + ' + ' + sqrtD.toFixed(4) + ') / ' + (2 * a).toFixed(4) + ' = ', val: x1.toFixed(6) },
+            { prefix: 'x₂ = (' + (-b).toFixed(4) + ' − ' + sqrtD.toFixed(4) + ') / ' + (2 * a).toFixed(4) + ' = ', val: x2.toFixed(6) }
+          ]
+        });
+        cards = [
+          { label: 'x₁', val: x1.toFixed(6) },
+          { label: 'x₂', val: x2.toFixed(6) }
+        ];
+      } else if (disc === 0) {
+        st.push({ title: 'Step 2:', body: 'Δ = 0 → One repeated real root' });
+        st.push({
+          title: 'Step 3:',
+          body: 'x = −b / 2a = ' + (-b).toFixed(4) + ' / ' + (2 * a).toFixed(4) + ' = ',
+          highlight: x1.toFixed(6)
+        });
+        cards = [
+          { label: 'x₁', val: x1.toFixed(6) },
+          { label: 'x₂', val: x2.toFixed(6) }
+        ];
+      } else {
+        var realP = -b / (2 * a);
+        var imagP = sqrtD / (2 * a);
+        st.push({ title: 'Step 2:', body: 'Δ < 0 → Two complex roots' });
+        st.push({
+          title: 'Step 3:',
+          body: 'x = (−b ± i√|Δ|) / 2a',
+          extraLines: [
+            { prefix: 'x₁ = ', val: realP.toFixed(6) + ' + ' + imagP.toFixed(6) + 'i' },
+            { prefix: 'x₂ = ', val: realP.toFixed(6) + ' − ' + imagP.toFixed(6) + 'i' }
+          ]
+        });
+        cards = [
+          { label: 'Roots', val: realP.toFixed(6) + ' ± ' + imagP.toFixed(6) + 'i', fullSpan: true, smallText: true }
+        ];
+      }
+      return { steps: st, cards: cards };
+    },
+
+    setTab: function(t) {
+      this.tab = t;
+      if (t === 'graph') {
+        var self = this;
+        this.$nextTick(function() { self.drawG(); });
+      }
+    },
+
+    loadHistItem: function(result) {
+      this.v = result;
+      this.wait = false;
+      this.justEq = false;
+    },
+
+    addHist: function(exprRes, res) {
+      this.history.unshift({ expr: exprRes, result: res });
+      if (this.history.length > 50) this.history.pop();
+    },
+
+    dig: function(x) {
+      if (this.wait || this.justEq) { this.v = x; this.wait = false; this.justEq = false; return; }
+      if (this.v === '0' && x !== '.') this.v = x;
+      else this.v += x;
+    },
+
+    dec: function() {
+      if (this.wait || this.justEq) { this.v = '0.'; this.wait = false; this.justEq = false; return; }
+      if (this.v.indexOf('.') === -1) this.v += '.';
+    },
+
+    setOp: function(nxt) {
+      var cv = parseFloat(String(this.v).replace('−', '-'));
+      if (isNaN(cv)) return;
+      if (this.f !== null && this.op && !this.wait) {
+        var r = calcOp(this.f, cv, this.op);
+        if (isNaN(r) || !isFinite(r)) { this.v = 'Error'; this.ex = ''; this.f = null; this.op = null; this.wait = false; return; }
+        this.v = fmt(r);
+        this.f = r;
+      } else {
+        this.f = cv;
+      }
+      this.wait = true;
+      this.op = nxt;
+      var opIdx = ['+', '−', '×', '÷', '^', '√'].indexOf(nxt);
+      var opLabels = [' + ', ' − ', ' × ', ' ÷ ', ' ^ ', ' ʸ√ '];
+      this.ex = this.f + (opLabels[opIdx] || (' ' + nxt + ' '));
+      if (this.paren > 0) this.ex = '('.repeat(this.paren) + this.ex;
+    },
+
+    fnc: function(na) {
+      var cv = parseFloat(String(this.v).replace('−', '-'));
+      if (isNaN(cv) || this.v === 'Error') return;
+      var r = cv, sn = na, rad = this.deg ? Math.PI / 180 : 1, degR = this.deg ? 180 / Math.PI : 1;
+      if (na === 'sin') { r = Math.sin(cv * rad); sn = 'sin'; }
+      else if (na === 'cos') { r = Math.cos(cv * rad); sn = 'cos'; }
+      else if (na === 'tan') { r = Math.tan(cv * rad); sn = 'tan'; }
+      else if (na === 'asin') { r = Math.asin(cv) * degR; sn = 'sin⁻¹'; }
+      else if (na === 'acos') { r = Math.acos(cv) * degR; sn = 'cos⁻¹'; }
+      else if (na === 'atan') { r = Math.atan(cv) * degR; sn = 'tan⁻¹'; }
+      else if (na === 'sinh') { r = Math.sinh(cv); sn = 'sinh'; }
+      else if (na === 'cosh') { r = Math.cosh(cv); sn = 'cosh'; }
+      else if (na === 'tanh') { r = Math.tanh(cv); sn = 'tanh'; }
+      else if (na === 'log') { r = Math.log10(cv); sn = 'log'; }
+      else if (na === 'ln') { r = Math.log(cv); sn = 'ln'; }
+      else if (na === 'sqrt') { r = Math.sqrt(cv); sn = '√'; }
+      else if (na === 'cbrt') { r = Math.cbrt(cv); sn = '∛'; }
+      else if (na === 'invx') { r = 1 / cv; sn = '1/'; }
+      else if (na === 'pow2') { r = cv * cv; sn = 'sq'; }
+      else if (na === 'pow3') { r = cv * cv * cv; sn = 'cube'; }
+      else if (na === 'tenX') { r = Math.pow(10, cv); sn = '10^'; }
+      else if (na === 'eX') { r = Math.exp(cv); sn = 'e^'; }
+      else if (na === 'fact') {
+        if (cv < 0 || !Number.isInteger(cv) || cv > 170) { r = NaN; sn = 'fact'; }
+        else { var f2 = 1; for (var i = 2; i <= cv; i++) f2 *= i; r = f2; sn = 'fact'; }
+      }
+      if (isNaN(r) || !isFinite(r)) { this.v = 'Error'; this.ex = ''; this.f = null; this.op = null; this.wait = false; return; }
+      if (Math.abs(r) < 1e-12) r = 0;
+      this.v = fmt(r);
+      this.ex = sn + '(' + cv + ')';
+      this.wait = true;
+      this.justEq = false;
+    },
+
+    eq: function() {
+      if (!this.op) return;
+      var cv = parseFloat(String(this.v).replace('−', '-'));
+      if (isNaN(cv)) return;
+      if (this.f === null) { this.f = cv; this.wait = false; }
+      var r = calcOp(this.f, cv, this.op);
+      if (isNaN(r) || !isFinite(r)) { this.v = 'Error'; this.ex = ''; this.f = null; this.op = null; this.wait = false; return; }
+      this.ex += cv + ' =';
+      this.v = fmt(r);
+      this.addHist(this.ex.replace(' =', '') + ' =', this.v);
+      this.f = r;
+      this.op = null;
+      this.wait = true;
+      this.justEq = true;
+    },
+
+    clr: function() {
+      this.v = '0'; this.ex = ''; this.f = null; this.op = null; this.wait = false; this.justEq = false; this.paren = 0;
+    },
+
+    bsp: function() {
+      if (this.wait || this.justEq || this.v === 'Error') return;
+      this.v = this.v.length > 1 ? this.v.slice(0, -1) : '0';
+    },
+
+    tgl: function() {
+      if (['0', '0.', 'Error'].indexOf(this.v) !== -1) return;
+      this.v = this.v[0] === '−' ? this.v.slice(1) : '−' + this.v;
+    },
+
+    pct: function() {
+      if (this.v === 'Error') return;
+      this.v = fmt(parseFloat(String(this.v).replace('−', '-')) / 100);
+    },
+
+    lP: function() { this.paren++; this.ex += '('; },
+    rP: function() { if (this.paren <= 0) return; this.paren--; this.ex += ')'; },
+
+    action: function(a) {
+      if (a === 'equals') { this.eq(); return; }
+      if (a === 'clear') { this.clr(); return; }
+      if (a === 'backspace') { this.bsp(); return; }
+      if (a === 'toggle-sign') { this.tgl(); return; }
+      if (a === 'percent') { this.pct(); return; }
+      if (a === 'decimal') { this.dec(); return; }
+      if (a === 'left-paren') { this.lP(); return; }
+      if (a === 'right-paren') { this.rP(); return; }
+      if (a === 'const-pi') { this.v = fmt(Math.PI); this.wait = false; this.justEq = false; return; }
+      if (a === 'const-e') { this.v = fmt(Math.E); this.wait = false; this.justEq = false; return; }
+      if (a === 'deg-rad') { this.deg = !this.deg; return; }
+      if (a === 'inv') { this.inv = !this.inv; return; }
+      if (a === 'mc') { this.m = 0; return; }
+      if (a === 'mr') { this.v = fmt(this.m); this.wait = false; this.justEq = false; return; }
+      if (a === 'mplus') { this.m += parseFloat(String(this.v).replace('−', '-')) || 0; return; }
+      if (a === 'mminus') { this.m -= parseFloat(String(this.v).replace('−', '-')) || 0; return; }
+      if (a === 'ms') { this.m = parseFloat(String(this.v).replace('−', '-')) || 0; return; }
+      if (a === 'pi-e') {
+        this.v = this.inv ? fmt(Math.E) : fmt(Math.PI);
+        this.inv = false;
+        this.wait = false;
+        this.justEq = false;
+        return;
+      }
+      if (a.indexOf('const-') === 0) {
+        var key = a.replace('const-', '');
+        if (constVals[key]) { this.v = constVals[key]; this.wait = false; this.justEq = false; }
+        return;
+      }
+      if (a.indexOf('op-') === 0) { this.setOp(a.replace('op-', '')); return; }
+      if (a === 'powY') { this.setOp('^'); return; }
+      if (a === 'rootY') { this.setOp('√'); return; }
+      var funcs = ['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'log', 'ln', 'sqrt', 'cbrt', 'invx', 'pow2', 'pow3', 'tenX', 'eX', 'fact'];
+      if (funcs.indexOf(a) !== -1) { this.fnc(a); return; }
+      if (a >= '0' && a <= '9') { this.dig(a); }
+    },
+
+    handleKeydown: function(ke) {
+      if (this.tab !== 'calc') return;
+      var tag = ke.target && ke.target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      var k = ke.key;
+      if (k >= '0' && k <= '9') { this.dig(k); ke.preventDefault(); }
+      else if (k === '.') { this.dec(); ke.preventDefault(); }
+      else if (k === 'Enter' || k === '=') { this.eq(); ke.preventDefault(); }
+      else if (k === 'Backspace') { this.bsp(); ke.preventDefault(); }
+      else if (k === 'Escape') { this.clr(); ke.preventDefault(); }
+      else if (k === '+' || k === '-') { this.setOp(k === '+' ? '+' : '−'); ke.preventDefault(); }
+      else if (k === '*') { this.setOp('×'); ke.preventDefault(); }
+      else if (k === '/') { this.setOp('÷'); ke.preventDefault(); }
+      else if (k === '^') { this.setOp('^'); ke.preventDefault(); }
+      else if (k === '%') { this.pct(); ke.preventDefault(); }
+      else if (k === '(') { this.lP(); ke.preventDefault(); }
+      else if (k === ')') { this.rP(); ke.preventDefault(); }
+    },
+
+    resizeG: function() {
+      var wrap = this.$refs.graphWrap;
+      var canvas = this.$refs.graphCanvas;
+      if (!wrap || !canvas) return;
+      var r = wrap.getBoundingClientRect();
+      var w = Math.floor(r.width), h = Math.floor(r.height);
+      if (!w || !h) return;
+      if (gC_w === w && gC_h === h) return;
+      var dpr = window.devicePixelRatio || 1;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      gC_w = w;
+      gC_h = h;
+    },
+
+    drawG: function() {
+      var canvas = this.$refs.graphCanvas;
+      if (!canvas) return;
+      var ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      this.resizeG();
+      var w = gC_w, h = gC_h;
+      if (!w || !h) return;
+      var dpr = window.devicePixelRatio || 1;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      var bg = (this.$refs.probeBg && getComputedStyle(this.$refs.probeBg).backgroundColor) || 'rgba(100,116,139,0.1)';
+      var ln = (this.$refs.probeLn && getComputedStyle(this.$refs.probeLn).backgroundColor) || 'rgba(100,116,139,0.2)';
+      var ax = (this.$refs.probeAx && getComputedStyle(this.$refs.probeAx).backgroundColor) || 'rgba(100,116,139,0.5)';
+      var lb = (this.$refs.probeLb && getComputedStyle(this.$refs.probeLb).backgroundColor) || 'rgba(100,116,139,0.4)';
+
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      var pw = w - gMr.l - gMr.r, ph = h - gMr.t - gMr.b;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(gMr.l, gMr.t, pw, ph);
+      ctx.clip();
+
+      var xS = nSt(gxX - gxM), yS = nSt(gyX - gyM);
+      var xSt = Math.ceil(gxM / xS) * xS, ySt = Math.ceil(gyM / yS) * yS;
+      ctx.strokeStyle = ln;
+      ctx.lineWidth = 0.5;
+      for (var x = xSt; x <= gxX; x += xS) {
+        var sx = x2S(x);
+        if (sx >= gMr.l && sx <= w - gMr.r) { ctx.beginPath(); ctx.moveTo(sx, gMr.t); ctx.lineTo(sx, h - gMr.b); ctx.stroke(); }
+      }
+      for (var y = ySt; y <= gyX; y += yS) {
+        var sy = y2S(y);
+        if (sy >= gMr.t && sy <= h - gMr.b) { ctx.beginPath(); ctx.moveTo(gMr.l, sy); ctx.lineTo(w - gMr.r, sy); ctx.stroke(); }
+      }
+
+      var x0 = x2S(0), y0 = y2S(0);
+      ctx.strokeStyle = ax;
+      ctx.lineWidth = 1.5;
+      if (x0 >= gMr.l && x0 <= w - gMr.r) { ctx.beginPath(); ctx.moveTo(x0, gMr.t); ctx.lineTo(x0, h - gMr.b); ctx.stroke(); }
+      if (y0 >= gMr.t && y0 <= h - gMr.b) { ctx.beginPath(); ctx.moveTo(gMr.l, y0); ctx.lineTo(w - gMr.r, y0); ctx.stroke(); }
+      ctx.restore();
+
+      ctx.fillStyle = lb;
+      ctx.font = '10px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      for (var lx = xSt; lx <= gxX; lx += xS) {
+        if (lx === 0) continue;
+        var lsx = x2S(lx);
+        if (lsx >= gMr.l && lsx <= w - gMr.r) ctx.fillText(parseFloat(lx.toFixed(4)).toString(), lsx, h - gMr.b + 4);
+      }
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      for (var ly = ySt; ly <= gyX; ly += yS) {
+        if (ly === 0) continue;
+        var lsy = y2S(ly);
+        if (lsy >= gMr.t && lsy <= h - gMr.b) ctx.fillText(parseFloat(ly.toFixed(4)).toString(), gMr.l - 4, lsy);
+      }
+
+      var np = Math.min(Math.max(Math.floor(pw), 200), 1000);
+      for (var fi = 0; fi < this.gFs.length; fi++) {
+        var item = this.gFs[fi];
+        var fn = compiledFns[item.id];
+        if (!item.v || !fn) continue;
+        ctx.strokeStyle = item.c;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        var st = false, pY = null;
+        for (var pi = 0; pi <= np; pi++) {
+          var xv = gxM + (gxX - gxM) * pi / np, yv;
+          try { yv = fn(xv); } catch (e) { yv = NaN; }
+          if (!isFinite(yv) || Math.abs(yv) > 1e10) { st = false; pY = null; continue; }
+          var cx = x2S(xv), cy = y2S(yv);
+          if (cx >= gMr.l - 1 && cx <= w - gMr.r + 1) {
+            if (!st) { ctx.moveTo(cx, cy); st = true; }
+            else if (pY !== null && Math.abs(yv - pY) < (gyX - gyM) * 3) ctx.lineTo(cx, cy);
+            else ctx.moveTo(cx, cy);
+            pY = yv;
+          } else {
+            st = false;
+            pY = null;
+          }
+        }
+        ctx.stroke();
+      }
+      this.graphLoading = false;
+    },
+
+    addG: function() {
+      var e = this.graphExpr.trim();
+      if (!e) return;
+      var fn = compG(e);
+      if (!fn) {
+        var self = this;
+        self.graphInputErr = true;
+        if (errResetTimer) clearTimeout(errResetTimer);
+        errResetTimer = setTimeout(function() { self.graphInputErr = false; }, 1200);
+        return;
+      }
+      this.graphInputErr = false;
+      var ci = this.gFs.length % gCL.length;
+      var col = this.graphColor || gCL[ci];
+      var id = nextGraphId++;
+      compiledFns[id] = fn;
+      this.gFs.push({ id: id, e: e, c: col, v: true });
+      this.graphExpr = '';
+      this.fitG();
+    },
+
+    rmG: function(i) {
+      var item = this.gFs[i];
+      if (item) delete compiledFns[item.id];
+      this.gFs.splice(i, 1);
+      this.drawG();
+    },
+
+    tgG: function(i) {
+      this.gFs[i].v = !this.gFs[i].v;
+      this.drawG();
+    },
+
+    fitG: function() {
+      if (!this.gFs.length) { this.resetG(); return; }
+      var aY = [], np = 300;
+      for (var fi = 0; fi < this.gFs.length; fi++) {
+        var item = this.gFs[fi];
+        var fn = compiledFns[item.id];
+        if (!item.v || !fn) continue;
+        for (var pi = 0; pi <= np; pi++) {
+          var xv = gxM + (gxX - gxM) * pi / np, yv;
+          try { yv = fn(xv); } catch (e) { yv = NaN; }
+          if (isFinite(yv) && Math.abs(yv) < 1e10) aY.push(yv);
+        }
+      }
+      if (!aY.length) { this.resetG(); return; }
+      var mn = Math.min.apply(null, aY), mx = Math.max.apply(null, aY), pd = (mx - mn) * 0.15 || 1;
+      gyM = mn - pd;
+      gyX = mx + pd;
+      this.drawG();
+    },
+
+    resetG: function() {
+      gxM = -10; gxX = 10; gyM = -10; gyX = 10;
+      this.drawG();
+    },
+
+    zoomG: function(f, cx, cy) {
+      var w = gC_w || 500, h = gC_h || 300;
+      if (cx === undefined) { cx = (gMr.l + w - gMr.r) / 2; cy = (gMr.t + h - gMr.b) / 2; }
+      var mx = s2X(cx), my = s2Y(cy);
+      gxM = mx - (mx - gxM) * f;
+      gxX = mx + (gxX - mx) * f;
+      gyM = my - (my - gyM) * f;
+      gyX = my + (gyX - my) * f;
+      this.drawG();
+    },
+
+    gMD: function(me) {
+      var canvas = this.$refs.graphCanvas;
+      if (!canvas) return;
+      var r = canvas.getBoundingClientRect();
+      gPan = true;
+      gPx = me.clientX - r.left;
+      gPy = me.clientY - r.top;
+      gPxM = gxM; gPxX = gxX; gPyM = gyM; gPyX = gyX;
+    },
+
+    gMM: function(me) {
+      var canvas = this.$refs.graphCanvas;
+      if (!canvas) return;
+      var r = canvas.getBoundingClientRect();
+      var cx = me.clientX - r.left, cy = me.clientY - r.top;
+      if (gPan) {
+        var dx = (gPx - cx) / ((gC_w || 500) - gMr.l - gMr.r) * (gPxX - gPxM);
+        var dy = (gPy - cy) / ((gC_h || 300) - gMr.t - gMr.b) * (gPyX - gPyM);
+        gxM = gPxM + dx; gxX = gPxX + dx; gyM = gPyM + dy; gyX = gPyX + dy;
+        this.drawG();
+      } else {
+        var mx = s2X(cx), my = s2Y(cy);
+        if (cx >= gMr.l && cx <= (gC_w || 500) - gMr.r && cy >= gMr.t && cy <= (gC_h || 300) - gMr.b) {
+          this.graphCoords = 'x: ' + mx.toFixed(4) + '  y: ' + my.toFixed(4);
+        }
+      }
+    },
+
+    gMU: function() { gPan = false; },
+
+    gWheel: function(we) {
+      var canvas = this.$refs.graphCanvas;
+      if (!canvas) return;
+      var r = canvas.getBoundingClientRect();
+      var cx = we.clientX - r.left, cy = we.clientY - r.top;
+      this.zoomG(we.deltaY > 0 ? 1.15 : 0.85, cx, cy);
+    },
+
+    init: function() {}
   };
 };
 </script>

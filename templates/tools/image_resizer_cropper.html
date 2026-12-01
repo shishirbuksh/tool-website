@@ -64,65 +64,60 @@
 {% endblock %}
 {% block content %}
 {{ tool_hero_section("crop", "Image Editor", "IMAGE RESIZER", "& CROPPER", seo_data.description if seo_data else "Resize and crop JPG, PNG, and WebP images to exact pixel dimensions, aspect ratios, or social media presets in your browser.") }}
-<div x-data="imageResizerCropper()" class="container-site px-4 pb-24">
+<div x-data="imageResizerCropper()" class="container-site px-4 pb-24" @paste.window="onPaste($event)" @resize.window="onWindowResize()" @mousemove.window="onWinMouseMove($event)" @mouseup.window="onWinPointerEnd()" @touchmove.window="onWinTouchMove($event)" @touchend.window="onWinPointerEnd()">
   <div class="grid grid-cols-1 lg:grid-cols-5 gap-8">
     <div class="lg:col-span-2 space-y-6">
       <div class="irc-card">
         <label class="irc-label">Upload Image</label>
-        <div id="ircUploadZone" class="irc-upload-zone" tabindex="0" role="button" aria-label="Upload or drop an image to resize">
-          <input type="file" id="ircFileInput" class="absolute top-0 left-0 w-full h-full opacity-0" style="cursor:pointer;z-index:10;font-size:0" accept="image/*" aria-label="Choose image file">
-          <div class="placeholder" aria-hidden="true">
+        <div class="irc-upload-zone" :class="{ dragover: isDragover }" @click="if ($event.target !== $refs.fileInput) $refs.fileInput.click()" @dragover.prevent="isDragover = true" @dragleave="isDragover = false" @drop.prevent="onDropFile($event)" tabindex="0" role="button" aria-label="Upload or drop an image to resize">
+          <input type="file" x-ref="fileInput" @change="onFileChange($event)" class="absolute top-0 left-0 w-full h-full opacity-0" style="cursor:pointer;z-index:10;font-size:0" accept="image/*" aria-label="Choose image file">
+          <div class="placeholder" x-show="!hasImage" aria-hidden="true">
             <div class="icon-wrap">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
             </div>
             <p class="font-bold text-sm">Drop image here or click</p>
             <p class="text-xs text-base-content/40 mt-1">PNG &bull; JPG &bull; WebP &bull; GIF &bull; paste supported</p>
           </div>
-          <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" id="ircPreviewImg" width="400" height="225" class="hidden" alt="Uploaded image preview">
+          <img :src="imgDataUrl || blankGif" x-show="hasImage" width="400" height="225" alt="Uploaded image preview">
         </div>
-        <div id="ircImageMeta" class="hidden flex items-center gap-3 mt-3">
-          <span id="ircFileName" class="text-xs font-mono text-base-content/60 flex-1 truncate"></span>
-          <button class="btn btn-ghost btn-xs" id="ircClearBtn" type="button">Remove</button>
+        <div x-show="hasImage" x-cloak class="flex items-center gap-3 mt-3">
+          <span class="text-xs font-mono text-base-content/60 flex-1 truncate" x-text="fileName"></span>
+          <button type="button" class="btn btn-ghost btn-xs" @click="clearAll()">Remove</button>
         </div>
       </div>
       <div class="irc-card">
         <label class="irc-label">Preset Sizes</label>
-        <div class="irc-pill-grid" id="ircPresetGroup">
-          <button class="irc-pill on" data-w="1500" data-h="500" type="button">Twitter Hdr <span class="irc-pill-sub">1500×500</span></button>
-          <button class="irc-pill" data-w="1080" data-h="1080" type="button">Insta Post <span class="irc-pill-sub">1080×1080</span></button>
-          <button class="irc-pill" data-w="1080" data-h="1920" type="button">Insta Story <span class="irc-pill-sub">1080×1920</span></button>
-          <button class="irc-pill" data-w="1280" data-h="720" type="button">YouTube <span class="irc-pill-sub">1280×720</span></button>
-          <button class="irc-pill" data-w="1584" data-h="396" type="button">LinkedIn Bnr <span class="irc-pill-sub">1584×396</span></button>
-          <button class="irc-pill" data-w="820" data-h="312" type="button">FB Cover <span class="irc-pill-sub">820×312</span></button>
-          <button class="irc-pill" data-w="1920" data-h="1080" type="button">HD 16:9 <span class="irc-pill-sub">1920×1080</span></button>
-          <button class="irc-pill" data-w="1024" data-h="768" type="button">Standard <span class="irc-pill-sub">1024×768</span></button>
-          <button class="irc-pill" data-w="400" data-h="400" type="button">Profile <span class="irc-pill-sub">400×400</span></button>
-          <button class="irc-pill" data-w="1080" data-h="1350" type="button">Portrait <span class="irc-pill-sub">1080×1350</span></button>
-          <button class="irc-pill" data-w="1200" data-h="630" type="button">OG Image <span class="irc-pill-sub">1200×630</span></button>
-          <button class="irc-pill" data-w="200" data-h="200" type="button">Thumbnail <span class="irc-pill-sub">200×200</span></button>
+        <div class="irc-pill-grid">
+          <template x-for="(p, idx) in presets" :key="p.label">
+            <button type="button" class="irc-pill" :class="{ on: activePreset === idx }" @click="selectPreset(idx)">
+              <span x-text="p.label"></span>
+              <span class="irc-pill-sub" x-text="p.w + '×' + p.h"></span>
+            </button>
+          </template>
         </div>
       </div>
       <div class="irc-card">
         <label class="irc-label">Custom Dimensions</label>
         <div class="flex items-center gap-2">
           <div style="flex:1"><span style="font-size:11px;font-weight:700;text-transform:uppercase;opacity:.4;display:block;margin-bottom:2px">Width</span>
-            <input type="number" class="irc-dim-input" id="ircWidth" min="1" max="10000" value="1500" aria-label="Width in pixels">
+            <input type="number" class="irc-dim-input" x-model.number="wVal" @input="onWidthInput()" min="1" max="10000" aria-label="Width in pixels">
           </div>
           <span style="opacity:.3;margin-top:14px;font-weight:900">&times;</span>
           <div style="flex:1"><span style="font-size:11px;font-weight:700;text-transform:uppercase;opacity:.4;display:block;margin-bottom:2px">Height</span>
-            <input type="number" class="irc-dim-input" id="ircHeight" min="1" max="10000" value="500" aria-label="Height in pixels">
+            <input type="number" class="irc-dim-input" x-model.number="hVal" @input="onHeightInput()" min="1" max="10000" aria-label="Height in pixels">
           </div>
-          <button class="irc-lock-btn locked" id="ircLockBtn" type="button" aria-label="Toggle aspect ratio lock" title="Lock aspect ratio">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <button type="button" class="irc-lock-btn" :class="{ locked: aspectLocked }" @click="aspectLocked = !aspectLocked" aria-label="Toggle aspect ratio lock" title="Lock aspect ratio">
+            <svg x-show="aspectLocked" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <svg x-show="!aspectLocked" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
           </button>
         </div>
         <div class="flex flex-wrap items-center gap-2 mt-3">
-          <button class="irc-pill" id="ircCropToggle" type="button">Enable Crop</button>
-          <button class="irc-pill" id="ircGridToggle" type="button">Grid</button>
-          <button class="irc-pill" id="ircRotateCW" type="button" title="Rotate 90° clockwise">↻ 90°</button>
-          <button class="irc-pill" id="ircRotateCCW" type="button" title="Rotate 90° counter-clockwise">↺ 90°</button>
-          <button class="irc-pill" id="ircFlipH" type="button" title="Flip horizontal">⇔ H</button>
-          <button class="irc-pill" id="ircFlipV" type="button" title="Flip vertical">⇕ V</button>
+          <button type="button" class="irc-pill" :class="{ on: cropMode }" @click="toggleCrop()" x-text="cropMode ? 'Disable Crop' : 'Enable Crop'">Enable Crop</button>
+          <button type="button" class="irc-pill" :class="{ on: showGrid }" @click="showGrid = !showGrid">Grid</button>
+          <button type="button" class="irc-pill" @click="rotateCW()" title="Rotate 90° clockwise">↻ 90°</button>
+          <button type="button" class="irc-pill" @click="rotateCCW()" title="Rotate 90° counter-clockwise">↺ 90°</button>
+          <button type="button" class="irc-pill" :class="{ on: flipHState }" @click="flipH()" title="Flip horizontal">⇔ H</button>
+          <button type="button" class="irc-pill" :class="{ on: flipVState }" @click="flipV()" title="Flip vertical">⇕ V</button>
         </div>
       </div>
       <div class="irc-card">
@@ -130,52 +125,52 @@
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
           <div>
             <span style="font-size:11px;font-weight:700;text-transform:uppercase;opacity:.4;display:block;margin-bottom:4px">Format</span>
-            <select class="irc-select" id="ircFormat" aria-label="Output image format">
-              <option value="jpeg">JPEG</option>
-              <option value="png">PNG</option>
-              <option value="webp">WebP</option>
+            <select class="irc-select" x-model="format" @change="triggerRender()" aria-label="Output image format">
+              <option value="jpeg" :selected="format === 'jpeg'">JPEG</option>
+              <option value="png" :selected="format === 'png'">PNG</option>
+              <option value="webp" :selected="format === 'webp'">WebP</option>
             </select>
           </div>
           <div>
             <span style="font-size:11px;font-weight:700;text-transform:uppercase;opacity:.4;display:block;margin-bottom:4px">Quality</span>
-            <input type="range" id="ircQuality" class="range range-primary range-xs w-full" min="10" max="100" value="90" aria-label="Quality">
-            <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;opacity:.3;margin-top:2px"><span>10%</span><span id="ircQualityVal">90%</span><span>100%</span></div>
+            <input type="range" x-model.number="quality" @input="triggerRender()" class="range range-primary range-xs w-full" min="10" max="100" aria-label="Quality">
+            <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;opacity:.3;margin-top:2px"><span>10%</span><span x-text="quality + '%'">90%</span><span>100%</span></div>
           </div>
         </div>
       </div>
       <div class="irc-card">
         <label class="irc-label">Image Info</label>
         <div class="irc-info-grid">
-          <div class="irc-info-item"><div class="iv" id="ircInfoAspect">—</div><div class="il">Aspect Ratio</div></div>
-          <div class="irc-info-item"><div class="iv" id="ircInfoOrig">—</div><div class="il">Original</div></div>
-          <div class="irc-info-item"><div class="iv" id="ircInfoOutput">—</div><div class="il">Output</div></div>
-          <div class="irc-info-item"><div class="iv" id="ircInfoDpi">—</div><div class="il">Print @300 DPI</div></div>
-          <div class="irc-info-item"><div class="iv" id="ircInfoRatio">—</div><div class="il">Size Ratio</div></div>
-          <div class="irc-info-item"><div class="iv" id="ircInfoChange">—</div><div class="il">Change</div></div>
+          <div class="irc-info-item"><div class="iv" x-text="infoAspect">—</div><div class="il">Aspect Ratio</div></div>
+          <div class="irc-info-item"><div class="iv" x-text="infoOrig">—</div><div class="il">Original</div></div>
+          <div class="irc-info-item"><div class="iv" x-text="infoOutput">—</div><div class="il">Output</div></div>
+          <div class="irc-info-item"><div class="iv" x-text="infoDpi">—</div><div class="il">Print @300 DPI</div></div>
+          <div class="irc-info-item"><div class="iv" x-text="infoRatio">—</div><div class="il">Size Ratio</div></div>
+          <div class="irc-info-item"><div class="iv" :style="{ color: changePositive ? 'var(--color-success)' : 'var(--color-error)' }" x-text="infoChange">—</div><div class="il">Change</div></div>
         </div>
       </div>
     </div>
     <div class="lg:col-span-3 space-y-6">
       <div class="irc-card">
         <label class="irc-label">Preview</label>
-        <div id="ircEmptyState" class="irc-empty-state">
+        <div x-show="!hasImage" class="irc-empty-state">
           <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
           <p>Upload an image to get started</p>
         </div>
-        <div id="ircPreviewContent" class="hidden">
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px" id="ircSideBySide">
+        <div x-show="hasImage" x-cloak>
+          <div x-show="!compareMode" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
             <div>
-              <div class="irc-preview-box" id="ircOrigBox">
-                <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" id="ircOrigImg" width="400" height="400" alt="Original" style="max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain">
-                <div class="irc-crop-overlay" id="ircCropOverlay">
-                  <div class="irc-crop-mask" id="ircCropMask"></div>
-                  <div class="irc-crop-rect" id="ircCropRect">
-                    <div class="handle nw" data-handle="nw"></div>
-                    <div class="handle ne" data-handle="ne"></div>
-                    <div class="handle sw" data-handle="sw"></div>
-                    <div class="handle se" data-handle="se"></div>
+              <div class="irc-preview-box" x-ref="origBox">
+                <img :src="imgDataUrl || blankGif" x-ref="origImg" @load="onOrigImgLoad()" width="400" height="400" alt="Original" style="max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain">
+                <div class="irc-crop-overlay" :class="{ active: cropMode }">
+                  <div class="irc-crop-mask" :style="{ clipPath: cropClipPath }"></div>
+                  <div class="irc-crop-rect" :style="{ left: cropRect.x + 'px', top: cropRect.y + 'px', width: cropRect.w + 'px', height: cropRect.h + 'px', touchAction: 'none' }" @mousedown="startCropMove($event.clientX, $event.clientY, $event)" @touchstart.prevent="startCropMove($event.touches[0].clientX, $event.touches[0].clientY, $event)">
+                    <div class="handle nw" @mousedown.stop.prevent="startCropHandle('nw', $event.clientX, $event.clientY)" @touchstart.stop.prevent="startCropHandle('nw', $event.touches[0].clientX, $event.touches[0].clientY)"></div>
+                    <div class="handle ne" @mousedown.stop.prevent="startCropHandle('ne', $event.clientX, $event.clientY)" @touchstart.stop.prevent="startCropHandle('ne', $event.touches[0].clientX, $event.touches[0].clientY)"></div>
+                    <div class="handle sw" @mousedown.stop.prevent="startCropHandle('sw', $event.clientX, $event.clientY)" @touchstart.stop.prevent="startCropHandle('sw', $event.touches[0].clientX, $event.touches[0].clientY)"></div>
+                    <div class="handle se" @mousedown.stop.prevent="startCropHandle('se', $event.clientX, $event.clientY)" @touchstart.stop.prevent="startCropHandle('se', $event.touches[0].clientX, $event.touches[0].clientY)"></div>
                   </div>
-                  <div class="irc-grid-overlay" id="ircGridOverlay">
+                  <div class="irc-grid-overlay" :class="{ active: showGrid }">
                     <div class="gline v" style="left:33.33%"></div>
                     <div class="gline v" style="left:66.66%"></div>
                     <div class="gline h" style="top:33.33%"></div>
@@ -184,22 +179,22 @@
                 </div>
               </div>
               <div class="irc-stat-row">
-                <div class="stat"><div class="num" id="ircOrigDims">—</div><div class="lbl">Dimensions</div></div>
-                <div class="stat"><div class="num" id="ircOrigSize">—</div><div class="lbl">Size</div></div>
+                <div class="stat"><div class="num" x-text="origDims">—</div><div class="lbl">Dimensions</div></div>
+                <div class="stat"><div class="num" x-text="origSize">—</div><div class="lbl">Size</div></div>
               </div>
             </div>
             <div>
-              <div class="irc-preview-box"><canvas id="ircResultCanvas" style="max-width:100%;max-height:100%;object-fit:contain"></canvas></div>
+              <div class="irc-preview-box"><canvas x-ref="resultCanvas" style="max-width:100%;max-height:100%;object-fit:contain"></canvas></div>
               <div class="irc-stat-row">
-                <div class="stat"><div class="num" id="ircNewDims">—</div><div class="lbl">Dimensions</div></div>
-                <div class="stat"><div class="num" id="ircNewSize">—</div><div class="lbl">Size</div></div>
-                <div class="stat"><div class="num saved" id="ircSavedPct">—</div><div class="lbl">Saved</div></div>
+                <div class="stat"><div class="num" x-text="newDims">—</div><div class="lbl">Dimensions</div></div>
+                <div class="stat"><div class="num" x-text="newSize">—</div><div class="lbl">Size</div></div>
+                <div class="stat"><div class="num saved" :style="{ color: changePositive ? 'var(--color-success)' : 'var(--color-error)' }" x-text="savedPct">—</div><div class="lbl">Saved</div></div>
               </div>
             </div>
           </div>
-          <div id="ircCompareWrap" class="hidden">
-            <div class="irc-compare-box" id="ircCompareBox">
-              <canvas id="ircCompareCanvas"></canvas>
+          <div x-show="compareMode" x-cloak>
+            <div class="irc-compare-box" x-ref="compareBox" style="touch-action:none" @mousedown="startCompare($event.clientX)" @touchstart.passive="startCompare($event.touches[0].clientX)">
+              <canvas x-ref="compareCanvas"></canvas>
             </div>
             <div class="irc-stat-row" style="padding-top:4px">
               <div class="stat"><span style="font-size:10px;font-weight:700;opacity:.5">← Original</span></div>
@@ -207,370 +202,547 @@
             </div>
           </div>
           <div class="flex gap-2 mt-3">
-            <button class="btn btn-primary flex-1" id="ircDownloadBtn" type="button">
+            <button type="button" class="btn btn-primary flex-1" :disabled="!canDownload" @click="downloadImage()">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              <span id="ircDownloadLabel">Download Resized Image</span>
+              <span x-text="downloadLabel">Download Resized Image</span>
             </button>
-            <button class="btn btn-ghost btn-sm" id="ircCompareToggle" type="button">Compare</button>
+            <button type="button" class="btn btn-ghost btn-sm" :class="{ on: compareMode }" @click="toggleCompare()" x-text="compareMode ? 'Side-by-side' : 'Compare'">Compare</button>
           </div>
         </div>
       </div>
     </div>
   </div>
+  <div class="irc-toast" :class="{ show: toastVisible }" role="status" aria-live="polite" x-text="toastMsg"></div>
+  <a x-ref="dlLink" class="hidden" aria-hidden="true" tabindex="-1"></a>
 </div>
-<div id="ircToast" class="irc-toast" role="status" aria-live="polite"></div>
 
 {{ tool_section_end() }}
 {% endblock %}
 {% block scripts %}
 <script nonce="{{ nonce }}">
 window.imageResizerCropper = function() {
+  'use strict';
+  var PRESETS = [
+    { label: 'Twitter Hdr', w: 1500, h: 500 },
+    { label: 'Insta Post', w: 1080, h: 1080 },
+    { label: 'Insta Story', w: 1080, h: 1920 },
+    { label: 'YouTube', w: 1280, h: 720 },
+    { label: 'LinkedIn Bnr', w: 1584, h: 396 },
+    { label: 'FB Cover', w: 820, h: 312 },
+    { label: 'HD 16:9', w: 1920, h: 1080 },
+    { label: 'Standard', w: 1024, h: 768 },
+    { label: 'Profile', w: 400, h: 400 },
+    { label: 'Portrait', w: 1080, h: 1350 },
+    { label: 'OG Image', w: 1200, h: 630 },
+    { label: 'Thumbnail', w: 200, h: 200 }
+  ];
+  var BLANK_GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
-'use strict';
-var dz=document.getElementById('ircUploadZone'),fi=document.getElementById('ircFileInput'),pi=document.getElementById('ircPreviewImg');
-var fn_=document.getElementById('ircFileName'),im=document.getElementById('ircImageMeta'),cb=document.getElementById('ircClearBtn');
-var pg=document.getElementById('ircPresetGroup'),wIn=document.getElementById('ircWidth'),hIn=document.getElementById('ircHeight');
-var lk=document.getElementById('ircLockBtn'),crTog=document.getElementById('ircCropToggle');
-var fmt=document.getElementById('ircFormat'),qSl=document.getElementById('ircQuality'),qV=document.getElementById('ircQualityVal');
-var es=document.getElementById('ircEmptyState'),pc=document.getElementById('ircPreviewContent');
-var oi=document.getElementById('ircOrigImg'),oc=document.getElementById('ircResultCanvas');
-var od=document.getElementById('ircOrigDims'),os_=document.getElementById('ircOrigSize');
-var nd=document.getElementById('ircNewDims'),ns=document.getElementById('ircNewSize'),sv=document.getElementById('ircSavedPct');
-var db=document.getElementById('ircDownloadBtn'),dl=document.getElementById('ircDownloadLabel');
-var co=document.getElementById('ircCropOverlay'),cm=document.getElementById('ircCropMask'),cr=document.getElementById('ircCropRect');
-var gd=document.getElementById('ircGridOverlay'),grTog=document.getElementById('ircGridToggle');
-var rotCW=document.getElementById('ircRotateCW'),rotCCW=document.getElementById('ircRotateCCW'),flipH=document.getElementById('ircFlipH'),flipV=document.getElementById('ircFlipV');
-var cmpTog=document.getElementById('ircCompareToggle'),cmpWrap=document.getElementById('ircCompareWrap'),cmpBox=document.getElementById('ircCompareBox'),cmpCv=document.getElementById('ircCompareCanvas');
-var sbs=document.getElementById('ircSideBySide');
-var infoA=document.getElementById('ircInfoAspect'),infoOrig=document.getElementById('ircInfoOrig'),infoOut=document.getElementById('ircInfoOutput'),infoDpi=document.getElementById('ircInfoDpi'),infoRatio=document.getElementById('ircInfoRatio'),infoChg=document.getElementById('ircInfoChange');
-var te=document.getElementById('ircToast');
+  var currentFile = null;
+  var currentImg = null;
+  var origW = 0, origH = 0;
+  var previewUrl = null;
+  var compareSliderPos = 50;
+  var compareDragging = false;
+  var compareSeq = 0;
+  var renderTimeout = null;
+  var renderSeq = 0;
+  var toastTimer = null;
+  var lastOutW = 0, lastOutH = 0, lastOutExt = 'jpg';
+  var cropDrag = { active: false, startX: 0, startY: 0, startCrop: { x: 0, y: 0, w: 0, h: 0 }, handle: '' };
 
-/* ---- State ---- */
-var currentFile=null,currentImg=null,origW=0,origH=0,aspectLocked=true,cropMode=false,showGrid=false,compareMode=false;
-var rotate=0,flipHState=false,flipVState=false;
-var crop={x:0,y:0,w:0,h:0};
-var previewUrl=null,compareSliderPos=50,compareDragging=false,compareSeq=0;
-var cropDrag={active:false,startX:0,startY:0,startCrop:{x:0,y:0,w:0,h:0},handle:''};
-
-function toast(m){te.textContent=m;te.classList.add('show');setTimeout(function(){te.classList.remove('show')},2200)}
-
-function gcd(a,b){a=Math.abs(a);b=Math.abs(b);while(b){var t=b;b=a%b;a=t}return a}
-function aspectLabel(w,h){var g=gcd(w,h);return(w/g)+':'+(h/g)}
-function fmtSize(b){return b>=1048576?(b/1048576).toFixed(1)+' MB':b>=1024?Math.round(b/1024)+' KB':b+' B'}
-
-/* ---- Quality + format ---- */
-qSl.addEventListener('input',function(){qV.textContent=this.value+'%';if(currentImg)renderPreview()});
-fmt.addEventListener('change',function(){if(currentImg)renderPreview()});
-
-/* ---- Presets ---- */
-pg.addEventListener('click',function(e){
-  var btn=e.target.closest('.irc-pill');if(!btn)return;
-  pg.querySelectorAll('.irc-pill').forEach(function(b){b.classList.remove('on')});btn.classList.add('on');
-  wIn.value=parseInt(btn.dataset.w);hIn.value=parseInt(btn.dataset.h);
-  if(currentImg){syncCropRect();renderPreview()}});
-
-/* ---- Custom dims ---- */
-wIn.addEventListener('input',function(){if(aspectLocked&&currentImg&&this.value){var r=origW/origH;hIn.value=Math.round(parseInt(this.value)/r)}if(currentImg){syncCropRect();renderPreview()}});
-hIn.addEventListener('input',function(){if(aspectLocked&&currentImg&&this.value){var r=origH/origW;wIn.value=Math.round(parseInt(this.value)/r)}if(currentImg){syncCropRect();renderPreview()}});
-
-/* ---- Aspect lock ---- */
-lk.addEventListener('click',function(){
-  aspectLocked=!aspectLocked;lk.classList.toggle('locked');
-  lk.innerHTML=aspectLocked?'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>':'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>'});
-
-/* ---- Crop toggle ---- */
-crTog.addEventListener('click',function(){
-  cropMode=!cropMode;crTog.classList.toggle('on');
-  crTog.textContent=cropMode?'Disable Crop':'Enable Crop';
-  co.classList.toggle('active',cropMode);
-  if(!cropMode&&currentImg)renderPreview();
-  if(cropMode&&currentImg)syncCropRect()});
-
-/* ---- Grid toggle ---- */
-grTog.addEventListener('click',function(){showGrid=!showGrid;grTog.classList.toggle('on');gd.classList.toggle('active',showGrid)});
-
-/* ---- Rotate / Flip ---- */
-rotCW.addEventListener('click',function(){rotate=(rotate+1)%4;if(currentImg)renderPreview()});
-rotCCW.addEventListener('click',function(){rotate=(rotate+3)%4;if(currentImg)renderPreview()});
-flipH.addEventListener('click',function(){flipHState=!flipHState;flipH.classList.toggle('on');if(currentImg)renderPreview()});
-flipV.addEventListener('click',function(){flipVState=!flipVState;flipV.classList.toggle('on');if(currentImg)renderPreview()});
-
-function getOutputDims(){
-  var tw=parseInt(wIn.value)||origW,th=parseInt(hIn.value)||origH;
-  if(rotate%2===1){return{w:th,h:tw,baseW:tw,baseH:th}}
-  return{w:tw,h:th,baseW:tw,baseH:th}}
-
-/* ---- Crop rect handlers ---- */
-function syncCropRect(){
-  if(!currentImg||!cropMode)return;
-  var tw=parseInt(wIn.value)||origW,th=parseInt(hIn.value)||origH;
-  var tr=tw/th;
-  var box=document.getElementById('ircOrigBox');
-  var bw=box.clientWidth,bh=box.clientHeight;
-  var scale=Math.min(bw/origW,bh/origH);
-  var dispW=origW*scale,dispH=origH*scale;
-  var offX=(bw-dispW)/2,offY=(bh-dispH)/2;
-  var cropW=dispW,cropH=dispW/tr;
-  if(cropH>dispH){cropH=dispH;cropW=dispH*tr}
-  crop={x:offX+(dispW-cropW)/2,y:offY+(dispH-cropH)/2,w:cropW,h:cropH,scale:scale,offX:offX,offY:offY};
-  applyCropRect();updateCropMask()}
-
-function applyCropRect(){cr.style.left=crop.x+'px';cr.style.top=crop.y+'px';cr.style.width=crop.w+'px';cr.style.height=crop.h+'px'}
-
-function updateCropMask(){
-  var t=crop.y,c=crop.x,b=crop.y+crop.h,r=crop.x+crop.w;
-  cm.style.clipPath='polygon(0 0,100% 0,100% 100%,0 100%,0 '+t+'px,'+c+'px '+t+'px,'+c+'px '+b+'px,'+r+'px '+b+'px,'+r+'px '+t+'px,0 '+t+'px)'}
-
-function cropToImgCoords(){
-  if(!crop.scale)return null;
-  var cx=Math.round((crop.x-crop.offX)/crop.scale),cy=Math.round((crop.y-crop.offY)/crop.scale);
-  var cw=Math.round(crop.w/crop.scale),ch=Math.round(crop.h/crop.scale);
-  if(cx<0)cx=0;if(cy<0)cy=0;
-  if(cx+cw>origW)cw=origW-cx;if(cy+ch>origH)ch=origH-cy;
-  return{x:cx,y:cy,w:cw,h:ch}}
-
-cr.addEventListener('mousedown',function(e){
-  if(!cropMode)return;
-  var hdl=e.target.closest('.handle');
-  if(hdl){cropDrag.active=true;cropDrag.handle=hdl.dataset.handle;cropDrag.startX=e.clientX;cropDrag.startY=e.clientY;cropDrag.startCrop={x:crop.x,y:crop.y,w:crop.w,h:crop.h};e.preventDefault();e.stopPropagation();return}
-  if(e.target===cr||e.target.closest('.irc-crop-rect')){cropDrag.active=true;cropDrag.handle='';cropDrag.startX=e.clientX;cropDrag.startY=e.clientY;cropDrag.startCrop={x:crop.x,y:crop.y,w:crop.w,h:crop.h};e.preventDefault()}});
-
-document.addEventListener('mousemove',function(e){
-  if(!cropDrag.active||!cropMode)return;
-  var dx=e.clientX-cropDrag.startX,dy=e.clientY-cropDrag.startY;
-  if(cropDrag.handle){
-    var minS=20;
-    var wDiff = (cropDrag.handle==='nw'||cropDrag.handle==='sw') ? -dx : dx;
-    var ndW=Math.max(minS,cropDrag.startCrop.w+wDiff);
-    var ndH=ndW*(cropDrag.startCrop.h/cropDrag.startCrop.w);
-    if(cropDrag.handle==='se'){
-      crop.x=cropDrag.startCrop.x;
-      crop.y=cropDrag.startCrop.y;
-      crop.w=ndW;crop.h=ndH;
-    }else if(cropDrag.handle==='nw'){
-      crop.x=cropDrag.startCrop.x+cropDrag.startCrop.w-ndW;
-      crop.y=cropDrag.startCrop.y+cropDrag.startCrop.h-ndH;
-      crop.w=ndW;crop.h=ndH;
-    }else if(cropDrag.handle==='ne'){
-      crop.x=cropDrag.startCrop.x;
-      crop.y=cropDrag.startCrop.y+cropDrag.startCrop.h-ndH;
-      crop.w=ndW;crop.h=ndH;
-    }else if(cropDrag.handle==='sw'){
-      crop.x=cropDrag.startCrop.x+cropDrag.startCrop.w-ndW;
-      crop.y=cropDrag.startCrop.y;
-      crop.w=ndW;crop.h=ndH;
-    }
-  }else{
-    crop.x=cropDrag.startCrop.x+dx;crop.y=cropDrag.startCrop.y+dy;
+  function gcd(a, b) {
+    a = Math.abs(a); b = Math.abs(b);
+    while (b) { var t = b; b = a % b; a = t; }
+    return a || 1;
   }
-  clampCrop();applyCropRect();updateCropMask()});
 
-document.addEventListener('mouseup',function(){if(cropDrag.active){cropDrag.active=false;if(cropMode&&currentImg)renderPreview()}});
-cr.addEventListener('touchstart',function(e){
-  if(!cropMode)return;var t=e.touches[0],hdl=e.target.closest('.handle');
-  if(hdl){cropDrag.active=true;cropDrag.handle=hdl.dataset.handle;cropDrag.startX=t.clientX;cropDrag.startY=t.clientY;cropDrag.startCrop={x:crop.x,y:crop.y,w:crop.w,h:crop.h};e.preventDefault();e.stopPropagation();return}
-  if(e.target===cr||e.target.closest('.irc-crop-rect')){cropDrag.active=true;cropDrag.handle='';cropDrag.startX=t.clientX;cropDrag.startY=t.clientY;cropDrag.startCrop={x:crop.x,y:crop.y,w:crop.w,h:crop.h};e.preventDefault()}});
-document.addEventListener('touchmove',function(e){
-  if(!cropDrag.active||!cropMode)return;e.preventDefault();var t=e.touches[0],dx=t.clientX-cropDrag.startX,dy=t.clientY-cropDrag.startY;
-  if(cropDrag.handle){
-    var minS=20;
-    var wDiff = (cropDrag.handle==='nw'||cropDrag.handle==='sw') ? -dx : dx;
-    var ndW=Math.max(minS,cropDrag.startCrop.w+wDiff);
-    var ndH=ndW*(cropDrag.startCrop.h/cropDrag.startCrop.w);
-    if(cropDrag.handle==='se'){
-      crop.x=cropDrag.startCrop.x;
-      crop.y=cropDrag.startCrop.y;
-      crop.w=ndW;crop.h=ndH;
-    }else if(cropDrag.handle==='nw'){
-      crop.x=cropDrag.startCrop.x+cropDrag.startCrop.w-ndW;
-      crop.y=cropDrag.startCrop.y+cropDrag.startCrop.h-ndH;
-      crop.w=ndW;crop.h=ndH;
-    }else if(cropDrag.handle==='ne'){
-      crop.x=cropDrag.startCrop.x;
-      crop.y=cropDrag.startCrop.y+cropDrag.startCrop.h-ndH;
-      crop.w=ndW;crop.h=ndH;
-    }else if(cropDrag.handle==='sw'){
-      crop.x=cropDrag.startCrop.x+cropDrag.startCrop.w-ndW;
-      crop.y=cropDrag.startCrop.y;
-      crop.w=ndW;crop.h=ndH;
-    }
-  }else{
-    crop.x=cropDrag.startCrop.x+dx;crop.y=cropDrag.startCrop.y+dy;
+  function aspectLabel(w, h) {
+    var g = gcd(w, h);
+    return (w / g) + ':' + (h / g);
   }
-  clampCrop();applyCropRect();updateCropMask()},{passive:false});
-document.addEventListener('touchend',function(){if(cropDrag.active){cropDrag.active=false;if(cropMode&&currentImg)renderPreview()}});
 
-function clampCrop(){
-  var box=document.getElementById('ircOrigBox');
-  var bw=box.clientWidth,bh=box.clientHeight;
-  var scale=Math.min(bw/origW,bh/origH);
-  var dispW=origW*scale,dispH=origH*scale;
-  var offX=(bw-dispW)/2,offY=(bh-dispH)/2;
-  crop.offX=offX;crop.offY=offY;crop.scale=scale;
-  var tr=crop.w/crop.h;
-  if(crop.w>dispW){crop.w=dispW;crop.h=dispW/tr}
-  if(crop.h>dispH){crop.h=dispH;crop.w=dispH*tr}
-  if(crop.x<offX)crop.x=offX;if(crop.y<offY)crop.y=offY;
-  if(crop.x+crop.w>offX+dispW)crop.x=offX+dispW-crop.w;
-  if(crop.y+crop.h>offY+dispH)crop.y=offY+dispH-crop.h}
-
-function updateCropFromDims(){syncCropRect()}
-
-/* ---- File handling ---- */
-function handleFile(file){
-  if(!file||!file.type.match(/^image\//)){toast('Please select an image file');return}
-  currentFile=file;var reader=new FileReader();
-  reader.onload=function(e){var img=new Image();img.onload=function(){
-    currentImg=img;origW=img.naturalWidth;origH=img.naturalHeight;
-    pi.src=e.target.result;pi.classList.remove('hidden');fn_.textContent=file.name;im.classList.remove('hidden');
-    dz.querySelector('.placeholder').classList.add('hidden');
-    es.classList.add('hidden');pc.classList.remove('hidden');
-    oi.onload=function(){
-      od.textContent=origW+'\u00d7'+origH;os_.textContent=fmtSize(file.size);
-      if(aspectLocked){wIn.value=Math.min(origW,1500);hIn.value=Math.round(parseInt(wIn.value)/origW*origH)}
-      if(cropMode){setTimeout(function(){syncCropRect()},50)}
-      renderPreview()};
-    oi.src=e.target.result;if(oi.complete)oi.onload()
-  };img.src=e.target.result};reader.readAsDataURL(file)}
-
-fi.addEventListener('change',function(e){if(e.target.files&&e.target.files[0])handleFile(e.target.files[0])});
-dz.addEventListener('click',function(){fi.click()});
-dz.addEventListener('dragover',function(e){e.preventDefault();dz.classList.add('dragover')});
-dz.addEventListener('dragleave',function(){dz.classList.remove('dragover')});
-dz.addEventListener('drop',function(e){e.preventDefault();dz.classList.remove('dragover');if(e.dataTransfer.files&&e.dataTransfer.files[0])handleFile(e.dataTransfer.files[0])});
-document.addEventListener('paste',function(e){var items=e.clipboardData&&e.clipboardData.items;if(!items)return;for(var i=0;i<items.length;i++){if(items[i].type.indexOf('image')!==-1){var blob=items[i].getAsFile();if(blob){handleFile(blob);return}}}});
-
-/* ---- Clear ---- */
-cb.addEventListener('click',function(){
-  if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=null}
-  currentFile=null;currentImg=null;origW=0;origH=0;rotate=0;flipHState=false;flipVState=false;compareMode=false;
-  fi.value='';pi.classList.add('hidden');im.classList.add('hidden');
-  dz.querySelector('.placeholder').classList.remove('hidden');
-  es.classList.remove('hidden');pc.classList.add('hidden');cmpWrap.classList.add('hidden');sbs.classList.remove('hidden');
-  cmpTog.textContent='Compare';cmpTog.classList.remove('on');
-  oi.src='';od.textContent='—';os_.textContent='—';nd.textContent='—';ns.textContent='—';sv.textContent='—';
-  co.classList.remove('active');cropMode=false;crTog.classList.remove('on');crTog.textContent='Enable Crop';
-  gd.classList.remove('active');showGrid=false;grTog.classList.remove('on');
-  flipH.classList.remove('on');flipV.classList.remove('on');
-  db.disabled=true;dl.textContent='Download Resized Image';
-  infoA.textContent='—';infoOrig.textContent='—';infoOut.textContent='—';infoDpi.textContent='—';infoRatio.textContent='—';infoChg.textContent='—';
-  var ctx=oc.getContext('2d');ctx.clearRect(0,0,oc.width,oc.height);oc.width=0;oc.height=0});
-
-/* ---- Compare toggle ---- */
-cmpTog.addEventListener('click',function(){
-  compareMode=!compareMode;cmpTog.classList.toggle('on');
-  cmpTog.textContent=compareMode?'Side-by-side':'Compare';
-  sbs.classList.toggle('hidden',compareMode);cmpWrap.classList.toggle('hidden',!compareMode);
-  if(compareMode&&currentImg)renderCompare()});
-
-/* ---- Compare slider ---- */
-cmpBox.addEventListener('mousedown',function(e){compareDragging=true;updateComparePos(e)});
-cmpBox.addEventListener('touchstart',function(e){compareDragging=true;updateComparePos(e.touches[0])},{passive:true});
-document.addEventListener('mousemove',function(e){if(compareDragging){updateComparePos(e)}});
-document.addEventListener('touchmove',function(e){if(compareDragging){e.preventDefault();updateComparePos(e.touches[0])}},{passive:false});
-document.addEventListener('mouseup',function(){compareDragging=false});
-document.addEventListener('touchend',function(){compareDragging=false});
-
-function updateComparePos(e){
-  var rect=cmpCv.getBoundingClientRect();
-  var pct=(e.clientX-rect.left)/rect.width*100;
-  compareSliderPos=Math.max(5,Math.min(95,pct));
-  renderCompare()}
-
-function renderCompare(){
-  if(!currentImg||!compareMode)return;
-  var seq=++compareSeq;
-  var tw=parseInt(wIn.value)||origW,th=parseInt(hIn.value)||origH;
-  var out=getOutputDims();
-  var cw=cmpBox.clientWidth,ch=Math.min(400,cw*0.75);
-  cmpCv.width=cw;cmpCv.height=ch;
-  var ctx=cmpCv.getContext('2d');
-  var arO=origW/origH,arR=out.w/out.h;
-  var dw=ch*arO,dh=ch;
-  if(dw>cw){dw=cw;dh=cw/arO}
-  var ox=(cw-dw)/2,oy=(ch-dh)/2;
-  ctx.drawImage(currentImg,ox,oy,dw,dh);
-  var rw=ch*arR,rh=ch;
-  if(rw>cw){rw=cw;rh=cw/arR}
-  var rx=(cw-rw)/2,ry=(ch-rh)/2;
-  var pos=compareSliderPos/100*cw;
-  ctx.save();
-  ctx.beginPath();ctx.rect(0,0,pos,ch);ctx.clip();
-  var rImg=new Image();
-  rImg.onload=function(){if(seq!==compareSeq)return;ctx.drawImage(rImg,rx,ry,rw,rh);drawCompareHandle(ctx,cw,ch,pos)};
-  rImg.onerror=function(){if(seq!==compareSeq)return;drawCompareHandle(ctx,cw,ch,pos)};
-  rImg.src=previewUrl}
-
-function drawCompareHandle(ctx,cw,ch,pos){
-  ctx.restore();
-  ctx.beginPath();ctx.moveTo(pos,0);ctx.lineTo(pos,ch);ctx.strokeStyle='#fff';ctx.lineWidth=2.5;ctx.stroke();
-  ctx.beginPath();ctx.moveTo(pos,0);ctx.lineTo(pos,ch);ctx.strokeStyle='rgba(0,0,0,.3)';ctx.lineWidth=1;ctx.setLineDash([4,4]);ctx.stroke();ctx.setLineDash([]);
-  var hr=14;
-  ctx.beginPath();ctx.arc(pos,ch/2,hr,0,2*Math.PI);ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle='var(--color-primary)';ctx.lineWidth=2.5;ctx.stroke();
-  ctx.beginPath();ctx.moveTo(pos-5,ch/2-5);ctx.lineTo(pos+5,ch/2);ctx.lineTo(pos-5,ch/2+5);ctx.closePath();ctx.fillStyle='var(--color-primary)';ctx.fill()}
-
-/* ---- Render preview ---- */
-var renderTimeout=null,renderSeq=0;
-function renderPreview(){
-  if(!currentImg)return;
-  if(renderTimeout)clearTimeout(renderTimeout);
-  var seq=++renderSeq;
-  renderTimeout=setTimeout(function(){
-    var out=getOutputDims();
-    var tw=out.w,th=out.h,bw=out.baseW,bh=out.baseH;
-    if(tw<1||th<1)return;
-    var q=parseInt(qSl.value)/100;
-    var mt={'jpeg':'image/jpeg','png':'image/png','webp':'image/webp'}[fmt.value]||'image/jpeg';
-    var el=oc.getContext('2d');
-    oc.width=tw;oc.height=th;
-    el.save();el.translate(tw/2,th/2);
-    el.rotate(rotate*Math.PI/2);
-    el.scale(flipHState?-1:1,flipVState?-1:1);
-    el.translate(-bw/2,-bh/2);
-    if(cropMode&&crop.scale){var c=cropToImgCoords();if(c&&c.w>0&&c.h>0&&c.x>=0&&c.y>=0&&c.x+c.w<=origW&&c.y+c.h<=origH){el.drawImage(currentImg,c.x,c.y,c.w,c.h,0,0,bw,bh)}else{el.drawImage(currentImg,0,0,bw,bh)}}else{el.drawImage(currentImg,0,0,bw,bh)}
-    el.restore();
-    nd.textContent=tw+'\u00d7'+th;
-    oc.toBlob(function(b){
-      if(!b||seq!==renderSeq)return;
-      if(previewUrl){URL.revokeObjectURL(previewUrl)}
-      previewUrl=URL.createObjectURL(b);
-      ns.textContent=fmtSize(b.size);
-      var pct=currentFile?Math.round((1-b.size/currentFile.size)*100):0;
-      sv.textContent=(pct>0?'\u2212'+pct+'%':pct===0?'0%':'+'+Math.abs(pct)+'%');
-      sv.style.color=pct>=0?'var(--color-success)':'var(--color-error)';
-      var ext=fmt.value==='jpeg'?'jpg':fmt.value;
-      dl.textContent='Download ('+tw+'\u00d7'+th+' \u00b7 '+ext.toUpperCase()+')';
-      db.disabled=false;
-      db.onclick=function(){
-        var a=document.createElement('a');
-        a.download='resized_'+tw+'x'+th+'.'+ext;a.href=previewUrl;a.click();toast('Downloading '+tw+'\u00d7'+th+' '+ext.toUpperCase())};
-      updateInfo(tw,th,b.size);
-      if(compareMode)renderCompare()
-    },mt,q)
-  },150)}
-
-function updateInfo(tw,th,newSize){
-  infoA.textContent=aspectLabel(tw,th);
-  infoOrig.textContent=origW+'\u00d7'+origH+(currentFile?' ('+fmtSize(currentFile.size)+')':'');
-  infoOut.textContent=tw+'\u00d7'+th+' ('+fmtSize(newSize)+')';
-  infoDpi.textContent=Math.round(tw/300)+'" \u00d7 '+Math.round(th/300)+'"';
-  var ratio=(origW*origH)/(tw*th);
-  infoRatio.textContent=(1/ratio).toFixed(2)+'\u00d7';
-  var pct=currentFile?Math.round((1-newSize/currentFile.size)*100):0;
-  infoChg.textContent=(pct>=0?'\u2212'+pct:'+'+Math.abs(pct))+'%';infoChg.style.color=pct>=0?'var(--color-success)':'var(--color-error)'}
-
-window.addEventListener('resize',function(){if(cropMode&&currentImg){syncCropRect()}if(compareMode&&currentImg){renderCompare()}});
-
+  function fmtSize(b) {
+    return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : b >= 1024 ? Math.round(b / 1024) + ' KB' : b + ' B';
+  }
 
   return {
-    init: function() {
-      if (typeof calc === 'function') calc();
-      else if (typeof generate === 'function') generate();
-      else if (typeof gen === 'function') gen();
-      else if (typeof render === 'function') render();
-      else if (typeof update === 'function') update();
-      else if (typeof calculate === 'function') calculate();
-      else if (typeof build === 'function') build();
+    presets: PRESETS,
+    blankGif: BLANK_GIF,
+    activePreset: 0,
+    hasImage: false,
+    isDragover: false,
+    imgDataUrl: '',
+    fileName: '',
+    wVal: 1500,
+    hVal: 500,
+    aspectLocked: true,
+    cropMode: false,
+    showGrid: false,
+    compareMode: false,
+    rotate: 0,
+    flipHState: false,
+    flipVState: false,
+    format: 'jpeg',
+    quality: 90,
+    cropRect: { x: 0, y: 0, w: 0, h: 0, scale: 0, offX: 0, offY: 0 },
+    origDims: '—',
+    origSize: '—',
+    newDims: '—',
+    newSize: '—',
+    savedPct: '—',
+    infoAspect: '—',
+    infoOrig: '—',
+    infoOutput: '—',
+    infoDpi: '—',
+    infoRatio: '—',
+    infoChange: '—',
+    changePositive: true,
+    canDownload: false,
+    downloadLabel: 'Download Resized Image',
+    toastMsg: '',
+    toastVisible: false,
+
+    init: function() {},
+
+    toast: function(m) {
+      var self = this;
+      if (toastTimer) clearTimeout(toastTimer);
+      this.toastMsg = m;
+      this.toastVisible = true;
+      toastTimer = setTimeout(function() { self.toastVisible = false; }, 2200);
+    },
+
+    get cropClipPath() {
+      var c = this.cropRect;
+      var t = c.y, x = c.x, b = c.y + c.h, r = c.x + c.w;
+      return 'polygon(0 0,100% 0,100% 100%,0 100%,0 ' + t + 'px,' + x + 'px ' + t + 'px,' + x + 'px ' + b + 'px,' + r + 'px ' + b + 'px,' + r + 'px ' + t + 'px,0 ' + t + 'px)';
+    },
+
+    getOutputDims: function() {
+      var tw = parseInt(this.wVal, 10) || origW;
+      var th = parseInt(this.hVal, 10) || origH;
+      if (this.rotate % 2 === 1) return { w: th, h: tw, baseW: tw, baseH: th };
+      return { w: tw, h: th, baseW: tw, baseH: th };
+    },
+
+    triggerRender: function() {
+      if (currentImg) this.renderPreview();
+    },
+
+    selectPreset: function(idx) {
+      this.activePreset = idx;
+      this.wVal = PRESETS[idx].w;
+      this.hVal = PRESETS[idx].h;
+      if (currentImg) {
+        this.syncCropRect();
+        this.renderPreview();
+      }
+    },
+
+    onWidthInput: function() {
+      this.activePreset = -1;
+      if (this.aspectLocked && currentImg && this.wVal) {
+        var r = origW / origH;
+        this.hVal = Math.max(1, Math.round(parseInt(this.wVal, 10) / r));
+      }
+      if (currentImg) { this.syncCropRect(); this.renderPreview(); }
+    },
+
+    onHeightInput: function() {
+      this.activePreset = -1;
+      if (this.aspectLocked && currentImg && this.hVal) {
+        var r = origH / origW;
+        this.wVal = Math.max(1, Math.round(parseInt(this.hVal, 10) / r));
+      }
+      if (currentImg) { this.syncCropRect(); this.renderPreview(); }
+    },
+
+    toggleCrop: function() {
+      this.cropMode = !this.cropMode;
+      if (!this.cropMode && currentImg) this.renderPreview();
+      if (this.cropMode && currentImg) {
+        var self = this;
+        this.$nextTick(function() { self.syncCropRect(); });
+      }
+    },
+
+    rotateCW: function() {
+      this.rotate = (this.rotate + 1) % 4;
+      if (currentImg) this.renderPreview();
+    },
+
+    rotateCCW: function() {
+      this.rotate = (this.rotate + 3) % 4;
+      if (currentImg) this.renderPreview();
+    },
+
+    flipH: function() {
+      this.flipHState = !this.flipHState;
+      if (currentImg) this.renderPreview();
+    },
+
+    flipV: function() {
+      this.flipVState = !this.flipVState;
+      if (currentImg) this.renderPreview();
+    },
+
+    syncCropRect: function() {
+      if (!currentImg || !this.cropMode) return;
+      var box = this.$refs.origBox;
+      if (!box || !box.clientWidth || !box.clientHeight) return;
+      var tw = parseInt(this.wVal, 10) || origW;
+      var th = parseInt(this.hVal, 10) || origH;
+      var tr = tw / th;
+      var bw = box.clientWidth, bh = box.clientHeight;
+      var scale = Math.min(bw / origW, bh / origH);
+      var dispW = origW * scale, dispH = origH * scale;
+      var offX = (bw - dispW) / 2, offY = (bh - dispH) / 2;
+      var cropW = dispW, cropH = dispW / tr;
+      if (cropH > dispH) { cropH = dispH; cropW = dispH * tr; }
+      this.cropRect = {
+        x: offX + (dispW - cropW) / 2,
+        y: offY + (dispH - cropH) / 2,
+        w: cropW, h: cropH, scale: scale, offX: offX, offY: offY
+      };
+    },
+
+    clampCrop: function() {
+      var box = this.$refs.origBox;
+      if (!box || !origW || !origH) return;
+      var bw = box.clientWidth, bh = box.clientHeight;
+      var scale = Math.min(bw / origW, bh / origH);
+      var dispW = origW * scale, dispH = origH * scale;
+      var offX = (bw - dispW) / 2, offY = (bh - dispH) / 2;
+      var c = this.cropRect;
+      c.offX = offX; c.offY = offY; c.scale = scale;
+      var tr = c.w / c.h;
+      if (c.w > dispW) { c.w = dispW; c.h = dispW / tr; }
+      if (c.h > dispH) { c.h = dispH; c.w = dispH * tr; }
+      if (c.x < offX) c.x = offX;
+      if (c.y < offY) c.y = offY;
+      if (c.x + c.w > offX + dispW) c.x = offX + dispW - c.w;
+      if (c.y + c.h > offY + dispH) c.y = offY + dispH - c.h;
+    },
+
+    cropToImgCoords: function() {
+      var c = this.cropRect;
+      if (!c.scale) return null;
+      var cx = Math.round((c.x - c.offX) / c.scale);
+      var cy = Math.round((c.y - c.offY) / c.scale);
+      var cw = Math.round(c.w / c.scale);
+      var ch = Math.round(c.h / c.scale);
+      if (cx < 0) cx = 0;
+      if (cy < 0) cy = 0;
+      if (cx + cw > origW) cw = origW - cx;
+      if (cy + ch > origH) ch = origH - cy;
+      return { x: cx, y: cy, w: cw, h: ch };
+    },
+
+    startCropMove: function(clientX, clientY, e) {
+      if (!this.cropMode) return;
+      cropDrag.active = true;
+      cropDrag.handle = '';
+      cropDrag.startX = clientX;
+      cropDrag.startY = clientY;
+      cropDrag.startCrop = { x: this.cropRect.x, y: this.cropRect.y, w: this.cropRect.w, h: this.cropRect.h };
+      if (e && e.preventDefault) e.preventDefault();
+    },
+
+    startCropHandle: function(handle, clientX, clientY) {
+      if (!this.cropMode) return;
+      cropDrag.active = true;
+      cropDrag.handle = handle;
+      cropDrag.startX = clientX;
+      cropDrag.startY = clientY;
+      cropDrag.startCrop = { x: this.cropRect.x, y: this.cropRect.y, w: this.cropRect.w, h: this.cropRect.h };
+    },
+
+    updateCropDrag: function(clientX, clientY) {
+      var dx = clientX - cropDrag.startX;
+      var dy = clientY - cropDrag.startY;
+      var sc = cropDrag.startCrop;
+      if (cropDrag.handle) {
+        var minS = 20;
+        var wDiff = (cropDrag.handle === 'nw' || cropDrag.handle === 'sw') ? -dx : dx;
+        var ndW = Math.max(minS, sc.w + wDiff);
+        var ndH = ndW * (sc.h / sc.w);
+        if (cropDrag.handle === 'se') {
+          this.cropRect.x = sc.x; this.cropRect.y = sc.y;
+        } else if (cropDrag.handle === 'nw') {
+          this.cropRect.x = sc.x + sc.w - ndW; this.cropRect.y = sc.y + sc.h - ndH;
+        } else if (cropDrag.handle === 'ne') {
+          this.cropRect.x = sc.x; this.cropRect.y = sc.y + sc.h - ndH;
+        } else if (cropDrag.handle === 'sw') {
+          this.cropRect.x = sc.x + sc.w - ndW; this.cropRect.y = sc.y;
+        }
+        this.cropRect.w = ndW; this.cropRect.h = ndH;
+      } else {
+        this.cropRect.x = sc.x + dx;
+        this.cropRect.y = sc.y + dy;
+      }
+      this.clampCrop();
+    },
+
+    startCompare: function(clientX) {
+      compareDragging = true;
+      this.updateComparePos(clientX);
+    },
+
+    onWinMouseMove: function(e) {
+      if (cropDrag.active && this.cropMode) this.updateCropDrag(e.clientX, e.clientY);
+      if (compareDragging) this.updateComparePos(e.clientX);
+    },
+
+    onWinTouchMove: function(e) {
+      if (cropDrag.active && this.cropMode) {
+        e.preventDefault();
+        this.updateCropDrag(e.touches[0].clientX, e.touches[0].clientY);
+      }
+      if (compareDragging) {
+        e.preventDefault();
+        this.updateComparePos(e.touches[0].clientX);
+      }
+    },
+
+    onWinPointerEnd: function() {
+      if (cropDrag.active) {
+        cropDrag.active = false;
+        if (this.cropMode && currentImg) this.renderPreview();
+      }
+      compareDragging = false;
+    },
+
+    onWindowResize: function() {
+      if (this.cropMode && currentImg) this.syncCropRect();
+      if (this.compareMode && currentImg) this.renderCompare();
+    },
+
+    onFileChange: function(e) {
+      if (e.target.files && e.target.files[0]) this.handleFile(e.target.files[0]);
+    },
+
+    onDropFile: function(e) {
+      this.isDragover = false;
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+        this.handleFile(e.dataTransfer.files[0]);
+      }
+    },
+
+    onPaste: function(e) {
+      var items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (var i = 0; i < items.length; i++) {
+        if (items[i].type.indexOf('image') !== -1) {
+          var blob = items[i].getAsFile();
+          if (blob) { this.handleFile(blob); return; }
+        }
+      }
+    },
+
+    handleFile: function(file) {
+      if (!file || !file.type.match(/^image\//)) { this.toast('Please select an image file'); return; }
+      var self = this;
+      currentFile = file;
+      var reader = new FileReader();
+      reader.onload = function(e) {
+        var dataUrl = e.target.result;
+        var img = new Image();
+        img.onload = function() {
+          currentImg = img;
+          origW = img.naturalWidth;
+          origH = img.naturalHeight;
+          self.fileName = file.name || 'pasted-image.png';
+          self.imgDataUrl = dataUrl;
+          self.hasImage = true;
+          self.origDims = origW + '\u00d7' + origH;
+          self.origSize = fmtSize(file.size);
+          if (self.aspectLocked) {
+            self.wVal = Math.min(origW, 1500);
+            self.hVal = Math.max(1, Math.round(parseInt(self.wVal, 10) / origW * origH));
+          }
+          self.$nextTick(function() {
+            if (self.cropMode) self.syncCropRect();
+            self.renderPreview();
+          });
+        };
+        img.src = dataUrl;
+      };
+      reader.readAsDataURL(file);
+    },
+
+    onOrigImgLoad: function() {
+      if (!currentImg || !this.hasImage) return;
+      if (this.cropMode) this.syncCropRect();
+    },
+
+    clearAll: function() {
+      if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
+      currentFile = null; currentImg = null; origW = 0; origH = 0;
+      this.hasImage = false;
+      this.imgDataUrl = '';
+      this.fileName = '';
+      this.rotate = 0;
+      this.flipHState = false;
+      this.flipVState = false;
+      this.compareMode = false;
+      this.cropMode = false;
+      this.showGrid = false;
+      this.canDownload = false;
+      this.downloadLabel = 'Download Resized Image';
+      this.origDims = '—'; this.origSize = '—';
+      this.newDims = '—'; this.newSize = '—'; this.savedPct = '—';
+      this.infoAspect = '—'; this.infoOrig = '—'; this.infoOutput = '—';
+      this.infoDpi = '—'; this.infoRatio = '—'; this.infoChange = '—';
+      if (this.$refs.fileInput) this.$refs.fileInput.value = '';
+      var oc = this.$refs.resultCanvas;
+      if (oc) {
+        var ctx = oc.getContext('2d');
+        if (ctx) ctx.clearRect(0, 0, oc.width, oc.height);
+        oc.width = 0; oc.height = 0;
+      }
+    },
+
+    toggleCompare: function() {
+      this.compareMode = !this.compareMode;
+      if (this.compareMode && currentImg) {
+        var self = this;
+        this.$nextTick(function() { self.renderCompare(); });
+      }
+    },
+
+    updateComparePos: function(clientX) {
+      var cmpCv = this.$refs.compareCanvas;
+      if (!cmpCv) return;
+      var rect = cmpCv.getBoundingClientRect();
+      if (!rect.width) return;
+      var pct = (clientX - rect.left) / rect.width * 100;
+      compareSliderPos = Math.max(5, Math.min(95, pct));
+      this.renderCompare();
+    },
+
+    renderCompare: function() {
+      if (!currentImg || !this.compareMode) return;
+      var cmpBox = this.$refs.compareBox;
+      var cmpCv = this.$refs.compareCanvas;
+      if (!cmpBox || !cmpCv) return;
+      var seq = ++compareSeq;
+      var out = this.getOutputDims();
+      var cw = cmpBox.clientWidth || 300;
+      var ch = Math.min(400, cw * 0.75);
+      cmpCv.width = cw;
+      cmpCv.height = ch;
+      var ctx = cmpCv.getContext('2d');
+      var arO = origW / origH, arR = out.w / out.h;
+      var dw = ch * arO, dh = ch;
+      if (dw > cw) { dw = cw; dh = cw / arO; }
+      var ox = (cw - dw) / 2, oy = (ch - dh) / 2;
+      ctx.drawImage(currentImg, ox, oy, dw, dh);
+      var rw = ch * arR, rh = ch;
+      if (rw > cw) { rw = cw; rh = cw / arR; }
+      var rx = (cw - rw) / 2, ry = (ch - rh) / 2;
+      var pos = compareSliderPos / 100 * cw;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, pos, ch); ctx.clip();
+      var self = this;
+      var rImg = new Image();
+      rImg.onload = function() {
+        if (seq !== compareSeq) return;
+        ctx.drawImage(rImg, rx, ry, rw, rh);
+        self.drawCompareHandle(ctx, cw, ch, pos);
+      };
+      rImg.onerror = function() {
+        if (seq !== compareSeq) return;
+        self.drawCompareHandle(ctx, cw, ch, pos);
+      };
+      rImg.src = previewUrl || this.imgDataUrl;
+    },
+
+    drawCompareHandle: function(ctx, cw, ch, pos) {
+      ctx.restore();
+      ctx.beginPath(); ctx.moveTo(pos, 0); ctx.lineTo(pos, ch);
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(pos, 0); ctx.lineTo(pos, ch);
+      ctx.strokeStyle = 'rgba(0,0,0,.3)'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
+      var hr = 14;
+      ctx.beginPath(); ctx.arc(pos, ch / 2, hr, 0, 2 * Math.PI);
+      ctx.fillStyle = '#fff'; ctx.fill();
+      ctx.strokeStyle = 'var(--color-primary)'; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(pos - 5, ch / 2 - 5); ctx.lineTo(pos + 5, ch / 2); ctx.lineTo(pos - 5, ch / 2 + 5);
+      ctx.closePath(); ctx.fillStyle = 'var(--color-primary)'; ctx.fill();
+    },
+
+    renderPreview: function() {
+      if (!currentImg) return;
+      var self = this;
+      if (renderTimeout) clearTimeout(renderTimeout);
+      var seq = ++renderSeq;
+      renderTimeout = setTimeout(function() {
+        var oc = self.$refs.resultCanvas;
+        if (!oc || !currentImg) return;
+        var out = self.getOutputDims();
+        var tw = out.w, th = out.h, bw = out.baseW, bh = out.baseH;
+        if (tw < 1 || th < 1) return;
+        var q = parseInt(self.quality, 10) / 100;
+        var mt = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }[self.format] || 'image/jpeg';
+        var el = oc.getContext('2d');
+        oc.width = tw;
+        oc.height = th;
+        el.save();
+        el.translate(tw / 2, th / 2);
+        el.rotate(self.rotate * Math.PI / 2);
+        el.scale(self.flipHState ? -1 : 1, self.flipVState ? -1 : 1);
+        el.translate(-bw / 2, -bh / 2);
+        if (self.cropMode && self.cropRect.scale) {
+          var c = self.cropToImgCoords();
+          if (c && c.w > 0 && c.h > 0 && c.x >= 0 && c.y >= 0 && c.x + c.w <= origW && c.y + c.h <= origH) {
+            el.drawImage(currentImg, c.x, c.y, c.w, c.h, 0, 0, bw, bh);
+          } else {
+            el.drawImage(currentImg, 0, 0, bw, bh);
+          }
+        } else {
+          el.drawImage(currentImg, 0, 0, bw, bh);
+        }
+        el.restore();
+        self.newDims = tw + '\u00d7' + th;
+        oc.toBlob(function(b) {
+          if (!b || seq !== renderSeq) return;
+          if (previewUrl) URL.revokeObjectURL(previewUrl);
+          previewUrl = URL.createObjectURL(b);
+          self.newSize = fmtSize(b.size);
+          var pct = currentFile ? Math.round((1 - b.size / currentFile.size) * 100) : 0;
+          self.savedPct = pct > 0 ? '\u2212' + pct + '%' : pct === 0 ? '0%' : '+' + Math.abs(pct) + '%';
+          self.changePositive = pct >= 0;
+          var ext = self.format === 'jpeg' ? 'jpg' : self.format;
+          lastOutW = tw; lastOutH = th; lastOutExt = ext;
+          self.downloadLabel = 'Download (' + tw + '\u00d7' + th + ' \u00b7 ' + ext.toUpperCase() + ')';
+          self.canDownload = true;
+          self.updateInfo(tw, th, b.size);
+          if (self.compareMode) self.renderCompare();
+        }, mt, q);
+      }, 150);
+    },
+
+    updateInfo: function(tw, th, newSize) {
+      this.infoAspect = aspectLabel(tw, th);
+      this.infoOrig = origW + '\u00d7' + origH + (currentFile ? ' (' + fmtSize(currentFile.size) + ')' : '');
+      this.infoOutput = tw + '\u00d7' + th + ' (' + fmtSize(newSize) + ')';
+      this.infoDpi = Math.round(tw / 300) + '" \u00d7 ' + Math.round(th / 300) + '"';
+      var ratio = (origW * origH) / (tw * th);
+      this.infoRatio = (1 / ratio).toFixed(2) + '\u00d7';
+      var pct = currentFile ? Math.round((1 - newSize / currentFile.size) * 100) : 0;
+      this.infoChange = (pct >= 0 ? '\u2212' + pct : '+' + Math.abs(pct)) + '%';
+    },
+
+    downloadImage: function() {
+      if (!previewUrl || !this.canDownload) return;
+      var a = this.$refs.dlLink;
+      if (a) {
+        a.download = 'resized_' + lastOutW + 'x' + lastOutH + '.' + lastOutExt;
+        a.href = previewUrl;
+        a.click();
+      }
+      this.toast('Downloading ' + lastOutW + '\u00d7' + lastOutH + ' ' + lastOutExt.toUpperCase());
     }
   };
 };

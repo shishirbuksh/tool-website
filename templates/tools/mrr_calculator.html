@@ -5,25 +5,6 @@
 <!-- ROUND-2 perf: chart.js lazy-loaded on user action (was blocking vendor defer) -->
 <script nonce="{{ nonce }}">
 window.loadChart = async function(){ if(window._chartLoaded) return; if(window._chartLoading) return window._chartLoading; window._chartLoading=new Promise(function(r){ const s=document.createElement('script'); s.src='/static/js/vendor/chart.min.js'; s.defer=true; s.onload=function(){ window._chartLoaded=true; r(); }; document.body.appendChild(s); }); return window._chartLoading; };
-window.mrrCalculator = function() {
-function _initMRRLazy(){
-  var c = document.getElementById('mrrChart');
-  if (c && 'IntersectionObserver' in window) { var io = new IntersectionObserver(function(entries){ if(entries[0].isIntersecting){ window.loadChart(); io.disconnect(); } }); io.observe(c); }
-  var firstInput = document.getElementById('totalCustomers');
-  if (firstInput) { firstInput.addEventListener('focus', function(){ window.loadChart(); }, {once:true}); }
-}
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', _initMRRLazy);
-} else {
-  _initMRRLazy();
-}
-
-  return {
-    init: function() {
-      if (typeof window.calcMRR === 'function') window.calcMRR();
-    }
-  };
-};
 </script>
 <style>
   .input-visible { background-color: color-mix(in oklab, var(--color-base-100) 85%, var(--color-base-300)); border-color: var(--color-base-content); color: var(--color-base-content); font-weight: 700; }
@@ -55,23 +36,23 @@ if (document.readyState === 'loading') {
 
         <div class="mb-5 pb-5 border-b border-base-content/10">
           <label class="text-xs font-semibold text-base-content/70 font-semibold" for="currencySelect">Currency</label>
-          <select aria-label="Select currency" id="currencySelect" class="input input-visible w-full mt-1 rounded-xl">
-            <option value="USD">🇺🇸 USD — US Dollar</option>
-            <option value="EUR">🇪🇺 EUR — Euro</option>
-            <option value="GBP">🇬🇧 GBP — British Pound</option>
-            <option value="JPY">🇯🇵 JPY — Japanese Yen</option>
-            <option value="INR">🇮🇳 INR — Indian Rupee</option>
-            <option value="CAD">🇨🇦 CAD — Canadian Dollar</option>
-            <option value="AUD">🇦🇺 AUD — Australian Dollar</option>
-            <option value="CHF">🇨🇭 CHF — Swiss Franc</option>
-            <option value="CNY">🇨🇳 CNY — Chinese Yuan</option>
-            <option value="BRL">🇧🇷 BRL — Brazilian Real</option>
-            <option value="KRW">🇰🇷 KRW — South Korean Won</option>
-            <option value="SEK">🇸🇪 SEK — Swedish Krona</option>
-            <option value="NZD">🇳🇿 NZD — New Zealand Dollar</option>
-            <option value="SGD">🇸🇬 SGD — Singapore Dollar</option>
-            <option value="HKD">🇭🇰 HKD — Hong Kong Dollar</option>
-            <option value="ZAR">🇿🇦 ZAR — South African Rand</option>
+          <select aria-label="Select currency" id="currencySelect" x-model="currency" @change="recalc()" class="input input-visible w-full mt-1 rounded-xl">
+            <option value="USD" :selected="currency === 'USD'">🇺🇸 USD — US Dollar</option>
+            <option value="EUR" :selected="currency === 'EUR'">🇪🇺 EUR — Euro</option>
+            <option value="GBP" :selected="currency === 'GBP'">🇬🇧 GBP — British Pound</option>
+            <option value="JPY" :selected="currency === 'JPY'">🇯🇵 JPY — Japanese Yen</option>
+            <option value="INR" :selected="currency === 'INR'">🇮🇳 INR — Indian Rupee</option>
+            <option value="CAD" :selected="currency === 'CAD'">🇨🇦 CAD — Canadian Dollar</option>
+            <option value="AUD" :selected="currency === 'AUD'">🇦🇺 AUD — Australian Dollar</option>
+            <option value="CHF" :selected="currency === 'CHF'">🇨🇭 CHF — Swiss Franc</option>
+            <option value="CNY" :selected="currency === 'CNY'">🇨🇳 CNY — Chinese Yuan</option>
+            <option value="BRL" :selected="currency === 'BRL'">🇧🇷 BRL — Brazilian Real</option>
+            <option value="KRW" :selected="currency === 'KRW'">🇰🇷 KRW — South Korean Won</option>
+            <option value="SEK" :selected="currency === 'SEK'">🇸🇪 SEK — Swedish Krona</option>
+            <option value="NZD" :selected="currency === 'NZD'">🇳🇿 NZD — New Zealand Dollar</option>
+            <option value="SGD" :selected="currency === 'SGD'">🇸🇬 SGD — Singapore Dollar</option>
+            <option value="HKD" :selected="currency === 'HKD'">🇭🇰 HKD — Hong Kong Dollar</option>
+            <option value="ZAR" :selected="currency === 'ZAR'">🇿🇦 ZAR — South African Rand</option>
           </select>
         </div>
 
@@ -80,19 +61,19 @@ if (document.readyState === 'loading') {
           <div class="flex flex-col gap-4">
             <div>
               <label class="text-xs font-semibold text-base-content/70 font-semibold" for="totalCustomers">Paying Customers</label>
-              <input aria-label="Total paying customers" type="number" id="totalCustomers" class="input input-visible w-full mt-1 rounded-xl" value="500" min="0" step="1">
+              <input aria-label="Total paying customers" type="number" id="totalCustomers" x-model.number="totalCustomers" @focus.once="window.loadChart()" @input="recalc()" class="input input-visible w-full mt-1 rounded-xl" min="0" step="1">
             </div>
             <div>
               <label class="text-xs font-semibold text-base-content/70 font-semibold" for="arpu">Avg Revenue Per User (ARPU)</label>
               <div class="relative mt-1">
-                <span id="symARPU" class="currency-sym absolute inset-y-0 left-0 flex items-center pl-3 text-lg">$</span>
-                <input aria-label="Average revenue per user" type="number" id="arpu" class="input input-visible w-full pl-8 rounded-xl" value="50" min="0" step="1">
+                <span class="currency-sym absolute inset-y-0 left-0 flex items-center pl-3 text-lg" x-text="currObj.sym">$</span>
+                <input aria-label="Average revenue per user" type="number" id="arpu" x-model.number="arpu" @input="recalc()" class="input input-visible w-full pl-8 rounded-xl" min="0" step="1">
               </div>
             </div>
             <div>
               <label class="text-xs font-semibold text-base-content/70 font-semibold" for="churnRate">Monthly Churn Rate</label>
               <div class="relative mt-1">
-                <input aria-label="Monthly churn rate" type="number" id="churnRate" class="input input-visible w-full pr-14 rounded-xl" value="5" min="0" max="100" step="0.1">
+                <input aria-label="Monthly churn rate" type="number" id="churnRate" x-model.number="churnRate" @input="recalc()" class="input input-visible w-full pr-14 rounded-xl" min="0" max="100" step="0.1">
                 <span class="absolute inset-y-0 right-0 flex items-center pr-4 font-bold opacity-80 text-sm" style="color:var(--color-base-content)">%</span>
               </div>
             </div>
@@ -104,12 +85,12 @@ if (document.readyState === 'loading') {
           <div class="flex flex-col gap-4">
             <div>
               <label class="text-xs font-semibold text-base-content/70 font-semibold" for="newCustomers">New Customers (per month)</label>
-              <input aria-label="New customers per month" type="number" id="newCustomers" class="input input-visible w-full mt-1 rounded-xl" value="30" min="0" step="1">
+              <input aria-label="New customers per month" type="number" id="newCustomers" x-model.number="newCustomers" @input="recalc()" class="input input-visible w-full mt-1 rounded-xl" min="0" step="1">
             </div>
             <div>
               <label class="text-xs font-semibold text-base-content/70 font-semibold" for="expansionPct">Expansion Revenue</label>
               <div class="relative mt-1">
-                <input aria-label="Expansion revenue as percent of existing MRR" type="number" id="expansionPct" class="input input-visible w-full pr-14 rounded-xl" value="2" min="0" max="100" step="0.1">
+                <input aria-label="Expansion revenue as percent of existing MRR" type="number" id="expansionPct" x-model.number="expansionPct" @input="recalc()" class="input input-visible w-full pr-14 rounded-xl" min="0" max="100" step="0.1">
                 <span class="absolute inset-y-0 right-0 flex items-center pr-4 font-bold opacity-80 text-sm" style="color:var(--color-base-content)">%</span>
               </div>
               <p class="text-xs text-base-content/40 mt-1">Upsells and upgrades as percentage of current MRR.</p>
@@ -117,7 +98,7 @@ if (document.readyState === 'loading') {
             <div>
               <label class="text-xs font-semibold text-base-content/70 font-semibold" for="contractionPct">Contraction Rate</label>
               <div class="relative mt-1">
-                <input aria-label="Contraction rate as percent of existing MRR" type="number" id="contractionPct" class="input input-visible w-full pr-14 rounded-xl" value="1" min="0" max="100" step="0.1">
+                <input aria-label="Contraction rate as percent of existing MRR" type="number" id="contractionPct" x-model.number="contractionPct" @input="recalc()" class="input input-visible w-full pr-14 rounded-xl" min="0" max="100" step="0.1">
                 <span class="absolute inset-y-0 right-0 flex items-center pr-4 font-bold opacity-80 text-sm" style="color:var(--color-base-content)">%</span>
               </div>
               <p class="text-xs text-base-content/40 mt-1">Downgrades as percentage of current MRR.</p>
@@ -126,11 +107,11 @@ if (document.readyState === 'loading') {
         </div>
 
         <div class="pb-4 border-b border-base-content/10">
-          <p class="text-xs font-semibold tracking-widest uppercase text-base-content/40 mb-3">Costs & Margin</p>
+          <p class="text-xs font-semibold tracking-widest uppercase text-base-content/40 mb-3">Costs &amp; Margin</p>
           <div>
             <label class="text-xs font-semibold text-base-content/70 font-semibold" for="grossMargin">Gross Margin (COGS)</label>
             <div class="relative mt-1">
-              <input aria-label="Gross margin percentage after COGS" type="number" id="grossMargin" class="input input-visible w-full pr-14 rounded-xl" value="80" min="0" max="100" step="1">
+              <input aria-label="Gross margin percentage after COGS" type="number" id="grossMargin" x-model.number="grossMargin" @input="recalc()" class="input input-visible w-full pr-14 rounded-xl" min="0" max="100" step="1">
               <span class="absolute inset-y-0 right-0 flex items-center pr-4 font-bold opacity-80 text-sm" style="color:var(--color-base-content)">%</span>
             </div>
             <p class="text-xs text-base-content/40 mt-1">Revenue retained after cost of goods sold.</p>
@@ -141,10 +122,10 @@ if (document.readyState === 'loading') {
           <p class="text-xs font-semibold tracking-widest uppercase text-base-content/40 mb-3">Projection</p>
           <div>
             <label class="text-xs font-semibold text-base-content/70 font-semibold" for="projectMonths">Projection Duration</label>
-            <select aria-label="Projection duration in months" id="projectMonths" class="input input-visible w-full mt-1 rounded-xl">
-              <option value="6">6 Months</option>
-              <option value="12" selected>12 Months</option>
-              <option value="24">24 Months</option>
+            <select aria-label="Projection duration in months" id="projectMonths" x-model="projectMonths" @change="recalc()" class="input input-visible w-full mt-1 rounded-xl">
+              <option value="6" :selected="projectMonths === '6'">6 Months</option>
+              <option value="12" :selected="projectMonths === '12'">12 Months</option>
+              <option value="24" :selected="projectMonths === '24'">24 Months</option>
             </select>
           </div>
         </div>
@@ -154,10 +135,10 @@ if (document.readyState === 'loading') {
       <!-- ─── SCENARIO QUICK PICKS ─── -->
       <div class="mt-6 pt-6 border-t border-base-content/10">
         <p class="text-xs font-semibold text-base-content/70 font-semibold mb-3">Quick Scenario Picks</p>
-        <div class="flex flex-wrap gap-2" id="scenarioBtns">
-          <button type="button" class="btn btn-sm rounded-xl px-3 py-2 text-sm font-bold transition-all border-2" style="border-color:var(--color-success);background-color:color-mix(in oklab,var(--color-success) 15%,transparent);color:var(--color-success)">Steady</button>
-          <button type="button" class="btn btn-sm rounded-xl px-3 py-2 text-sm font-bold transition-all border-2" style="border-color:var(--color-primary);background-color:color-mix(in oklab,var(--color-primary) 12%,transparent);color:var(--color-primary)">Growth</button>
-          <button type="button" class="btn btn-sm rounded-xl px-3 py-2 text-sm font-bold transition-all border-2" style="border-color:#f97316;background-color:color-mix(in oklab,#f97316 12%,transparent);color:#f97316">Hypergrowth</button>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" @click="setScenario('steady')" class="btn btn-sm rounded-xl px-3 py-2 text-sm font-bold transition-all border-2" :style="activeScenario === 'steady' ? 'border-color:var(--color-base-content);background-color:color-mix(in oklab,var(--color-base-content) 15%,transparent);color:var(--color-base-content)' : 'border-color:var(--color-success);background-color:color-mix(in oklab,var(--color-success) 15%,transparent);color:var(--color-success)'">Steady</button>
+          <button type="button" @click="setScenario('growth')" class="btn btn-sm rounded-xl px-3 py-2 text-sm font-bold transition-all border-2" :style="activeScenario === 'growth' ? 'border-color:var(--color-base-content);background-color:color-mix(in oklab,var(--color-base-content) 15%,transparent);color:var(--color-base-content)' : 'border-color:var(--color-primary);background-color:color-mix(in oklab,var(--color-primary) 12%,transparent);color:var(--color-primary)'">Growth</button>
+          <button type="button" @click="setScenario('hypergrowth')" class="btn btn-sm rounded-xl px-3 py-2 text-sm font-bold transition-all border-2" :style="activeScenario === 'hypergrowth' ? 'border-color:var(--color-base-content);background-color:color-mix(in oklab,var(--color-base-content) 15%,transparent);color:var(--color-base-content)' : 'border-color:#f97316;background-color:color-mix(in oklab,#f97316 12%,transparent);color:#f97316'">Hypergrowth</button>
         </div>
       </div>
 
@@ -173,20 +154,20 @@ if (document.readyState === 'loading') {
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div class="stat-mrr rounded-xl bg-base-content/5 p-4 text-center">
           <p class="text-xs font-semibold tracking-widest uppercase text-primary/70 mb-1">Gross MRR</p>
-          <output id="resMRR" class="text-2xl font-black text-primary font-mono" aria-live="polite">$25,000</output>
+          <output class="text-2xl font-black text-primary font-mono" aria-live="polite" x-text="fmt(metrics.mrr)">$25,000</output>
         </div>
         <div class="stat-arr rounded-xl bg-base-content/5 p-4 text-center">
           <p class="text-xs font-semibold tracking-widest uppercase text-secondary/70 mb-1">ARR</p>
-          <output id="resARR" class="text-2xl font-black text-secondary font-mono" aria-live="polite">$300,000</output>
+          <output class="text-2xl font-black text-secondary font-mono" aria-live="polite" x-text="fmt(metrics.arr)">$300,000</output>
         </div>
         <div class="stat-net rounded-xl bg-base-content/5 p-4 text-center">
           <p class="text-xs font-semibold tracking-widest uppercase text-success/70 mb-1">Net New MRR</p>
-          <output id="resNetNew" class="text-2xl font-black text-success font-mono" aria-live="polite">+$500</output>
+          <output class="text-2xl font-black text-success font-mono" aria-live="polite" x-text="fmt(metrics.netNew)">+$500</output>
           <p class="text-xs text-base-content/40 mt-1">New + Expansion − Churned − Contraction</p>
         </div>
         <div class="rounded-xl bg-base-content/5 p-4 text-center">
           <p class="text-xs font-semibold tracking-widest uppercase text-base-content/40 mb-1">Net MRR (after COGS)</p>
-          <output id="resNetMRR" class="text-2xl font-black font-mono" aria-live="polite">$20,000</output>
+          <output class="text-2xl font-black font-mono" aria-live="polite" x-text="fmt(metrics.netMRR)">$20,000</output>
         </div>
       </div>
     </div>
@@ -197,19 +178,19 @@ if (document.readyState === 'loading') {
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div class="rounded-xl bg-base-content/5 p-3 text-center">
           <p class="text-xs font-semibold tracking-widest uppercase text-base-content/40 mb-1">New MRR</p>
-          <output id="resNewMRR" class="text-lg font-black font-mono" aria-live="polite">$1,500</output>
+          <output class="text-lg font-black font-mono" aria-live="polite" x-text="fmt(metrics.newMRR)">$1,500</output>
         </div>
         <div class="stat-expansion rounded-xl bg-base-content/5 p-3 text-center" style="border-left-color:#f97316">
           <p class="text-xs font-semibold tracking-widest uppercase text-base-content/40 mb-1" style="color:#f97316">Expansion MRR</p>
-          <output id="resExpMRR" class="text-lg font-black font-mono" style="color:#f97316" aria-live="polite">$500</output>
+          <output class="text-lg font-black font-mono" style="color:#f97316" aria-live="polite" x-text="fmt(metrics.expMRR)">$500</output>
         </div>
         <div class="stat-churn rounded-xl bg-base-content/5 p-3 text-center" style="border-left-color:var(--color-error)">
           <p class="text-xs font-semibold tracking-widest uppercase text-base-content/40 mb-1" style="color:var(--color-error)">Churned MRR</p>
-          <output id="resChurnedMRR" class="text-lg font-black font-mono" style="color:var(--color-error)" aria-live="polite">−$1,250</output>
+          <output class="text-lg font-black font-mono" style="color:var(--color-error)" aria-live="polite" x-text="'\u2212' + fmt(metrics.churned)">−$1,250</output>
         </div>
         <div class="rounded-xl bg-base-content/5 p-3 text-center">
           <p class="text-xs font-semibold tracking-widest uppercase text-base-content/40 mb-1">Contraction MRR</p>
-          <output id="resContMRR" class="text-lg font-black font-mono" aria-live="polite">−$250</output>
+          <output class="text-lg font-black font-mono" aria-live="polite" x-text="'\u2212' + fmt(metrics.contMRR)">−$250</output>
         </div>
       </div>
     </div>
@@ -220,16 +201,16 @@ if (document.readyState === 'loading') {
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div class="stat-quick rounded-xl bg-base-content/5 p-4 text-center">
           <p class="text-xs font-semibold tracking-widest uppercase text-info/70 mb-1">Quick Ratio</p>
-          <output id="resQuickRatio" class="text-2xl font-black text-info font-mono" aria-live="polite">1.14</output>
+          <output class="text-2xl font-black text-info font-mono" aria-live="polite" x-text="metrics.qr.toFixed(2)">1.14</output>
           <p class="text-xs text-base-content/40 mt-1">(New + Expansion) / (Churned + Contraction)</p>
         </div>
         <div class="rounded-xl bg-base-content/5 p-4 text-center">
           <p class="text-xs font-semibold tracking-widest uppercase text-base-content/40 mb-1">ARPU</p>
-          <output id="resARPU" class="text-2xl font-black font-mono" aria-live="polite">$50.00</output>
+          <output class="text-2xl font-black font-mono" aria-live="polite" x-text="fmt2(metrics.a)">$50.00</output>
         </div>
         <div class="stat-ltv rounded-xl bg-base-content/5 p-4 text-center">
           <p class="text-xs font-semibold tracking-widest uppercase text-accent/70 mb-1">Avg LTV</p>
-          <output id="resLTV" class="text-2xl font-black font-mono" style="color:var(--color-accent)" aria-live="polite">$1,000</output>
+          <output class="text-2xl font-black font-mono" style="color:var(--color-accent)" aria-live="polite" x-text="fmt(metrics.ltv)">$1,000</output>
         </div>
       </div>
     </div>
@@ -238,7 +219,7 @@ if (document.readyState === 'loading') {
     <div class="feature-card p-6 md:p-8">
       <h3 class="text-lg font-black mb-4 tracking-tight flex items-center gap-2">{{ lucide_icon("line-chart","w-5 h-5", 20) | safe }} MRR Growth Projection</h3>
       <div class="rounded-xl" style="min-height:260px;position:relative">
-        <canvas id="mrrChart" aria-label="MRR growth projection chart" role="img"></canvas>
+        <canvas x-ref="mrrChart" aria-label="MRR growth projection chart" role="img"></canvas>
       </div>
     </div>
 
@@ -246,7 +227,7 @@ if (document.readyState === 'loading') {
     <div class="feature-card p-6 md:p-8">
       <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
         <h3 class="text-lg font-black tracking-tight flex items-center gap-2">{{ lucide_icon("table-2","w-5 h-5", 20) | safe }} Monthly Projection</h3>
-        <button type="button" id="csvExportBtn" class="btn btn-sm rounded-xl px-3 py-1.5 text-xs font-bold tracking-wider uppercase border-2" style="border-color:var(--color-base-content);background-color:transparent;color:var(--color-base-content);transition:all 0.15s">{{ lucide_icon("download","w-3.5 h-3.5", 14) | safe }} CSV</button>
+        <button type="button" id="csvExportBtn" @click="exportCSV()" class="btn btn-sm rounded-xl px-3 py-1.5 text-xs font-bold tracking-wider uppercase border-2" style="border-color:var(--color-base-content);background-color:transparent;color:var(--color-base-content);transition:all 0.15s">{{ lucide_icon("download","w-3.5 h-3.5", 14) | safe }} CSV</button>
       </div>
       <div class="overflow-x-auto -mx-2" style="max-height:400px;overflow-y:auto">
         <table class="w-full text-sm" role="table" aria-label="Monthly MRR projection breakdown">
@@ -262,320 +243,279 @@ if (document.readyState === 'loading') {
               <th class="text-right pl-2 py-3">Ending MRR</th>
             </tr>
           </thead>
-          <tbody id="mrrTableBody">
-            <tr class="border-b border-base-content/5"><td class="py-2.5 pl-2 font-mono font-bold">Month 1</td><td class="text-right px-2 font-mono">$25,000</td><td class="text-right px-2 font-mono text-success">+$1,500</td><td class="text-right px-2 font-mono text-warning">+$500</td><td class="text-right px-2 font-mono text-error">−$1,250</td><td class="text-right px-2 font-mono text-error">−$250</td><td class="text-right px-2 font-mono font-bold text-success">+$500</td><td class="text-right pl-2 font-mono font-black text-primary">$25,500</td></tr>
-            <tr class="border-b border-base-content/5"><td class="py-2.5 pl-2 font-mono font-bold">Month 2</td><td class="text-right px-2 font-mono">$25,500</td><td class="text-right px-2 font-mono text-success">+$1,500</td><td class="text-right px-2 font-mono text-warning">+$510</td><td class="text-right px-2 font-mono text-error">−$1,275</td><td class="text-right px-2 font-mono text-error">−$255</td><td class="text-right px-2 font-mono font-bold text-success">+$480</td><td class="text-right pl-2 font-mono font-black text-primary">$25,980</td></tr>
-            <tr class="border-b border-base-content/5"><td class="py-2.5 pl-2 font-mono font-bold">Month 3</td><td class="text-right px-2 font-mono">$25,980</td><td class="text-right px-2 font-mono text-success">+$1,500</td><td class="text-right px-2 font-mono text-warning">+$520</td><td class="text-right px-2 font-mono text-error">−$1,299</td><td class="text-right px-2 font-mono text-error">−$260</td><td class="text-right px-2 font-mono font-bold text-success">+$461</td><td class="text-right pl-2 font-mono font-black text-primary">$26,441</td></tr>
-            <tr class="border-b border-base-content/5"><td class="py-2.5 pl-2 font-mono font-bold">Month 4</td><td class="text-right px-2 font-mono">$26,441</td><td class="text-right px-2 font-mono text-success">+$1,500</td><td class="text-right px-2 font-mono text-warning">+$529</td><td class="text-right px-2 font-mono text-error">−$1,322</td><td class="text-right px-2 font-mono text-error">−$264</td><td class="text-right px-2 font-mono font-bold text-success">+$442</td><td class="text-right pl-2 font-mono font-black text-primary">$26,883</td></tr>
-            <tr class="border-b border-base-content/5"><td class="py-2.5 pl-2 font-mono font-bold">Month 5</td><td class="text-right px-2 font-mono">$26,883</td><td class="text-right px-2 font-mono text-success">+$1,500</td><td class="text-right px-2 font-mono text-warning">+$538</td><td class="text-right px-2 font-mono text-error">−$1,344</td><td class="text-right px-2 font-mono text-error">−$269</td><td class="text-right px-2 font-mono font-bold text-success">+$425</td><td class="text-right pl-2 font-mono font-black text-primary">$27,308</td></tr>
-            <tr class="border-b border-base-content/5"><td class="py-2.5 pl-2 font-mono font-bold">Month 6</td><td class="text-right px-2 font-mono">$27,308</td><td class="text-right px-2 font-mono text-success">+$1,500</td><td class="text-right px-2 font-mono text-warning">+$546</td><td class="text-right px-2 font-mono text-error">−$1,365</td><td class="text-right px-2 font-mono text-error">−$273</td><td class="text-right px-2 font-mono font-bold text-success">+$408</td><td class="text-right pl-2 font-mono font-black text-primary">$27,716</td></tr>
+          <tbody>
+            <template x-for="r in metrics.proj" :key="r.m">
+              <tr class="border-b border-base-content/5 hover:bg-base-content/5 transition-colors">
+                <td class="font-bold py-2 pr-2 pl-2 text-left" x-text="'Month ' + r.m"></td>
+                <td class="font-mono py-2 px-2 text-right" x-text="fmt(r.start)"></td>
+                <td class="font-mono py-2 px-2 text-right text-success" x-text="fmt(r.newMRR)"></td>
+                <td class="font-mono py-2 px-2 text-right" style="color:#f97316" x-text="fmt(r.exp)"></td>
+                <td class="font-mono py-2 px-2 text-right text-error" x-text="'\u2212' + fmt(r.churned)"></td>
+                <td class="font-mono py-2 px-2 text-right text-base-content/60" x-text="'\u2212' + fmt(r.cont)"></td>
+                <td class="font-mono py-2 px-2 text-right font-bold" :class="r.net >= 0 ? 'text-success' : 'text-error'" x-text="fmt(r.net)"></td>
+                <td class="font-mono py-2 px-2 text-right font-bold pr-2" x-text="fmt(r.end)"></td>
+              </tr>
+            </template>
           </tbody>
         </table>
       </div>
     </div>
 
   </div>
+  <a x-ref="dlLink" class="hidden" aria-hidden="true" tabindex="-1"></a>
 </div>
 
 <script nonce="{{ nonce }}">
-(function(){'use strict';
-var cust=document.getElementById('totalCustomers');
-var arpu=document.getElementById('arpu');
-var churn=document.getElementById('churnRate');
-var newCust=document.getElementById('newCustomers');
-var expPct=document.getElementById('expansionPct');
-var contPct=document.getElementById('contractionPct');
-var grossMargin=document.getElementById('grossMargin');
-var projMonths=document.getElementById('projectMonths');
-var currentCurrency='USD';
-var chartInst=null;
-
-var currencies={
-  USD:{sym:'$',loc:'en-US'},
-  EUR:{sym:'\u20AC',loc:'de-DE'},
-  GBP:{sym:'\u00A3',loc:'en-GB'},
-  JPY:{sym:'\u00A5',loc:'ja-JP'},
-  INR:{sym:'\u20B9',loc:'en-IN'},
-  CAD:{sym:'CA$',loc:'en-CA'},
-  AUD:{sym:'AU$',loc:'en-AU'},
-  CHF:{sym:'CHF ',loc:'de-CH'},
-  CNY:{sym:'\u00A5',loc:'zh-CN'},
-  BRL:{sym:'R$',loc:'pt-BR'},
-  KRW:{sym:'\u20A9',loc:'ko-KR'},
-  SEK:{sym:'kr ',loc:'sv-SE'},
-  NZD:{sym:'NZ$',loc:'en-NZ'},
-  SGD:{sym:'S$',loc:'en-SG'},
-  HKD:{sym:'HK$',loc:'en-HK'},
-  ZAR:{sym:'R ',loc:'en-ZA'}
-};
-
-function getCurr(){return currencies[currentCurrency]||currencies.USD;}
-
-function fmt(n){
-  var c=getCurr();
-  try{return c.sym+Math.round(n).toLocaleString(c.loc);}catch(e){return c.sym+Math.round(n).toLocaleString();}
-}
-function fmt2(n){
-  var c=getCurr();
-  try{return c.sym+n.toLocaleString(c.loc,{minimumFractionDigits:2,maximumFractionDigits:2});}catch(e){return c.sym+n.toFixed(2);}
-}
-function fmtChart(n){
-  var c=getCurr();
-  try{return c.sym+n.toLocaleString(c.loc);}catch(e){return c.sym+n.toLocaleString();}
-}
-
-function pct(v){return v/100;}
-
-function setCurrency(curr){
-  currentCurrency=curr;
-  var c=getCurr();
-  document.getElementById('symARPU').textContent=c.sym;
-  document.querySelectorAll('[id^=res]').forEach(function(el){
-    if(el.id!=='resQuickRatio'&&el.id!=='resGM%'){el.textContent=c.sym+'0';}
-  });
-  calc();
-}
-
-function calc(){
-  var ct=parseFloat(cust.value)||0;
-  var a=parseFloat(arpu.value)||0;
-  var ch=parseFloat(churn.value)||0;
-  var nc=parseFloat(newCust.value)||0;
-  var ep=parseFloat(expPct.value)||0;
-  var cp=parseFloat(contPct.value)||0;
-  var gm=parseFloat(grossMargin.value)||100;
-  var months=parseInt(projMonths.value)||12;
-
-  var mrr=ct*a;
-  var arr=mrr*12;
-  var churned=mrr*pct(ch);
-  var newMRR=nc*a;
-  var expMRR=mrr*pct(ep);
-  var contMRR=mrr*pct(cp);
-  var netNew=newMRR+expMRR-churned-contMRR;
-  var netMRR=mrr*pct(gm);
-  var avgLife=ch>0?1/pct(ch):999;
-  var ltv=avgLife*a;
-  var qr=(newMRR+expMRR)>0?(newMRR+expMRR)/(churned+contMRR):(churned+contMRR)>0?0:0;
-
-  document.getElementById('resMRR').textContent=fmt(mrr);
-  document.getElementById('resARR').textContent=fmt(arr);
-  document.getElementById('resNetNew').textContent=fmt(netNew);
-  document.getElementById('resNetMRR').textContent=fmt(netMRR);
-  document.getElementById('resNewMRR').textContent=fmt(newMRR);
-  document.getElementById('resExpMRR').textContent=fmt(expMRR);
-  document.getElementById('resChurnedMRR').textContent='\u2212'+fmt(churned);
-  document.getElementById('resContMRR').textContent='\u2212'+fmt(contMRR);
-  var c=getCurr();
-  try{document.getElementById('resARPU').textContent=c.sym+a.toLocaleString(c.loc,{minimumFractionDigits:2,maximumFractionDigits:2});}catch(e){document.getElementById('resARPU').textContent=c.sym+a.toFixed(2);}
-  document.getElementById('resLTV').textContent=fmt(ltv);
-  document.getElementById('resQuickRatio').textContent=qr.toFixed(2);
-
-  // Build projection
-  var proj=[];
-  var curMRR=mrr;
-  for(var i=1;i<=months;i++){
-    var curChurned=curMRR*pct(ch);
-    var curExp=curMRR*pct(ep);
-    var curCont=curMRR*pct(cp);
-    var curNew=nc*a*(1+pct(ep));
-    var curNet=curNew+curExp-curChurned-curCont;
-    var endMRR=curMRR+curNet;
-    proj.push({m:i,start:curMRR,newMRR:curNew,exp:curExp,churned:curChurned,cont:curCont,net:curNet,end:endMRR});
-    curMRR=endMRR;
-  }
-
-  // Render table
-  var tb=document.getElementById('mrrTableBody');
-  tb.innerHTML='';
-  proj.forEach(function(r){
-    var tr=document.createElement('tr');
-    tr.className='border-b border-base-content/5 hover:bg-base-content/5 transition-colors';
-    tr.innerHTML='<td class="font-bold py-2 pr-2 pl-2 text-left">Month '+r.m+'</td>'+
-      '<td class="font-mono py-2 px-2 text-right">'+fmt(r.start)+'</td>'+
-      '<td class="font-mono py-2 px-2 text-right text-success">'+fmt(r.newMRR)+'</td>'+
-      '<td class="font-mono py-2 px-2 text-right" style="color:#f97316">'+fmt(r.exp)+'</td>'+
-      '<td class="font-mono py-2 px-2 text-right text-error">\u2212'+fmt(r.churned)+'</td>'+
-      '<td class="font-mono py-2 px-2 text-right text-base-content/60">\u2212'+fmt(r.cont)+'</td>'+
-      '<td class="font-mono py-2 px-2 text-right font-bold '+(r.net>=0?'text-success':'text-error')+'">'+fmt(r.net)+'</td>'+
-      '<td class="font-mono py-2 px-2 text-right font-bold text-right pr-2">'+fmt(r.end)+'</td>';
-    tb.appendChild(tr);
-  });
-
-  // Render chart
-  var labels=proj.map(function(r){return 'M'+r.m;});
-  var dataMRR=proj.map(function(r){return r.end;});
-  var dataNew=proj.map(function(r){return r.newMRR;});
-  var dataChurned=proj.map(function(r){return r.churned;});
-  renderChart(labels,dataMRR,dataNew,dataChurned);
-}
-
-function renderChart(labels,mrrData,newData,churnedData){
-  if(typeof Chart==='undefined'){if(typeof window.loadChart==='function'){window.loadChart().then(function(){renderChart(labels,mrrData,newData,churnedData);});}return;}
-  var ctx=document.getElementById('mrrChart').getContext('2d');
-  var isDark=document.documentElement.getAttribute('data-theme')==='night';
-  var grid=isDark?'rgba(255,255,255,0.08)':'rgba(0,0,0,0.08)';
-  var text=isDark?'#adb5bd':'#6c757d';
-  var c=getCurr();
-  if(chartInst){
-    chartInst.data.labels=labels;
-    chartInst.data.datasets[0].data=mrrData;
-    chartInst.data.datasets[1].data=newData;
-    chartInst.data.datasets[2].data=churnedData;
-    chartInst.update();
-  }else{
-    chartInst=new Chart(ctx,{
-      type:'line',
-      data:{
-        labels:labels,
-        datasets:[{
-          label:'Ending MRR',
-          data:mrrData,
-          borderColor:'var(--color-primary)',
-          backgroundColor:'rgba(99,102,241,0.08)',
-          borderWidth:3,
-          pointRadius:0,
-          fill:true,
-          tension:0.3
-        },{
-          label:'New MRR',
-          data:newData,
-          borderColor:'var(--color-success)',
-          backgroundColor:'transparent',
-          borderWidth:2,
-          pointRadius:0,
-          fill:false,
-          tension:0.3,
-          borderDash:[5,5]
-        },{
-          label:'Churned MRR',
-          data:churnedData,
-          borderColor:'var(--color-error)',
-          backgroundColor:'transparent',
-          borderWidth:2,
-          pointRadius:0,
-          fill:false,
-          tension:0.3,
-          borderDash:[3,3]
-        }]
-      },
-      options:{
-        responsive:true,
-        maintainAspectRatio:false,
-        interaction:{mode:'index',intersect:false},
-        plugins:{
-          legend:{
-            labels:{color:text,font:{size:11}}
-          },
-          tooltip:{
-            callbacks:{
-              label:function(ctx){
-                return ctx.dataset.label+': '+fmtChart(ctx.parsed.y);
-              }
-            }
-          }
-        },
-        scales:{
-          x:{
-            grid:{display:false,drawBorder:false},
-            ticks:{color:text,maxTicksLimit:12}
-          },
-          y:{
-            grid:{color:grid,drawBorder:false},
-            ticks:{
-              color:text,
-              callback:function(v){
-                var s=c.sym;
-                if(v>=1000000) return s+(v/1000000).toFixed(1)+'M';
-                if(v>=1000) return s+(v/1000).toFixed(0)+'K';
-                return s+v;
-              }
-            }
-          }
-        }
-      }
-    });
-  }
-}
-
-function exportCSV(){
-  var ct=parseFloat(cust.value)||0;
-  var a=parseFloat(arpu.value)||0;
-  var ch=parseFloat(churn.value)||0;
-  var nc=parseFloat(newCust.value)||0;
-  var ep=parseFloat(expPct.value)||0;
-  var cp=parseFloat(contPct.value)||0;
-  var months=parseInt(projMonths.value)||12;
-  var mrr=ct*a;
-  var rows=[['Month','Starting MRR','New MRR','Expansion MRR','Churned MRR','Contraction MRR','Net New MRR','Ending MRR']];
-  var cur=mrr;
-  for(var i=1;i<=months;i++){
-    var churned=cur*pct(ch);
-    var exp=cur*pct(ep);
-    var cont=cur*pct(cp);
-    var n=nc*a*(1+pct(ep));
-    var net=n+exp-churned-cont;
-    var end=cur+net;
-    rows.push([i,Math.round(cur),Math.round(n),Math.round(exp),Math.round(churned),Math.round(cont),Math.round(net),Math.round(end)]);
-    cur=end;
-  }
-  var csv=rows.map(function(r){return r.join(',')}).join('\n');
-  var blob=new Blob([csv],{type:'text/csv'});
-  var url=URL.createObjectURL(blob);
-  var aEl=document.createElement('a');
-  aEl.href=url;
-  aEl.download='mrr_projection.csv';
-  document.body.appendChild(aEl);
-  aEl.click();
-  document.body.removeChild(aEl);
-  URL.revokeObjectURL(url);
-}
-
-function setScenario(scenario){
-  var vals={
-    steady:{newCust:15,churn:3,exp:1,cont:0.5},
-    growth:{newCust:30,churn:5,exp:2,cont:1},
-    hypergrowth:{newCust:80,churn:7,exp:4,cont:1.5}
+window.mrrCalculator = function() {
+  'use strict';
+  var CURRENCIES = {
+    USD: { sym: '$', loc: 'en-US' },
+    EUR: { sym: '\u20AC', loc: 'de-DE' },
+    GBP: { sym: '\u00A3', loc: 'en-GB' },
+    JPY: { sym: '\u00A5', loc: 'ja-JP' },
+    INR: { sym: '\u20B9', loc: 'en-IN' },
+    CAD: { sym: 'CA$', loc: 'en-CA' },
+    AUD: { sym: 'AU$', loc: 'en-AU' },
+    CHF: { sym: 'CHF ', loc: 'de-CH' },
+    CNY: { sym: '\u00A5', loc: 'zh-CN' },
+    BRL: { sym: 'R$', loc: 'pt-BR' },
+    KRW: { sym: '\u20A9', loc: 'ko-KR' },
+    SEK: { sym: 'kr ', loc: 'sv-SE' },
+    NZD: { sym: 'NZ$', loc: 'en-NZ' },
+    SGD: { sym: 'S$', loc: 'en-SG' },
+    HKD: { sym: 'HK$', loc: 'en-HK' },
+    ZAR: { sym: 'R ', loc: 'en-ZA' }
   };
-  var s=vals[scenario]||vals.growth;
-  newCust.value=s.newCust;
-  churn.value=s.churn;
-  expPct.value=s.exp;
-  contPct.value=s.cont;
-  document.querySelectorAll('#scenarioBtns button').forEach(function(b){b.classList.remove('active');});
-  calc();
-}
+  var chartInst = null;
 
-document.getElementById('currencySelect').addEventListener('change',function(){setCurrency(this.value);});
-document.getElementById('csvExportBtn').addEventListener('click',exportCSV);
-document.querySelectorAll('#scenarioBtns button').forEach(function(btn,i){
-  btn.addEventListener('click',function(){
-    document.querySelectorAll('#scenarioBtns button').forEach(function(b){
-      b.style.borderColor=b.dataset.origBorder||b.style.borderColor;
-      b.style.backgroundColor=b.dataset.origBg||b.style.backgroundColor;
-      b.style.color=b.dataset.origColor||b.style.color;
-    });
-    btn.style.borderColor='var(--color-base-content)';
-    btn.style.backgroundColor='color-mix(in oklab,var(--color-base-content) 15%,transparent)';
-    btn.style.color='var(--color-base-content)';
-    var scenarios=['steady','growth','hypergrowth'];
-    setScenario(scenarios[i]);
-  });
-  btn.dataset.origBorder=btn.style.borderColor;
-  btn.dataset.origBg=btn.style.backgroundColor;
-  btn.dataset.origColor=btn.style.color;
-});
-cust.addEventListener('input',calc);
-arpu.addEventListener('input',calc);
-churn.addEventListener('input',calc);
-newCust.addEventListener('input',calc);
-expPct.addEventListener('input',calc);
-contPct.addEventListener('input',calc);
-grossMargin.addEventListener('input',calc);
-projMonths.addEventListener('change',calc);
-window.calcMRR = calc;
-calc();
-})();
+  function pct(v) { return v / 100; }
+
+  return {
+    currency: 'USD',
+    totalCustomers: 500,
+    arpu: 50,
+    churnRate: 5,
+    newCustomers: 30,
+    expansionPct: 2,
+    contractionPct: 1,
+    grossMargin: 80,
+    projectMonths: '12',
+    activeScenario: '',
+
+    init: function() {
+      var self = this;
+      var c = this.$refs.mrrChart;
+      if (c && 'IntersectionObserver' in window) {
+        var io = new IntersectionObserver(function(entries) {
+          if (entries[0].isIntersecting) {
+            window.loadChart().then(function() { self.renderChart(); });
+            io.disconnect();
+          }
+        });
+        io.observe(c);
+      }
+      this.recalc();
+    },
+
+    get currObj() {
+      return CURRENCIES[this.currency] || CURRENCIES.USD;
+    },
+
+    fmt: function(n) {
+      var c = this.currObj;
+      try { return c.sym + Math.round(n).toLocaleString(c.loc); } catch (e) { return c.sym + Math.round(n).toLocaleString(); }
+    },
+
+    fmt2: function(n) {
+      var c = this.currObj;
+      try { return c.sym + n.toLocaleString(c.loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); } catch (e) { return c.sym + n.toFixed(2); }
+    },
+
+    fmtChart: function(n) {
+      var c = this.currObj;
+      try { return c.sym + n.toLocaleString(c.loc); } catch (e) { return c.sym + n.toLocaleString(); }
+    },
+
+    get metrics() {
+      var ct = parseFloat(this.totalCustomers) || 0;
+      var a = parseFloat(this.arpu) || 0;
+      var ch = parseFloat(this.churnRate) || 0;
+      var nc = parseFloat(this.newCustomers) || 0;
+      var ep = parseFloat(this.expansionPct) || 0;
+      var cp = parseFloat(this.contractionPct) || 0;
+      var gm = parseFloat(this.grossMargin);
+      if (isNaN(gm)) gm = 100;
+      var months = parseInt(this.projectMonths, 10) || 12;
+
+      var mrr = ct * a;
+      var arr = mrr * 12;
+      var churned = mrr * pct(ch);
+      var newMRR = nc * a;
+      var expMRR = mrr * pct(ep);
+      var contMRR = mrr * pct(cp);
+      var netNew = newMRR + expMRR - churned - contMRR;
+      var netMRR = mrr * pct(gm);
+      var avgLife = ch > 0 ? 1 / pct(ch) : 999;
+      var ltv = avgLife * a;
+      var denom = churned + contMRR;
+      var qr = (newMRR + expMRR) > 0 && denom > 0 ? (newMRR + expMRR) / denom : 0;
+
+      var proj = [];
+      var curMRR = mrr;
+      for (var i = 1; i <= months; i++) {
+        var curChurned = curMRR * pct(ch);
+        var curExp = curMRR * pct(ep);
+        var curCont = curMRR * pct(cp);
+        var curNew = nc * a * (1 + pct(ep));
+        var curNet = curNew + curExp - curChurned - curCont;
+        var endMRR = curMRR + curNet;
+        proj.push({ m: i, start: curMRR, newMRR: curNew, exp: curExp, churned: curChurned, cont: curCont, net: curNet, end: endMRR });
+        curMRR = endMRR;
+      }
+
+      return {
+        a: a, mrr: mrr, arr: arr, churned: churned, newMRR: newMRR,
+        expMRR: expMRR, contMRR: contMRR, netNew: netNew, netMRR: netMRR,
+        ltv: ltv, qr: qr, proj: proj
+      };
+    },
+
+    recalc: function() {
+      var self = this;
+      this.$nextTick(function() { self.renderChart(); });
+    },
+
+    setScenario: function(scenario) {
+      var vals = {
+        steady: { newCust: 15, churn: 3, exp: 1, cont: 0.5 },
+        growth: { newCust: 30, churn: 5, exp: 2, cont: 1 },
+        hypergrowth: { newCust: 80, churn: 7, exp: 4, cont: 1.5 }
+      };
+      var s = vals[scenario] || vals.growth;
+      this.activeScenario = scenario;
+      this.newCustomers = s.newCust;
+      this.churnRate = s.churn;
+      this.expansionPct = s.exp;
+      this.contractionPct = s.cont;
+      this.recalc();
+    },
+
+    renderChart: function() {
+      var self = this;
+      var m = this.metrics;
+      var labels = m.proj.map(function(r) { return 'M' + r.m; });
+      var mrrData = m.proj.map(function(r) { return r.end; });
+      var newData = m.proj.map(function(r) { return r.newMRR; });
+      var churnedData = m.proj.map(function(r) { return r.churned; });
+
+      if (typeof Chart === 'undefined') {
+        if (typeof window.loadChart === 'function') {
+          window.loadChart().then(function() { self.renderChart(); });
+        }
+        return;
+      }
+      var cv = this.$refs.mrrChart;
+      if (!cv) return;
+      var ctx = cv.getContext('2d');
+      var isDark = document.documentElement.getAttribute('data-theme') === 'night';
+      var grid = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)';
+      var text = isDark ? '#adb5bd' : '#6c757d';
+      var c = this.currObj;
+      if (chartInst) {
+        chartInst.data.labels = labels;
+        chartInst.data.datasets[0].data = mrrData;
+        chartInst.data.datasets[1].data = newData;
+        chartInst.data.datasets[2].data = churnedData;
+        chartInst.update();
+      } else {
+        chartInst = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: labels,
+            datasets: [{
+              label: 'Ending MRR',
+              data: mrrData,
+              borderColor: 'var(--color-primary)',
+              backgroundColor: 'rgba(99,102,241,0.08)',
+              borderWidth: 3,
+              pointRadius: 0,
+              fill: true,
+              tension: 0.3
+            }, {
+              label: 'New MRR',
+              data: newData,
+              borderColor: 'var(--color-success)',
+              backgroundColor: 'transparent',
+              borderWidth: 2,
+              pointRadius: 0,
+              fill: false,
+              tension: 0.3,
+              borderDash: [5, 5]
+            }, {
+              label: 'Churned MRR',
+              data: churnedData,
+              borderColor: 'var(--color-error)',
+              backgroundColor: 'transparent',
+              borderWidth: 2,
+              pointRadius: 0,
+              fill: false,
+              tension: 0.3,
+              borderDash: [3, 3]
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { labels: { color: text, font: { size: 11 } } },
+              tooltip: {
+                callbacks: {
+                  label: function(ctx2) {
+                    return ctx2.dataset.label + ': ' + self.fmtChart(ctx2.parsed.y);
+                  }
+                }
+              }
+            },
+            scales: {
+              x: { grid: { display: false, drawBorder: false }, ticks: { color: text, maxTicksLimit: 12 } },
+              y: {
+                grid: { color: grid, drawBorder: false },
+                ticks: {
+                  color: text,
+                  callback: function(v) {
+                    var s = c.sym;
+                    if (v >= 1000000) return s + (v / 1000000).toFixed(1) + 'M';
+                    if (v >= 1000) return s + (v / 1000).toFixed(0) + 'K';
+                    return s + v;
+                  }
+                }
+              }
+            }
+          }
+        });
+      }
+    },
+
+    exportCSV: function() {
+      var m = this.metrics;
+      var rows = [['Month', 'Starting MRR', 'New MRR', 'Expansion MRR', 'Churned MRR', 'Contraction MRR', 'Net New MRR', 'Ending MRR']];
+      m.proj.forEach(function(r) {
+        rows.push([r.m, Math.round(r.start), Math.round(r.newMRR), Math.round(r.exp), Math.round(r.churned), Math.round(r.cont), Math.round(r.net), Math.round(r.end)]);
+      });
+      var csv = rows.map(function(r) { return r.join(','); }).join('\n');
+      var blob = new Blob([csv], { type: 'text/csv' });
+      var url = URL.createObjectURL(blob);
+      var a = this.$refs.dlLink;
+      if (a) {
+        a.href = url;
+        a.download = 'mrr_projection.csv';
+        a.click();
+      }
+      URL.revokeObjectURL(url);
+    }
+  };
+};
 </script>
 
 {{ tool_section_end() }}

@@ -77,53 +77,152 @@
 <div class="container-site px-4 pb-24">
   {{ tool_hero_section("play", "CSS Keyframes Studio", "CSS ANIMATION", "GENERATOR", seo_data.description if seo_data else "Create, preview, and export CSS @keyframes animations with a visual timeline editor, custom easing curves, and one-click CSS copy.") }}
 
-  <div x-data="animationGenerator()" class="grid grid-cols-1 lg:grid-cols-5 gap-8">
+  <div x-data="animationGenerator()" @mousemove.window="onWinMouseMove($event)" @mouseup.window="onWinUp()" @touchmove.window="onWinTouchMove($event)" @touchend.window="onWinUp()" class="grid grid-cols-1 lg:grid-cols-5 gap-8">
+    <style id="cagAnimStyle" x-text="animStyleCss"></style>
     <div class="lg:col-span-2 space-y-4">
 
       <div class="cag-card">
         <div class="cag-label">Keyframes Timeline</div>
-        <div class="cag-tl-wrap" id="cagTimelineTrack"></div>
+        <div class="cag-tl-wrap" id="cagTimelineTrack" x-ref="timelineTrack" @click="onTrackClick($event)">
+          <div class="cag-tl-track"></div>
+          <template x-for="entry in sortedKeyframes" :key="entry.idx">
+            <div class="cag-marker" :class="{'active': entry.idx === selectedKf}" :style="{ left: entry.kf.pct + '%' }" @click.stop="selectKf(entry.idx)" @mousedown.prevent="startMarkerDrag(entry.idx)" @touchstart.prevent="startMarkerDrag(entry.idx)">
+              <span class="cag-marker-pct" x-text="entry.kf.pct + '%'"></span>
+              <span class="cag-del-marker" x-show="keyframes.length > 2" @click.stop="delKeyframe(entry.idx)">&times;</span>
+            </div>
+          </template>
+        </div>
         <div class="cag-kf-btns">
-          <button type="button" class="cag-sm-btn" id="cagAddKf">+ Add Stop</button>
-          <button type="button" class="cag-sm-btn danger" id="cagDelKf" disabled>&times; Delete</button>
+          <button type="button" class="cag-sm-btn" id="cagAddKf" @click="addKeyframe()">+ Add Stop</button>
+          <button type="button" class="cag-sm-btn danger" id="cagDelKf" :disabled="keyframes.length <= 2" @click="delKeyframe(selectedKf)">&times; Delete</button>
         </div>
       </div>
 
       <div class="cag-card">
-        <div class="cag-label">Properties <span id="cagKfLabel" style="color:var(--accent)">(0%)</span></div>
-        <div id="cagPropsContainer"></div>
+        <div class="cag-label">Properties <span id="cagKfLabel" style="color:var(--accent)" x-text="'(' + currentKfPct + '%)'">(0%)</span></div>
+        <div id="cagPropsContainer">
+          <template x-if="keyframes[selectedKf]">
+            <div>
+              <template x-for="sp in propSliders" :key="sp.key">
+                <div class="cag-slider-row">
+                  <label x-text="sp.label"></label>
+                  <input type="range" class="cag-prop-slider" :min="sp.min" :max="sp.max" :step="sp.step" x-model.number="keyframes[selectedKf].props[sp.key]" @input="onPropChange()">
+                  <span class="cag-val" x-text="fmtVal(keyframes[selectedKf].props[sp.key], sp.step)"></span>
+                </div>
+              </template>
+              <div class="cag-slider-row">
+                <label>Color</label>
+                <input type="color" class="cag-prop-color" x-model="keyframes[selectedKf].props.bgColor" @input="onPropChange()" aria-label="Property color">
+              </div>
+              <div class="cag-slider-row" style="flex-wrap:wrap">
+                <label style="min-width:100%;margin-bottom:.2rem;font-size:.7rem;color:var(--muted);text-transform:uppercase">Filter</label>
+                <input class="cag-prop-filter" x-model="keyframes[selectedKf].props.filter" @input="onPropChange()" placeholder="e.g. grayscale(1) blur(2px)">
+              </div>
+            </div>
+          </template>
+        </div>
       </div>
 
       <div class="cag-card">
         <div class="cag-label">Timing &amp; Easing</div>
-        <div id="cagTimingContainer"></div>
-        <div class="cag-speed-row" id="cagSpeedRow"></div>
+        <div id="cagTimingContainer">
+          <div class="cag-timing-grid">
+            <div class="cag-timing-field">
+              <label>Duration (s)</label>
+              <input type="number" class="cag-timing-num" min=".1" max="10" step=".1" x-model.number="timing.duration" @input="onTimingChange()">
+            </div>
+            <div class="cag-timing-field">
+              <label>Delay (s)</label>
+              <input type="number" class="cag-timing-num" min="0" max="5" step=".1" x-model.number="timing.delay" @input="onTimingChange()">
+            </div>
+          </div>
+          <div class="cag-it-row">
+            <input type="checkbox" class="cag-it-chk" id="cagInfinite" x-model="timing.infinite" @change="onTimingChange()">
+            <label class="cag-it-lbl" for="cagInfinite">Infinite loop</label>
+          </div>
+          <div class="cag-timing-grid">
+            <div class="cag-timing-field">
+              <label>Iterations</label>
+              <input type="number" class="cag-timing-num" min="1" max="99" step="1" x-model.number="timing.iterationCount" :disabled="timing.infinite" @input="onTimingChange()">
+            </div>
+            <div class="cag-timing-field">
+              <label>Direction</label>
+              <select class="cag-timing-sel" x-model="timing.direction" @change="onTimingChange()">
+                <template x-for="opt in ['normal','reverse','alternate','alternate-reverse']" :key="opt">
+                  <option :value="opt" :selected="opt === timing.direction" x-text="opt"></option>
+                </template>
+              </select>
+            </div>
+            <div class="cag-timing-field">
+              <label>Fill Mode</label>
+              <select class="cag-timing-sel" x-model="timing.fillMode" @change="onTimingChange()">
+                <template x-for="opt in ['none','forwards','backwards','both']" :key="opt">
+                  <option :value="opt" :selected="opt === timing.fillMode" x-text="opt"></option>
+                </template>
+              </select>
+            </div>
+            <div class="cag-timing-field">
+              <label>Easing</label>
+              <select class="cag-timing-sel" id="cagEasingSel" x-model="timing.easing" @change="onTimingChange()">
+                <template x-for="opt in ['ease','linear','ease-in','ease-out','ease-in-out','cubic-bezier']" :key="opt">
+                  <option :value="opt" :selected="opt === timing.easing" x-text="opt"></option>
+                </template>
+              </select>
+            </div>
+          </div>
+          <div class="cag-cb-grid" x-show="timing.easing === 'cubic-bezier'">
+            <div class="cag-cb-field"><label>X1</label><input type="number" class="cag-cb-input" min="0" max="1" step=".01" x-model.number="timing.bezier.x1" @input="onTimingChange()"></div>
+            <div class="cag-cb-field"><label>Y1</label><input type="number" class="cag-cb-input" min="0" max="1" step=".01" x-model.number="timing.bezier.y1" @input="onTimingChange()"></div>
+            <div class="cag-cb-field"><label>X2</label><input type="number" class="cag-cb-input" min="0" max="1" step=".01" x-model.number="timing.bezier.x2" @input="onTimingChange()"></div>
+            <div class="cag-cb-field"><label>Y2</label><input type="number" class="cag-cb-input" min="0" max="1" step=".01" x-model.number="timing.bezier.y2" @input="onTimingChange()"></div>
+          </div>
+        </div>
+        <div class="cag-speed-row" id="cagSpeedRow">
+          <span style="font-size:.65rem;color:var(--muted);margin-right:.25rem">Speed:</span>
+          <template x-for="sp in [0.25, 0.5, 1, 2, 5]" :key="sp">
+            <button type="button" class="cag-sm-btn" :class="{'on': speed === sp}" @click="setSpeed(sp)" x-text="sp + 'x'"></button>
+          </template>
+        </div>
       </div>
 
       <div class="cag-card">
         <div class="cag-label">Preview Content</div>
-        <input class="cag-content-input" id="cagContentInput" aria-label="Preview Element Text" placeholder="Type text or emoji to show in preview box..." maxlength="20">
+        <input class="cag-content-input" id="cagContentInput" x-model="content" aria-label="Preview Element Text" placeholder="Type text or emoji to show in preview box..." maxlength="20">
       </div>
 
       <div class="cag-card">
         <div class="cag-label">Presets</div>
-        <div class="flex flex-wrap gap-2" id="cagPresets"></div>
+        <div class="flex flex-wrap gap-2" id="cagPresets">
+          <template x-for="name in presetNames" :key="name">
+            <button type="button" class="cag-sm-btn" @click="applyPreset(name)" x-text="name"></button>
+          </template>
+        </div>
       </div>
 
       <div class="cag-card">
         <div class="cag-label">Animation Library</div>
         <div class="flex gap-2 mb-2">
-          <button type="button" class="cag-sm-btn" id="cagSaveLib">+ Save Current</button>
-          <button type="button" class="cag-sm-btn danger" id="cagClearLib">Clear All</button>
+          <button type="button" class="cag-sm-btn" id="cagSaveLib" @click="saveToLib()">+ Save Current</button>
+          <button type="button" class="cag-sm-btn danger" id="cagClearLib" @click="clearLib()">Clear All</button>
         </div>
-        <div id="cagLibGallery" class="cag-lib-gallery"><div class="cag-lib-empty">No saved animations yet</div></div>
+        <div id="cagLibGallery" class="cag-lib-gallery">
+          <template x-if="!libItems.length">
+            <div class="cag-lib-empty">No saved animations yet</div>
+          </template>
+          <template x-for="(item, idx) in libItems" :key="idx">
+            <div class="cag-lib-item" @click="loadFromLib(idx)">
+              <span class="lib-name" x-text="item.name || 'Untitled'"></span>
+              <span class="lib-del" @click.stop="delFromLib(idx)">&times;</span>
+            </div>
+          </template>
+        </div>
       </div>
 
       <div class="cag-card">
         <div class="cag-label">Share &amp; Export</div>
         <div class="flex gap-2 flex-wrap">
-          <button type="button" class="cag-sm-btn" id="cagCopyLink">&#128279; Copy Link</button>
-          <button type="button" class="cag-sm-btn" id="cagDlCss">&#8681; Download CSS</button>
+          <button type="button" class="cag-sm-btn" id="cagCopyLink" @click="copyLink()">&#128279; Copy Link</button>
+          <button type="button" class="cag-sm-btn" id="cagDlCss" @click="downloadCss()">&#8681; Download CSS</button>
         </div>
       </div>
 
@@ -134,518 +233,603 @@
       <div class="cag-card">
         <div class="cag-label">Live Preview</div>
         <div class="flex gap-2 mb-3 flex-wrap">
-          <button type="button" class="cag-sm-btn" id="cagPlayBtn">&#10074;&#10074; Pause</button>
-          <button type="button" class="cag-sm-btn" id="cagResetBtn">&#8634; Restart</button>
+          <button type="button" class="cag-sm-btn" id="cagPlayBtn" @click="togglePlay()" x-html="playing ? '&#10074;&#10074; Pause' : '&#9654; Play'">&#10074;&#10074; Pause</button>
+          <button type="button" class="cag-sm-btn" id="cagResetBtn" @click="resetAnim()">&#8634; Restart</button>
         </div>
-        <div class="cag-pw light" id="cagPreviewWrap">
-          <div class="cag-preview-box" id="cagPreviewBox"><span class="cag-pb-content" id="cagPbContent"></span></div>
+        <div class="cag-pw" :class="bg" id="cagPreviewWrap">
+          <div class="cag-preview-box" id="cagPreviewBox" x-ref="previewBox"><span class="cag-pb-content" id="cagPbContent" x-text="content"></span></div>
         </div>
         <div class="cag-scrubber" id="cagScrubberArea">
-          <div class="cag-scrubber-track" id="cagScrubberTrack">
-            <div class="cag-scrubber-fill" id="cagScrubberFill"></div>
-            <div class="cag-scrubber-handle" id="cagScrubberHandle"></div>
+          <div class="cag-scrubber-track" id="cagScrubberTrack" x-ref="scrubberTrack" @mousedown="startScrub($event)" @touchstart.prevent="startScrub($event)">
+            <div class="cag-scrubber-fill" :style="{ width: scrubPct + '%' }"></div>
+            <div class="cag-scrubber-handle" :style="{ left: scrubPct + '%' }"></div>
           </div>
           <div class="cag-scrubber-info">
-            <span id="cagScrubberTime">0.0s / 1.5s</span>
-            <span id="cagScrubberPct">0%</span>
+            <span x-text="scrubTimeText">0.0s / 1.5s</span>
+            <span x-text="Math.round(scrubPct) + '%'">0%</span>
           </div>
         </div>
         <div class="flex justify-between items-center mt-3 flex-wrap gap-2">
-          <div class="cag-bg-row" id="cagBgBtns"></div>
+          <div class="cag-bg-row" id="cagBgBtns">
+            <template x-for="b in ['light','dark','gradient','checker']" :key="b">
+              <button type="button" class="cag-bg-btn" :class="[b, bg === b ? 'on' : '']" @click="bg = b" :aria-label="b + ' background'"></button>
+            </template>
+          </div>
           <span style="font-size:.7rem;color:var(--muted)">Background</span>
         </div>
       </div>
 
       <div class="cag-card">
         <div class="cag-label">CSS Output</div>
-        <div class="cag-css-mode-row" id="cagCssModeRow"></div>
-        <pre class="cag-css-display" id="cagCssOutput">/* Adjust controls to generate CSS */</pre>
+        <div class="cag-css-mode-row" id="cagCssModeRow">
+          <template x-for="m in cssModes" :key="m.id">
+            <button type="button" class="cag-sm-btn" :class="{'on': cssMode === m.id}" @click="cssMode = m.id" x-text="m.label"></button>
+          </template>
+        </div>
+        <pre class="cag-css-display" id="cagCssOutput" x-text="cssOutput">/* Adjust controls to generate CSS */</pre>
         <div class="flex gap-2 mt-3">
-          <button type="button" class="cag-sm-btn" id="cagCopyCss">&#128203; Copy CSS</button>
+          <button type="button" class="cag-sm-btn" id="cagCopyCss" @click="copyCss()">&#128203; Copy CSS</button>
         </div>
       </div>
 
     </div>
+    <div id="cagToast" class="cag-toast" :class="{'show': toastVisible}" x-text="toastMsg"></div>
+    <a x-ref="dlLink" hidden></a>
   </div>
 </div>
-
-<style></style>
-<div id="cagToast" class="cag-toast"></div>
 {{ tool_section_end() }}
 {% endblock %}
 
 {% block scripts %}
 <script nonce="{{ nonce }}">
 window.animationGenerator = function() {
-
-var state={keyframes:[{pct:0,props:{opacity:0,translateX:0,translateY:0,rotate:0,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}},{pct:100,props:{opacity:1,translateX:0,translateY:0,rotate:0,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}}],timing:{duration:1.5,delay:0,iteration:'infinite',direction:'normal',fillMode:'none',easing:'ease'},bg:'light',playing:true,selectedKf:0,speed:1,content:'',cssMode:'full'};
-var dragIdx=null,scrubDrag=null,scrubRAF=null;
-var presets={'Fade In':{keyframes:[{pct:0,props:{opacity:0,translateX:0,translateY:0,rotate:0,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}},{pct:100,props:{opacity:1,translateX:0,translateY:0,rotate:0,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}}],timing:{duration:1.5,delay:0,iteration:'infinite',direction:'normal',fillMode:'none',easing:'ease'}},'Slide Up':{keyframes:[{pct:0,props:{opacity:0,translateX:0,translateY:50,rotate:0,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}},{pct:100,props:{opacity:1,translateX:0,translateY:0,rotate:0,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}}],timing:{duration:1,delay:0,iteration:'infinite',direction:'normal',fillMode:'none',easing:'ease-out'}},'Bounce':{keyframes:[{pct:0,props:{opacity:1,translateX:0,translateY:0,rotate:0,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}},{pct:20,props:{opacity:1,translateX:0,translateY:0,rotate:0,scaleX:1.15,scaleY:0.85,bgColor:'#6366f1',borderRadius:8,filter:''}},{pct:50,props:{opacity:1,translateX:0,translateY:-35,rotate:0,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}},{pct:70,props:{opacity:1,translateX:0,translateY:-5,rotate:0,scaleX:1.05,scaleY:0.95,bgColor:'#6366f1',borderRadius:8,filter:''}},{pct:100,props:{opacity:1,translateX:0,translateY:0,rotate:0,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}}],timing:{duration:1.2,delay:0,iteration:'infinite',direction:'normal',fillMode:'none',easing:'ease-out'}},'Pulse':{keyframes:[{pct:0,props:{opacity:1,translateX:0,translateY:0,rotate:0,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}},{pct:50,props:{opacity:0.7,translateX:0,translateY:0,rotate:0,scaleX:1.2,scaleY:1.2,bgColor:'#6366f1',borderRadius:8,filter:''}},{pct:100,props:{opacity:1,translateX:0,translateY:0,rotate:0,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}}],timing:{duration:1.5,delay:0,iteration:'infinite',direction:'normal',fillMode:'none',easing:'ease-in-out'}},'Shake':{keyframes:[{pct:0,props:{opacity:1,translateX:0,translateY:0,rotate:0,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}},{pct:15,props:{opacity:1,translateX:-10,translateY:0,rotate:0,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}},{pct:30,props:{opacity:1,translateX:10,translateY:0,rotate:0,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}},{pct:45,props:{opacity:1,translateX:-10,translateY:0,rotate:0,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}},{pct:60,props:{opacity:1,translateX:10,translateY:0,rotate:0,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}},{pct:100,props:{opacity:1,translateX:0,translateY:0,rotate:0,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}}],timing:{duration:0.8,delay:0,iteration:'infinite',direction:'normal',fillMode:'none',easing:'ease-in-out'}},'Spin':{keyframes:[{pct:0,props:{opacity:1,translateX:0,translateY:0,rotate:0,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}},{pct:100,props:{opacity:1,translateX:0,translateY:0,rotate:360,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}}],timing:{duration:2,delay:0,iteration:'infinite',direction:'normal',fillMode:'none',easing:'linear'}},'Wiggle':{keyframes:[{pct:0,props:{opacity:1,translateX:0,translateY:0,rotate:0,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}},{pct:20,props:{opacity:1,translateX:0,translateY:0,rotate:-5,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}},{pct:40,props:{opacity:1,translateX:0,translateY:0,rotate:5,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}},{pct:60,props:{opacity:1,translateX:0,translateY:0,rotate:-5,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}},{pct:80,props:{opacity:1,translateX:0,translateY:0,rotate:5,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}},{pct:100,props:{opacity:1,translateX:0,translateY:0,rotate:0,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}}],timing:{duration:1,delay:0,iteration:'infinite',direction:'normal',fillMode:'none',easing:'ease-in-out'}},'Flip':{keyframes:[{pct:0,props:{opacity:1,translateX:0,translateY:0,rotate:0,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}},{pct:50,props:{opacity:1,translateX:0,translateY:0,rotate:180,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}},{pct:100,props:{opacity:1,translateX:0,translateY:0,rotate:360,scaleX:1,scaleY:1,bgColor:'#6366f1',borderRadius:8,filter:''}}],timing:{duration:1.5,delay:0,iteration:'infinite',direction:'normal',fillMode:'none',easing:'ease-in-out'}}};
-
-function el(id){return document.getElementById(id)}
-function E(s){return document.querySelectorAll(s)}
-function fmtVal(v,step){return step>=1?Math.round(v):step>=.05?Math.round(v*100)/100:Math.round(v*100)/100}
-function escAttr(s){return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
-
-function renderAll(){renderTimeline();renderProperties();renderTiming();renderSpeed();renderPresets();renderBgBtns();renderCss();renderCssMode();applyAnimation();renderLib()}
-function renderOnDrag(){renderTimeline();renderCss();applyAnimation()}
-
-function renderTimeline(){
-var t=el('cagTimelineTrack');
-var s=state.keyframes.slice().sort(function(a,b){return a.pct-b.pct});
-var h='';
-for(var i=0;i<s.length;i++){
-var idx=state.keyframes.indexOf(s[i]);
-var active=idx===state.selectedKf?' active':'';
-h+='<div class="cag-marker'+active+'" style="left:'+s[i].pct+'%" data-index="'+idx+'">';
-h+='<span class="cag-marker-pct">'+s[i].pct+'%</span>';
-if(state.keyframes.length>2)h+='<span class="cag-del-marker" data-del="'+idx+'">&times;</span>';
-h+='</div>'}
-t.innerHTML=h;
-el('cagDelKf').disabled=state.keyframes.length<=2}
-
-function renderProperties(){
-var kf=state.keyframes[state.selectedKf];
-if(!kf){el('cagPropsContainer').innerHTML='';return}
-var p=kf.props;
-el('cagKfLabel').textContent='('+kf.pct+'%)';
-var h='';
-h+=slider('opacity','Opacity',p.opacity,0,1,.01);
-h+=slider('translateX','Translate X',p.translateX,-200,200,1);
-h+=slider('translateY','Translate Y',p.translateY,-200,200,1);
-h+=slider('rotate','Rotate',p.rotate,-360,360,1);
-h+=slider('scaleX','Scale X',p.scaleX,0,3,.05);
-h+=slider('scaleY','Scale Y',p.scaleY,0,3,.05);
-h+='<div class="cag-slider-row"><label>Color</label><input type="color" class="cag-prop-color" value="'+p.bgColor+'" aria-label="Property color" data-prop="bgColor"></div>';
-h+=slider('borderRadius','Radius',p.borderRadius,0,50,1);
-h+='<div class="cag-slider-row" style="flex-wrap:wrap"><label style="min-width:100%;margin-bottom:.2rem;font-size:.7rem;color:var(--muted);text-transform:uppercase">Filter</label><input class="cag-prop-filter" value="'+escAttr(p.filter)+'" data-prop="filter" placeholder="e.g. grayscale(1) blur(2px)"></div>';
-el('cagPropsContainer').innerHTML=h}
-
-function slider(id,label,val,min,max,step){
-return '<div class="cag-slider-row"><label>'+label+'</label><input type="range" class="cag-prop-slider" min="'+min+'" max="'+max+'" step="'+step+'" value="'+val+'" data-prop="'+id+'"><span class="cag-val" id="cagV_'+id+'">'+fmtVal(val,step)+'</span></div>'}
-
-function renderTiming(){
-var t=state.timing;
-var h='<div class="cag-timing-grid">';
-h+=numField('duration','Duration (s)',t.duration,.1,10,.1);
-h+=numField('delay','Delay (s)',t.delay,0,5,.1);
-h+='</div><div class="cag-it-row"><input type="checkbox" class="cag-it-chk" id="cagInfinite"'+((t.iteration==='infinite'||t.iteration==='Infinity')?' checked':'')+'><label class="cag-it-lbl" for="cagInfinite">Infinite loop</label></div>';
-h+='<div class="cag-timing-grid"><div class="cag-timing-field"><label>Iterations</label><input type="number" class="cag-timing-num" data-key="iteration" value="'+(t.iteration==='infinite'||t.iteration==='Infinity'?'1':t.iteration)+'" min="1" max="99" step="1"'+(t.iteration==='infinite'||t.iteration==='Infinity'?' disabled':'')+'></div>';
-h+='<div class="cag-timing-field"><label>Direction</label><select class="cag-timing-sel" data-key="direction">'+selOpts(['normal','reverse','alternate','alternate-reverse'],t.direction)+'</select></div>';
-h+='<div class="cag-timing-field"><label>Fill Mode</label><select class="cag-timing-sel" data-key="fillMode">'+selOpts(['none','forwards','backwards','both'],t.fillMode)+'</select></div>';
-h+='<div class="cag-timing-field"><label>Easing</label><select class="cag-timing-sel" id="cagEasingSel" data-key="easing">'+selOpts(['ease','linear','ease-in','ease-out','ease-in-out','cubic-bezier'],t.easing)+'</select></div></div>';
-h+='<div class="cag-cb-grid" id="cagCbGrid"'+(t.easing!=='cubic-bezier'?' style="display:none"':'')+'>';
-var cb=t.bezier||{x1:0.25,y1:0.1,x2:0.25,y2:1};
-h+=cbField('x1','X1',cb.x1);h+=cbField('y1','Y1',cb.y1);
-h+=cbField('x2','X2',cb.x2);h+=cbField('y2','Y2',cb.y2);
-h+='</div>';
-el('cagTimingContainer').innerHTML=h}
-
-function numField(id,label,val,min,max,step){
-return '<div class="cag-timing-field"><label>'+label+'</label><input type="number" class="cag-timing-num" data-key="'+id+'" value="'+val+'" min="'+min+'" max="'+max+'" step="'+step+'"></div>'}
-
-function selOpts(arr,cur){
-var h='';for(var i=0;i<arr.length;i++){h+='<option value="'+arr[i]+'"'+(cur===arr[i]?' selected':'')+'>'+arr[i]+'</option>'}return h}
-
-function cbField(id,label,val){
-return '<div class="cag-cb-field"><label>'+label+'</label><input type="number" class="cag-cb-input" data-cb="'+id+'" value="'+val+'" min="0" max="1" step=".01"></div>'}
-
-function renderSpeed(){
-var speeds=[0.25,0.5,1,2,5];
-var h='<span style="font-size:.65rem;color:var(--muted);margin-right:.25rem">Speed:</span>';
-for(var i=0;i<speeds.length;i++){h+='<button type="button" class="cag-sm-btn'+(state.speed===speeds[i]?' on':'')+'" data-speed="'+speeds[i]+'">'+speeds[i]+'x</button>'}
-el('cagSpeedRow').innerHTML=h}
-
-function renderPresets(){
-var h='';
-for(var name in presets){h+='<button type="button" class="cag-sm-btn" data-preset="'+name+'">'+name+'</button>'}
-el('cagPresets').innerHTML=h}
-
-var bgNames=['light','dark','gradient','checker'];
-function renderBgBtns(){
-var h='';
-for(var i=0;i<bgNames.length;i++){h+='<button type="button" class="cag-bg-btn '+bgNames[i]+(state.bg===bgNames[i]?' on':'')+'" data-bg="'+bgNames[i]+'" aria-label="'+bgNames[i]+' background"></button>'}
-el('cagBgBtns').innerHTML=h}
-
-function renderCss(){
-var kfsCSS=genKeyframesCSS();
-var animCSS=genAnimStr();
-var out='';
-if(state.cssMode==='full'||state.cssMode==='keyframes'){out+=kfsCSS+'\n'}
-if(state.cssMode==='full'){out+='\n/* Apply it */\n.element {\n  animation: '+animCSS+';'}
-if(state.cssMode==='animation'){out+='animation: '+animCSS+';'}
-if(state.cssMode==='full'){out+='\n}'}
-el('cagCssOutput').textContent=out||'/* Select a CSS output mode */'}
-
-function genAnimStr(){
-var t=state.timing;
-var effDur=Math.round((t.duration/state.speed)*100)/100;
-var es;
-if(t.easing==='cubic-bezier'){var cb=t.bezier||{x1:0.25,y1:0.1,x2:0.25,y2:1};es='cubic-bezier('+cb.x1+','+cb.y1+','+cb.x2+','+cb.y2+')'}else{es=t.easing}
-return 'cagAnim '+effDur+'s '+es+' '+t.delay+'s '+t.iteration+' '+t.direction+' '+t.fillMode}
-
-function genKeyframesCSS(){
-var css='@keyframes cagAnim {\n';
-var s=state.keyframes.slice().sort(function(a,b){return a.pct-b.pct});
-for(var i=0;i<s.length;i++){
-var kf=s[i],p=kf.props;
-css+='  '+kf.pct+'% {\n';
-css+='    opacity: '+p.opacity+';\n';
-css+='    transform: translateX('+p.translateX+'px) translateY('+p.translateY+'px) rotate('+p.rotate+'deg) scaleX('+p.scaleX+') scaleY('+p.scaleY+');\n';
-css+='    background-color: '+p.bgColor+';\n';
-css+='    border-radius: '+p.borderRadius+'px;\n';
-if(p.filter)css+='    filter: '+p.filter+';\n';
-css+='  }\n'}
-css+='}';return css}
-
-function applyAnimation(){
-var styleTag=el('cagAnimStyle');
-if(!styleTag)return;
-var css='@keyframes cagAnim {\n';
-var s=state.keyframes.slice().sort(function(a,b){return a.pct-b.pct});
-for(var i=0;i<s.length;i++){
-var kf=s[i],p=kf.props;
-css+=kf.pct+'%{opacity:'+p.opacity+';transform:translateX('+p.translateX+'px)translateY('+p.translateY+'px)rotate('+p.rotate+'deg)scaleX('+p.scaleX+')scaleY('+p.scaleY+');background-color:'+p.bgColor+';border-radius:'+p.borderRadius+'px;'+(p.filter?'filter:'+p.filter+';':'')+'}'
-}
-css+='}';
-styleTag.textContent=css;
-var pb=el('cagPreviewBox');
-if(!pb)return;
-pb.style.animation='none';
-void pb.offsetHeight;
-pb.style.animation=genAnimStr();
-pb.style.animationPlayState=state.playing?'running':'paused';
-var pbContent=el('cagPbContent');
-if(pbContent)pbContent.textContent=state.content||''}
-
-function renderCssMode(){
-var modes=[{id:'full',label:'Full CSS'},{id:'keyframes',label:'Keyframes Only'},{id:'animation',label:'Anim Only'}];
-var h='';
-for(var i=0;i<modes.length;i++){h+='<button type="button" class="cag-sm-btn'+(state.cssMode===modes[i].id?' on':'')+'" data-cssmode="'+modes[i].id+'">'+modes[i].label+'</button>'}
-el('cagCssModeRow').innerHTML=h}
-
-function renderScrubber(){
-if(!state.playing){stopScrubUpdate();return}
-var pb=el('cagPreviewBox');if(!pb)return;
-var anims=pb.getAnimations&&pb.getAnimations();
-if(!anims||!anims.length){stopScrubUpdate();return}
-var anim=anims[0];if(!anim||!anim.effect)return;
-var ct=typeof anim.currentTime==='number'?anim.currentTime:0;
-var dur=anim.effect.getTiming().duration||1500;
-var pct=Math.min(100,(ct/dur)*100);
-el('cagScrubberFill').style.width=pct+'%';
-el('cagScrubberHandle').style.left=pct+'%';
-el('cagScrubberTime').textContent=(ct/1000).toFixed(1)+'s / '+(dur/1000).toFixed(1)+'s';
-el('cagScrubberPct').textContent=Math.round(pct)+'%';
-scrubRAF=requestAnimationFrame(renderScrubber)}
-
-function stopScrubUpdate(){if(scrubRAF){cancelAnimationFrame(scrubRAF);scrubRAF=null}}
-
-function startScrubAnim(){stopScrubUpdate();renderScrubber()}
-
-function selectKf(idx){state.selectedKf=idx;renderAll()}
-
-function addKeyframe(){
-if(state.keyframes.length>=6)return;
-var pct=50;
-var s=state.keyframes.slice().sort(function(a,b){return a.pct-b.pct});
-for(var i=0;i<s.length-1;i++){
-if(s[i].pct<=50&&s[i+1].pct>=50){pct=Math.round((s[i].pct+s[i+1].pct)/2);break}}
-var ref=s[0];
-var np={pct:pct,props:{opacity:ref.props.opacity,translateX:0,translateY:0,rotate:0,scaleX:1,scaleY:1,bgColor:ref.props.bgColor,borderRadius:ref.props.borderRadius,filter:''}};
-state.keyframes.push(np);
-selectKf(state.keyframes.length-1)}
-
-function delKeyframe(){
-if(state.keyframes.length<=2)return;
-if(state.selectedKf>=state.keyframes.length)state.selectedKf=0;
-state.keyframes.splice(state.selectedKf,1);
-if(state.selectedKf>=state.keyframes.length)state.selectedKf=state.keyframes.length-1;
-renderAll()}
-
-function updateProp(key,val){
-var kf=state.keyframes[state.selectedKf];
-if(!kf)return;
-kf.props[key]=val;
-renderCss();applyAnimation();
-var vEl=el('cagV_'+key);
-if(vEl){var step=key==='opacity'?.01:key==='scaleX'||key==='scaleY'?.05:1;vEl.textContent=fmtVal(val,step)}}
-
-function updateTiming(key,val){
-state.timing[key]=val;
-renderCss();applyAnimation()}
-
-function applyPreset(name){
-var p=presets[name];
-if(!p)return;
-state.keyframes=JSON.parse(JSON.stringify(p.keyframes));
-state.timing=JSON.parse(JSON.stringify(p.timing));
-state.speed=1;
-state.selectedKf=0;
-state.playing=true;
-el('cagPlayBtn').innerHTML='&#10074;&#10074; Pause';
-renderAll()}
-
-function setBg(name){
-state.bg=name;
-var pw=el('cagPreviewWrap');
-for(var i=0;i<bgNames.length;i++)pw.classList.remove(bgNames[i]);
-pw.classList.add(name);
-renderBgBtns()}
-
-function togglePlay(){
-state.playing=!state.playing;
-var pb=el('cagPreviewBox');
-if(pb)pb.style.animationPlayState=state.playing?'running':'paused';
-el('cagPlayBtn').innerHTML=state.playing?'&#10074;&#10074; Pause':'&#9654; Play';
-if(state.playing){startScrubAnim()}else{stopScrubUpdate()}}
-
-function resetAnim(){
-state.playing=true;
-el('cagPlayBtn').innerHTML='&#10074;&#10074; Pause';
-applyAnimation();
-startScrubAnim()}
-
-function showToast(msg){
-var t=el('cagToast');t.textContent=msg;t.classList.add('show');setTimeout(function(){t.classList.remove('show');},2000);}
-
-function copyCss(){
-var text=el('cagCssOutput').textContent;
-if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){showToast('Copied!');}).catch(function(){showToast('Copy failed');});}else{showToast('Copy not supported');}}
-
-function downloadCss(){
-var text=el('cagCssOutput').textContent;
-var blob=new Blob([text],{type:'text/css'});
-var url=URL.createObjectURL(blob);
-var a=document.createElement('a');a.href=url;a.download='animation.css';document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);
-showToast('Downloaded!')}
-
-function setSpeed(mult){
-state.speed=mult;
-renderSpeed();
-renderCss();applyAnimation()}
-
-function setContent(txt){
-state.content=txt;
-var pb=el('cagPbContent');
-if(pb)pb.textContent=txt}
-
-function setCssMode(mode){
-state.cssMode=mode;
-renderCssMode();
-renderCss()}
-
-function scrubFromEvent(e){
-var track=el('cagScrubberTrack');
-var r=track.getBoundingClientRect();
-var x=e.clientX!==undefined?e.clientX:e.touches[0].clientX;
-var pct=Math.max(0,Math.min(100,((x-r.left)/r.width)*100));
-el('cagScrubberFill').style.width=pct+'%';
-el('cagScrubberHandle').style.left=pct+'%';
-var dur=state.timing.duration/state.speed;
-var ct=(pct/100)*dur*1000;
-el('cagScrubberTime').textContent=(ct/1000).toFixed(1)+'s / '+dur.toFixed(1)+'s';
-el('cagScrubberPct').textContent=Math.round(pct)+'%';
-var pb=el('cagPreviewBox');
-if(pb&&pb.getAnimations){
-var anims=pb.getAnimations();
-if(anims&&anims.length){try{anims[0].currentTime=Math.min(ct,dur*1000-1)}catch(e){}}}}
-
-function encodeState(){
-try{
-var s={k:state.keyframes.map(function(kf){return{p:kf.pct,o:kf.props.opacity,tx:kf.props.translateX,ty:kf.props.translateY,r:kf.props.rotate,sx:kf.props.scaleX,sy:kf.props.scaleY,c:kf.props.bgColor,br:kf.props.borderRadius,f:kf.props.filter}}),t:{d:state.timing.duration,de:state.timing.delay,i:state.timing.iteration==='infinite'?-1:(parseInt(state.timing.iteration)||1),dir:state.timing.direction,fm:state.timing.fillMode,e:state.timing.easing,b:state.timing.bezier},bg:state.bg,ct:state.content};
-return btoa(JSON.stringify(s))}catch(e){return''}}
-
-function decodeFromHash(){
-try{
-var h=window.location.hash.replace('#','');
-if(!h)return;
-var s=JSON.parse(atob(h));
-if(!s.k||!s.t)return;
-state.keyframes=s.k.map(function(kf){return{pct:kf.p,props:{opacity:kf.o,translateX:kf.tx,translateY:kf.ty,rotate:kf.r,scaleX:kf.sx,scaleY:kf.sy,bgColor:kf.c,borderRadius:kf.br,filter:kf.f||''}}});
-state.timing={duration:s.t.d||1.5,delay:s.t.de||0,iteration:s.t.i===-1?'infinite':(s.t.i||1),direction:s.t.dir||'normal',fillMode:s.t.fm||'none',easing:s.t.e||'ease',bezier:s.t.b||null};
-state.bg=s.bg||'light';state.content=s.ct||'';
-state.playing=true;state.selectedKf=0;state.speed=1}catch(e){}}
-
-function copyLink(){
-var hash=encodeState();
-if(!hash){showToast('Could not encode');return}
-var url=window.location.href.split('#')[0]+'#'+hash;
-if(navigator.clipboard&&navigator.clipboard.writeText){
-  navigator.clipboard.writeText(url).then(function(){ showToast('Link copied!'); }).catch(function(){ showToast('Copy failed'); });
-}else{
-  showToast('Copy not supported');
-}
-}
-
-// Library
-function getLib(){try{var d=JSON.parse(localStorage.getItem('cag_library'));return Array.isArray(d)?d:[]}catch(e){return[]}}
-function saveLib(d){try{localStorage.setItem('cag_library',JSON.stringify(d.slice(0,20)))}catch(e){}}
-
-function saveToLib(){
-var lib=getLib();
-var name=prompt('Name this animation:','Animation '+(lib.length+1));
-if(!name)return;
-if(name.length>50)name=name.slice(0,50);
-var s={k:state.keyframes.map(function(kf){return{p:kf.pct,o:kf.props.opacity,tx:kf.props.translateX,ty:kf.props.translateY,r:kf.props.rotate,sx:kf.props.scaleX,sy:kf.props.scaleY,c:kf.props.bgColor,br:kf.props.borderRadius,f:kf.props.filter}}),t:{d:state.timing.duration,de:state.timing.delay,i:state.timing.iteration==='infinite'?-1:(parseInt(state.timing.iteration)||1),dir:state.timing.direction,fm:state.timing.fillMode,e:state.timing.easing,b:state.timing.bezier},bg:state.bg,ct:state.content};
-lib.push({name:name,data:s});
-saveLib(lib);
-renderLib();
-showToast('Saved!')}
-
-function loadFromLib(idx){
-var lib=getLib();
-if(!lib[idx])return;
-var s=lib[idx].data;
-if(!s.k||!s.t)return;
-state.keyframes=s.k.map(function(kf){return{pct:kf.p,props:{opacity:kf.o,translateX:kf.tx,translateY:kf.ty,rotate:kf.r,scaleX:kf.sx,scaleY:kf.sy,bgColor:kf.c,borderRadius:kf.br,filter:kf.f||''}}});
-state.timing={duration:s.t.d||1.5,delay:s.t.de||0,iteration:s.t.i===-1?'infinite':(s.t.i||1),direction:s.t.dir||'normal',fillMode:s.t.fm||'none',easing:s.t.e||'ease',bezier:s.t.b||null};
-state.bg=s.bg||'light';state.content=s.ct||'';
-state.playing=true;state.selectedKf=0;state.speed=1;
-el('cagPlayBtn').innerHTML='&#10074;&#10074; Pause';
-el('cagContentInput').value=state.content;
-renderAll()}
-
-function delFromLib(idx){
-var lib=getLib();
-if(idx<0||idx>=lib.length)return;
-lib.splice(idx,1);
-saveLib(lib);
-renderLib()}
-
-function renderLib(){
-var lib=getLib();
-var g=el('cagLibGallery');
-if(!lib.length){g.innerHTML='<div class="cag-lib-empty">No saved animations yet</div>';return}
-var h='';
-for(var i=0;i<lib.length;i++){
-h+='<div class="cag-lib-item" data-lib="'+i+'"><span class="lib-name">'+escAttr(lib[i].name||'Untitled')+'</span><span class="lib-del" data-del="'+i+'">&times;</span></div>'}
-g.innerHTML=h}
-
-function init(){
-decodeFromHash();
-el('cagContentInput').value=state.content;
-renderAll();
-
-el('cagTimelineTrack').addEventListener('click',function(e){
-var m=e.target.closest('.cag-marker');
-if(m&&!e.target.closest('.cag-del-marker')){selectKf(parseInt(m.dataset.index));return}
-if(e.target.closest('.cag-del-marker')){var di=parseInt(e.target.dataset.del);if(state.keyframes.length>2){state.selectedKf=di;delKeyframe()};return}
-var r=this.getBoundingClientRect();
-var pct=Math.max(0,Math.min(100,Math.round(((e.clientX-r.left)/r.width)*100)));
-var exists=false;for(var i=0;i<state.keyframes.length;i++){if(Math.abs(state.keyframes[i].pct-pct)<1){exists=true;selectKf(i);break}}
-if(!exists&&state.keyframes.length<6){addKeyframeAt(pct)}});
-
-function addKeyframeAt(pct){
-var s=state.keyframes.slice().sort(function(a,b){return a.pct-b.pct});
-var ref=s[0];
-var np={pct:pct,props:{opacity:ref.props.opacity,translateX:0,translateY:0,rotate:0,scaleX:1,scaleY:1,bgColor:ref.props.bgColor,borderRadius:ref.props.borderRadius,filter:''}};
-state.keyframes.push(np);selectKf(state.keyframes.length-1)}
-
-el('cagTimelineTrack').addEventListener('mousedown',function(e){
-var m=e.target.closest('.cag-marker');
-if(!m||e.target.closest('.cag-del-marker'))return;
-dragIdx=parseInt(m.dataset.index);e.preventDefault()});
-document.addEventListener('mousemove',function(e){
-if(dragIdx===null)return;
-var t=el('cagTimelineTrack');var r=t.getBoundingClientRect();
-var pct=Math.max(0,Math.min(100,Math.round(((e.clientX-r.left)/r.width)*100)));
-var s=state.keyframes.slice().sort(function(a,b){return a.pct-b.pct});
-var pos=s.indexOf(state.keyframes[dragIdx]);
-if(pos>0)pct=Math.max(pct,s[pos-1].pct+1);
-if(pos<s.length-1)pct=Math.min(pct,s[pos+1].pct-1);
-state.keyframes[dragIdx].pct=pct;renderOnDrag()});
-document.addEventListener('mouseup',function(){dragIdx=null});
-
-el('cagTimelineTrack').addEventListener('touchstart',function(e){
-var m=e.target.closest('.cag-marker');
-if(!m||e.target.closest('.cag-del-marker'))return;
-dragIdx=parseInt(m.dataset.index);e.preventDefault()},{passive:false});
-document.addEventListener('touchmove',function(e){
-if(dragIdx===null)return;
-var t=el('cagTimelineTrack');var r=t.getBoundingClientRect();
-var pct=Math.max(0,Math.min(100,Math.round(((e.touches[0].clientX-r.left)/r.width)*100)));
-var s=state.keyframes.slice().sort(function(a,b){return a.pct-b.pct});
-var pos=s.indexOf(state.keyframes[dragIdx]);
-if(pos>0)pct=Math.max(pct,s[pos-1].pct+1);
-if(pos<s.length-1)pct=Math.min(pct,s[pos+1].pct-1);
-state.keyframes[dragIdx].pct=pct;renderOnDrag()},{passive:true});
-document.addEventListener('touchend',function(){dragIdx=null});
-
-el('cagAddKf').addEventListener('click',addKeyframe);
-el('cagDelKf').addEventListener('click',delKeyframe);
-
-el('cagPropsContainer').addEventListener('input',function(e){
-if(e.target.classList.contains('cag-prop-slider')){updateProp(e.target.dataset.prop,parseFloat(e.target.value))}
-if(e.target.classList.contains('cag-prop-color')){updateProp('bgColor',e.target.value)}
-if(e.target.classList.contains('cag-prop-filter')){updateProp('filter',e.target.value)}});
-
-el('cagTimingContainer').addEventListener('input',function(e){
-if(e.target.classList.contains('cag-timing-num')){updateTiming(e.target.dataset.key,parseFloat(e.target.value)||e.target.value)}
-if(e.target.classList.contains('cag-cb-input')){if(!state.timing.bezier)state.timing.bezier={x1:.25,y1:.1,x2:.25,y2:1};state.timing.bezier[e.target.dataset.cb]=parseFloat(e.target.value);renderCss();applyAnimation()}
-if(e.target.id==='cagInfinite'){state.timing.iteration=e.target.checked?'infinite':1;renderCss();applyAnimation();var ni=el('cagTimingContainer').querySelector('.cag-timing-num[data-key="iteration"]');if(ni)ni.disabled=e.target.checked}});
-
-el('cagTimingContainer').addEventListener('change',function(e){
-if(e.target.classList.contains('cag-timing-sel')){
-var v=e.target.value;
-if(e.target.id==='cagEasingSel'){state.timing.easing=v;var cb=el('cagCbGrid');if(cb)cb.style.display=v==='cubic-bezier'?'grid':'none'}
-else{state.timing[e.target.dataset.key]=v}
-renderCss();applyAnimation()}
-if(e.target.classList.contains('cag-timing-num')&&e.target.dataset.key==='iteration'){if(!el('cagInfinite').checked)state.timing.iteration=parseInt(e.target.value)||1;renderCss();applyAnimation()}});
-
-el('cagPresets').addEventListener('click',function(e){
-var b=e.target.closest('[data-preset]');
-if(b)applyPreset(b.dataset.preset)});
-
-el('cagBgBtns').addEventListener('click',function(e){
-var b=e.target.closest('[data-bg]');
-if(b)setBg(b.dataset.bg)});
-
-el('cagSpeedRow').addEventListener('click',function(e){
-var b=e.target.closest('[data-speed]');
-if(b)setSpeed(parseFloat(b.dataset.speed))});
-
-el('cagPlayBtn').addEventListener('click',togglePlay);
-el('cagResetBtn').addEventListener('click',resetAnim);
-el('cagCopyCss').addEventListener('click',copyCss);
-el('cagDlCss').addEventListener('click',downloadCss);
-el('cagCopyLink').addEventListener('click',copyLink);
-el('cagSaveLib').addEventListener('click',saveToLib);
-el('cagClearLib').addEventListener('click',function(){if(confirm('Clear all saved animations?')){localStorage.removeItem('cag_library');renderLib();showToast('Cleared')}});
-el('cagContentInput').addEventListener('input',function(e){setContent(e.target.value)});
-
-el('cagCssModeRow').addEventListener('click',function(e){
-var b=e.target.closest('[data-cssmode]');
-if(b)setCssMode(b.dataset.cssmode)});
-
-el('cagLibGallery').addEventListener('click',function(e){
-var d=e.target.closest('[data-del]');
-if(d){e.stopPropagation();delFromLib(parseInt(d.dataset.del));return}
-var item=e.target.closest('.cag-lib-item');
-if(item)loadFromLib(parseInt(item.dataset.lib))});
-
-// Scrubber
-el('cagScrubberTrack').addEventListener('mousedown',function(e){
-scrubDrag=true;stopScrubUpdate();if(state.playing){state.playing=false;var pb=el('cagPreviewBox');if(pb)pb.style.animationPlayState='paused';el('cagPlayBtn').innerHTML='&#9654; Play'}
-scrubFromEvent(e)});
-document.addEventListener('mousemove',function(e){if(scrubDrag)scrubFromEvent(e)});
-document.addEventListener('mouseup',function(){scrubDrag=null});
-
-el('cagScrubberTrack').addEventListener('touchstart',function(e){
-scrubDrag=true;e.preventDefault();stopScrubUpdate();if(state.playing){state.playing=false;var pb=el('cagPreviewBox');if(pb)pb.style.animationPlayState='paused';el('cagPlayBtn').innerHTML='&#9654; Play'}
-scrubFromEvent(e)},{passive:false});
-document.addEventListener('touchmove',function(e){if(scrubDrag)scrubFromEvent(e)},{passive:true});
-document.addEventListener('touchend',function(){scrubDrag=null});
-
-if(state.playing)startScrubAnim();
-}
-
-init();
-return {
-  init: function() {
-    init();
+  var scrubRAF = null;
+  var toastTimer = null;
+  var presets = {
+    'Fade In': {
+      keyframes: [
+        { pct: 0, props: { opacity: 0, translateX: 0, translateY: 0, rotate: 0, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } },
+        { pct: 100, props: { opacity: 1, translateX: 0, translateY: 0, rotate: 0, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } }
+      ],
+      timing: { duration: 1.5, delay: 0, infinite: true, iterationCount: 1, direction: 'normal', fillMode: 'none', easing: 'ease', bezier: { x1: 0.25, y1: 0.1, x2: 0.25, y2: 1 } }
+    },
+    'Slide Up': {
+      keyframes: [
+        { pct: 0, props: { opacity: 0, translateX: 0, translateY: 50, rotate: 0, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } },
+        { pct: 100, props: { opacity: 1, translateX: 0, translateY: 0, rotate: 0, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } }
+      ],
+      timing: { duration: 1, delay: 0, infinite: true, iterationCount: 1, direction: 'normal', fillMode: 'none', easing: 'ease-out', bezier: { x1: 0.25, y1: 0.1, x2: 0.25, y2: 1 } }
+    },
+    'Bounce': {
+      keyframes: [
+        { pct: 0, props: { opacity: 1, translateX: 0, translateY: 0, rotate: 0, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } },
+        { pct: 20, props: { opacity: 1, translateX: 0, translateY: 0, rotate: 0, scaleX: 1.15, scaleY: 0.85, bgColor: '#6366f1', borderRadius: 8, filter: '' } },
+        { pct: 50, props: { opacity: 1, translateX: 0, translateY: -35, rotate: 0, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } },
+        { pct: 70, props: { opacity: 1, translateX: 0, translateY: -5, rotate: 0, scaleX: 1.05, scaleY: 0.95, bgColor: '#6366f1', borderRadius: 8, filter: '' } },
+        { pct: 100, props: { opacity: 1, translateX: 0, translateY: 0, rotate: 0, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } }
+      ],
+      timing: { duration: 1.2, delay: 0, infinite: true, iterationCount: 1, direction: 'normal', fillMode: 'none', easing: 'ease-out', bezier: { x1: 0.25, y1: 0.1, x2: 0.25, y2: 1 } }
+    },
+    'Pulse': {
+      keyframes: [
+        { pct: 0, props: { opacity: 1, translateX: 0, translateY: 0, rotate: 0, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } },
+        { pct: 50, props: { opacity: 0.7, translateX: 0, translateY: 0, rotate: 0, scaleX: 1.2, scaleY: 1.2, bgColor: '#6366f1', borderRadius: 8, filter: '' } },
+        { pct: 100, props: { opacity: 1, translateX: 0, translateY: 0, rotate: 0, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } }
+      ],
+      timing: { duration: 1.5, delay: 0, infinite: true, iterationCount: 1, direction: 'normal', fillMode: 'none', easing: 'ease-in-out', bezier: { x1: 0.25, y1: 0.1, x2: 0.25, y2: 1 } }
+    },
+    'Shake': {
+      keyframes: [
+        { pct: 0, props: { opacity: 1, translateX: 0, translateY: 0, rotate: 0, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } },
+        { pct: 15, props: { opacity: 1, translateX: -10, translateY: 0, rotate: 0, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } },
+        { pct: 30, props: { opacity: 1, translateX: 10, translateY: 0, rotate: 0, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } },
+        { pct: 45, props: { opacity: 1, translateX: -10, translateY: 0, rotate: 0, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } },
+        { pct: 60, props: { opacity: 1, translateX: 10, translateY: 0, rotate: 0, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } },
+        { pct: 100, props: { opacity: 1, translateX: 0, translateY: 0, rotate: 0, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } }
+      ],
+      timing: { duration: 0.8, delay: 0, infinite: true, iterationCount: 1, direction: 'normal', fillMode: 'none', easing: 'ease-in-out', bezier: { x1: 0.25, y1: 0.1, x2: 0.25, y2: 1 } }
+    },
+    'Spin': {
+      keyframes: [
+        { pct: 0, props: { opacity: 1, translateX: 0, translateY: 0, rotate: 0, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } },
+        { pct: 100, props: { opacity: 1, translateX: 0, translateY: 0, rotate: 360, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } }
+      ],
+      timing: { duration: 2, delay: 0, infinite: true, iterationCount: 1, direction: 'normal', fillMode: 'none', easing: 'linear', bezier: { x1: 0.25, y1: 0.1, x2: 0.25, y2: 1 } }
+    },
+    'Wiggle': {
+      keyframes: [
+        { pct: 0, props: { opacity: 1, translateX: 0, translateY: 0, rotate: 0, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } },
+        { pct: 20, props: { opacity: 1, translateX: 0, translateY: 0, rotate: -5, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } },
+        { pct: 40, props: { opacity: 1, translateX: 0, translateY: 0, rotate: 5, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } },
+        { pct: 60, props: { opacity: 1, translateX: 0, translateY: 0, rotate: -5, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } },
+        { pct: 80, props: { opacity: 1, translateX: 0, translateY: 0, rotate: 5, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } },
+        { pct: 100, props: { opacity: 1, translateX: 0, translateY: 0, rotate: 0, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } }
+      ],
+      timing: { duration: 1, delay: 0, infinite: true, iterationCount: 1, direction: 'normal', fillMode: 'none', easing: 'ease-in-out', bezier: { x1: 0.25, y1: 0.1, x2: 0.25, y2: 1 } }
+    },
+    'Flip': {
+      keyframes: [
+        { pct: 0, props: { opacity: 1, translateX: 0, translateY: 0, rotate: 0, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } },
+        { pct: 50, props: { opacity: 1, translateX: 0, translateY: 0, rotate: 180, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } },
+        { pct: 100, props: { opacity: 1, translateX: 0, translateY: 0, rotate: 360, scaleX: 1, scaleY: 1, bgColor: '#6366f1', borderRadius: 8, filter: '' } }
+      ],
+      timing: { duration: 1.5, delay: 0, infinite: true, iterationCount: 1, direction: 'normal', fillMode: 'none', easing: 'ease-in-out', bezier: { x1: 0.25, y1: 0.1, x2: 0.25, y2: 1 } }
+    }
+  };
+
+  function getLib() {
+    try {
+      var d = JSON.parse(localStorage.getItem('cag_library'));
+      return Array.isArray(d) ? d : [];
+    } catch (e) {
+      return [];
+    }
   }
-};
+
+  function saveLibStorage(d) {
+    try { localStorage.setItem('cag_library', JSON.stringify(d.slice(0, 20))); } catch (e) {}
+  }
+
+  return {
+    keyframes: JSON.parse(JSON.stringify(presets['Fade In'].keyframes)),
+    timing: {
+      duration: 1.5,
+      delay: 0,
+      infinite: true,
+      iterationCount: 1,
+      direction: 'normal',
+      fillMode: 'none',
+      easing: 'ease',
+      bezier: { x1: 0.25, y1: 0.1, x2: 0.25, y2: 1 }
+    },
+    bg: 'light',
+    playing: true,
+    selectedKf: 0,
+    speed: 1,
+    content: '',
+    cssMode: 'full',
+    dragIdx: null,
+    scrubDrag: false,
+    scrubPct: 0,
+    scrubTimeText: '0.0s / 1.5s',
+    libItems: [],
+    toastMsg: '',
+    toastVisible: false,
+
+    presetNames: Object.keys(presets),
+    cssModes: [
+      { id: 'full', label: 'Full CSS' },
+      { id: 'keyframes', label: 'Keyframes Only' },
+      { id: 'animation', label: 'Anim Only' }
+    ],
+    propSliders: [
+      { key: 'opacity', label: 'Opacity', min: 0, max: 1, step: 0.01 },
+      { key: 'translateX', label: 'Translate X', min: -200, max: 200, step: 1 },
+      { key: 'translateY', label: 'Translate Y', min: -200, max: 200, step: 1 },
+      { key: 'rotate', label: 'Rotate', min: -360, max: 360, step: 1 },
+      { key: 'scaleX', label: 'Scale X', min: 0, max: 3, step: 0.05 },
+      { key: 'scaleY', label: 'Scale Y', min: 0, max: 3, step: 0.05 },
+      { key: 'borderRadius', label: 'Radius', min: 0, max: 50, step: 1 }
+    ],
+
+    get sortedKeyframes() {
+      return this.keyframes
+        .map(function(kf, idx) { return { kf: kf, idx: idx }; })
+        .sort(function(a, b) { return a.kf.pct - b.kf.pct; });
+    },
+
+    get currentKfPct() {
+      var kf = this.keyframes[this.selectedKf];
+      return kf ? kf.pct : 0;
+    },
+
+    get animStr() {
+      var t = this.timing;
+      var effDur = Math.round(((parseFloat(t.duration) || 0.1) / this.speed) * 100) / 100;
+      var iter = t.infinite ? 'infinite' : (parseInt(t.iterationCount, 10) || 1);
+      var es = t.easing;
+      if (t.easing === 'cubic-bezier') {
+        var cb = t.bezier || { x1: 0.25, y1: 0.1, x2: 0.25, y2: 1 };
+        es = 'cubic-bezier(' + cb.x1 + ',' + cb.y1 + ',' + cb.x2 + ',' + cb.y2 + ')';
+      }
+      return 'cagAnim ' + effDur + 's ' + es + ' ' + (parseFloat(t.delay) || 0) + 's ' + iter + ' ' + t.direction + ' ' + t.fillMode;
+    },
+
+    get keyframesCss() {
+      var css = '@keyframes cagAnim {\n';
+      var s = this.sortedKeyframes;
+      for (var i = 0; i < s.length; i++) {
+        var kf = s[i].kf, p = kf.props;
+        css += '  ' + kf.pct + '% {\n';
+        css += '    opacity: ' + p.opacity + ';\n';
+        css += '    transform: translateX(' + p.translateX + 'px) translateY(' + p.translateY + 'px) rotate(' + p.rotate + 'deg) scaleX(' + p.scaleX + ') scaleY(' + p.scaleY + ');\n';
+        css += '    background-color: ' + p.bgColor + ';\n';
+        css += '    border-radius: ' + p.borderRadius + 'px;\n';
+        if (p.filter) css += '    filter: ' + p.filter + ';\n';
+        css += '  }\n';
+      }
+      css += '}';
+      return css;
+    },
+
+    get animStyleCss() {
+      var css = '@keyframes cagAnim {\n';
+      var s = this.sortedKeyframes;
+      for (var i = 0; i < s.length; i++) {
+        var kf = s[i].kf, p = kf.props;
+        css += kf.pct + '%{opacity:' + p.opacity + ';transform:translateX(' + p.translateX + 'px)translateY(' + p.translateY + 'px)rotate(' + p.rotate + 'deg)scaleX(' + p.scaleX + ')scaleY(' + p.scaleY + ');background-color:' + p.bgColor + ';border-radius:' + p.borderRadius + 'px;' + (p.filter ? 'filter:' + p.filter + ';' : '') + '}';
+      }
+      return css + '}';
+    },
+
+    get cssOutput() {
+      var out = '';
+      if (this.cssMode === 'full' || this.cssMode === 'keyframes') out += this.keyframesCss + '\n';
+      if (this.cssMode === 'full') out += '\n/* Apply it */\n.element {\n  animation: ' + this.animStr + ';\n}';
+      if (this.cssMode === 'animation') out += 'animation: ' + this.animStr + ';';
+      return out || '/* Select a CSS output mode */';
+    },
+
+    fmtVal: function(v, step) {
+      var n = parseFloat(v) || 0;
+      return step >= 1 ? Math.round(n) : Math.round(n * 100) / 100;
+    },
+
+    showToast: function(msg) {
+      var self = this;
+      self.toastMsg = msg;
+      self.toastVisible = true;
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(function() { self.toastVisible = false; }, 2000);
+    },
+
+    applyAnimation: function() {
+      var self = this;
+      this.$nextTick(function() {
+        var pb = self.$refs.previewBox;
+        if (!pb) return;
+        pb.style.animation = 'none';
+        void pb.offsetHeight;
+        pb.style.animation = self.animStr;
+        pb.style.animationPlayState = self.playing ? 'running' : 'paused';
+      });
+    },
+
+    onPropChange: function() {
+      this.applyAnimation();
+    },
+
+    onTimingChange: function() {
+      this.applyAnimation();
+    },
+
+    stopScrubUpdate: function() {
+      if (scrubRAF) { cancelAnimationFrame(scrubRAF); scrubRAF = null; }
+    },
+
+    renderScrubber: function() {
+      if (!this.playing) { this.stopScrubUpdate(); return; }
+      var pb = this.$refs.previewBox;
+      if (!pb) { this.stopScrubUpdate(); return; }
+      var anims = pb.getAnimations && pb.getAnimations();
+      if (anims && anims.length) {
+        var anim = anims[0];
+        if (anim && anim.effect) {
+          var ct = typeof anim.currentTime === 'number' ? anim.currentTime : 0;
+          var dur = anim.effect.getTiming().duration || 1500;
+          var pct = Math.min(100, (ct / dur) * 100);
+          this.scrubPct = pct;
+          this.scrubTimeText = (ct / 1000).toFixed(1) + 's / ' + (dur / 1000).toFixed(1) + 's';
+        }
+      }
+      var self = this;
+      scrubRAF = requestAnimationFrame(function() { self.renderScrubber(); });
+    },
+
+    startScrubAnim: function() {
+      this.stopScrubUpdate();
+      this.renderScrubber();
+    },
+
+    selectKf: function(idx) {
+      this.selectedKf = idx;
+    },
+
+    addKeyframeAt: function(pct) {
+      var s = this.sortedKeyframes;
+      var ref = s[0].kf;
+      this.keyframes.push({
+        pct: pct,
+        props: {
+          opacity: ref.props.opacity,
+          translateX: 0,
+          translateY: 0,
+          rotate: 0,
+          scaleX: 1,
+          scaleY: 1,
+          bgColor: ref.props.bgColor,
+          borderRadius: ref.props.borderRadius,
+          filter: ''
+        }
+      });
+      this.selectedKf = this.keyframes.length - 1;
+      this.applyAnimation();
+    },
+
+    addKeyframe: function() {
+      if (this.keyframes.length >= 6) return;
+      var pct = 50;
+      var s = this.sortedKeyframes;
+      for (var i = 0; i < s.length - 1; i++) {
+        if (s[i].kf.pct <= 50 && s[i + 1].kf.pct >= 50) {
+          pct = Math.round((s[i].kf.pct + s[i + 1].kf.pct) / 2);
+          break;
+        }
+      }
+      this.addKeyframeAt(pct);
+    },
+
+    delKeyframe: function(idx) {
+      if (this.keyframes.length <= 2) return;
+      var target = idx !== undefined ? idx : this.selectedKf;
+      if (target < 0 || target >= this.keyframes.length) target = 0;
+      this.keyframes.splice(target, 1);
+      if (this.selectedKf >= this.keyframes.length) this.selectedKf = this.keyframes.length - 1;
+      this.applyAnimation();
+    },
+
+    onTrackClick: function(e) {
+      if (this.dragIdx !== null) return;
+      var track = this.$refs.timelineTrack;
+      if (!track) return;
+      var r = track.getBoundingClientRect();
+      var pct = Math.max(0, Math.min(100, Math.round(((e.clientX - r.left) / r.width) * 100)));
+      for (var i = 0; i < this.keyframes.length; i++) {
+        if (Math.abs(this.keyframes[i].pct - pct) < 1) {
+          this.selectKf(i);
+          return;
+        }
+      }
+      if (this.keyframes.length < 6) this.addKeyframeAt(pct);
+    },
+
+    startMarkerDrag: function(idx) {
+      this.dragIdx = idx;
+    },
+
+    updateDraggedMarker: function(clientX) {
+      var track = this.$refs.timelineTrack;
+      if (!track || this.dragIdx === null) return;
+      var r = track.getBoundingClientRect();
+      if (!r.width) return;
+      var pct = Math.max(0, Math.min(100, Math.round(((clientX - r.left) / r.width) * 100)));
+      var s = this.sortedKeyframes;
+      var pos = -1;
+      for (var i = 0; i < s.length; i++) {
+        if (s[i].idx === this.dragIdx) { pos = i; break; }
+      }
+      if (pos > 0) pct = Math.max(pct, s[pos - 1].kf.pct + 1);
+      if (pos >= 0 && pos < s.length - 1) pct = Math.min(pct, s[pos + 1].kf.pct - 1);
+      this.keyframes[this.dragIdx].pct = pct;
+      this.applyAnimation();
+    },
+
+    scrubFromClientX: function(clientX) {
+      var track = this.$refs.scrubberTrack;
+      if (!track) return;
+      var r = track.getBoundingClientRect();
+      if (!r.width) return;
+      var pct = Math.max(0, Math.min(100, ((clientX - r.left) / r.width) * 100));
+      var dur = (parseFloat(this.timing.duration) || 1.5) / this.speed;
+      var ct = (pct / 100) * dur * 1000;
+      this.scrubPct = pct;
+      this.scrubTimeText = (ct / 1000).toFixed(1) + 's / ' + dur.toFixed(1) + 's';
+      var pb = this.$refs.previewBox;
+      if (pb && pb.getAnimations) {
+        var anims = pb.getAnimations();
+        if (anims && anims.length) {
+          try { anims[0].currentTime = Math.min(ct, dur * 1000 - 1); } catch (e) {}
+        }
+      }
+    },
+
+    startScrub: function(e) {
+      this.scrubDrag = true;
+      this.stopScrubUpdate();
+      if (this.playing) {
+        this.playing = false;
+        var pb = this.$refs.previewBox;
+        if (pb) pb.style.animationPlayState = 'paused';
+      }
+      var cx = e.clientX !== undefined ? e.clientX : (e.touches && e.touches[0] ? e.touches[0].clientX : 0);
+      this.scrubFromClientX(cx);
+    },
+
+    onWinMouseMove: function(e) {
+      if (this.dragIdx !== null) this.updateDraggedMarker(e.clientX);
+      if (this.scrubDrag) this.scrubFromClientX(e.clientX);
+    },
+
+    onWinTouchMove: function(e) {
+      if (!e.touches || !e.touches[0]) return;
+      if (this.dragIdx !== null) this.updateDraggedMarker(e.touches[0].clientX);
+      if (this.scrubDrag) this.scrubFromClientX(e.touches[0].clientX);
+    },
+
+    onWinUp: function() {
+      this.dragIdx = null;
+      this.scrubDrag = false;
+    },
+
+    applyPreset: function(name) {
+      var p = presets[name];
+      if (!p) return;
+      this.keyframes = JSON.parse(JSON.stringify(p.keyframes));
+      this.timing = JSON.parse(JSON.stringify(p.timing));
+      this.speed = 1;
+      this.selectedKf = 0;
+      this.playing = true;
+      this.applyAnimation();
+      this.startScrubAnim();
+    },
+
+    setSpeed: function(mult) {
+      this.speed = mult;
+      this.applyAnimation();
+    },
+
+    togglePlay: function() {
+      this.playing = !this.playing;
+      var pb = this.$refs.previewBox;
+      if (pb) pb.style.animationPlayState = this.playing ? 'running' : 'paused';
+      if (this.playing) this.startScrubAnim();
+      else this.stopScrubUpdate();
+    },
+
+    resetAnim: function() {
+      this.playing = true;
+      this.applyAnimation();
+      this.startScrubAnim();
+    },
+
+    copyCss: function() {
+      var self = this;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(self.cssOutput).then(function() { self.showToast('Copied!'); }).catch(function() { self.showToast('Copy failed'); });
+      } else {
+        self.showToast('Copy not supported');
+      }
+    },
+
+    downloadCss: function() {
+      var blob = new Blob([this.cssOutput], { type: 'text/css' });
+      var url = URL.createObjectURL(blob);
+      var a = this.$refs.dlLink;
+      if (a) {
+        a.href = url;
+        a.download = 'animation.css';
+        a.click();
+      }
+      URL.revokeObjectURL(url);
+      this.showToast('Downloaded!');
+    },
+
+    encodeState: function() {
+      try {
+        var s = {
+          k: this.keyframes.map(function(kf) {
+            return {
+              p: kf.pct, o: kf.props.opacity, tx: kf.props.translateX, ty: kf.props.translateY,
+              r: kf.props.rotate, sx: kf.props.scaleX, sy: kf.props.scaleY,
+              c: kf.props.bgColor, br: kf.props.borderRadius, f: kf.props.filter
+            };
+          }),
+          t: {
+            d: this.timing.duration, de: this.timing.delay,
+            i: this.timing.infinite ? -1 : (parseInt(this.timing.iterationCount, 10) || 1),
+            dir: this.timing.direction, fm: this.timing.fillMode,
+            e: this.timing.easing, b: this.timing.bezier
+          },
+          bg: this.bg,
+          ct: this.content
+        };
+        return btoa(JSON.stringify(s));
+      } catch (e) {
+        return '';
+      }
+    },
+
+    applySerializedState: function(s) {
+      if (!s || !s.k || !s.t) return;
+      this.keyframes = s.k.map(function(kf) {
+        return {
+          pct: kf.p,
+          props: {
+            opacity: kf.o, translateX: kf.tx, translateY: kf.ty, rotate: kf.r,
+            scaleX: kf.sx, scaleY: kf.sy, bgColor: kf.c, borderRadius: kf.br, filter: kf.f || ''
+          }
+        };
+      });
+      var inf = s.t.i === -1;
+      this.timing = {
+        duration: s.t.d || 1.5,
+        delay: s.t.de || 0,
+        infinite: inf,
+        iterationCount: inf ? 1 : (s.t.i || 1),
+        direction: s.t.dir || 'normal',
+        fillMode: s.t.fm || 'none',
+        easing: s.t.e || 'ease',
+        bezier: s.t.b || { x1: 0.25, y1: 0.1, x2: 0.25, y2: 1 }
+      };
+      this.bg = s.bg || 'light';
+      this.content = s.ct || '';
+      this.playing = true;
+      this.selectedKf = 0;
+      this.speed = 1;
+    },
+
+    copyLink: function() {
+      var hash = this.encodeState();
+      if (!hash) { this.showToast('Could not encode'); return; }
+      var url = window.location.href.split('#')[0] + '#' + hash;
+      var self = this;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(function() { self.showToast('Link copied!'); }).catch(function() { self.showToast('Copy failed'); });
+      } else {
+        self.showToast('Copy not supported');
+      }
+    },
+
+    saveToLib: function() {
+      var lib = getLib();
+      var name = prompt('Name this animation:', 'Animation ' + (lib.length + 1));
+      if (!name) return;
+      if (name.length > 50) name = name.slice(0, 50);
+      var encoded = this.encodeState();
+      if (!encoded) return;
+      lib.push({ name: name, data: JSON.parse(atob(encoded)) });
+      saveLibStorage(lib);
+      this.libItems = getLib();
+      this.showToast('Saved!');
+    },
+
+    loadFromLib: function(idx) {
+      var item = this.libItems[idx];
+      if (!item || !item.data) return;
+      this.applySerializedState(item.data);
+      this.applyAnimation();
+      this.startScrubAnim();
+    },
+
+    delFromLib: function(idx) {
+      var lib = getLib();
+      if (idx < 0 || idx >= lib.length) return;
+      lib.splice(idx, 1);
+      saveLibStorage(lib);
+      this.libItems = getLib();
+    },
+
+    clearLib: function() {
+      if (confirm('Clear all saved animations?')) {
+        try { localStorage.removeItem('cag_library'); } catch (e) {}
+        this.libItems = [];
+        this.showToast('Cleared');
+      }
+    },
+
+    init: function() {
+      this.libItems = getLib();
+      try {
+        var h = window.location.hash.replace('#', '');
+        if (h) {
+          var s = JSON.parse(atob(h));
+          this.applySerializedState(s);
+        }
+      } catch (e) {}
+      this.applyAnimation();
+      if (this.playing) this.startScrubAnim();
+    }
+  };
 };
 </script>
 {% endblock %}

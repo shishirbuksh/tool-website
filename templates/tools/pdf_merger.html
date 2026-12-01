@@ -109,853 +109,883 @@
 {% block content %}
 {{ tool_hero_section("file-text", "Productivity & Utilities", "PDF Merger", "MERGE", seo_data.description if seo_data else "Combine multiple PDF files into a single document. Select page ranges, rotate pages, and drag to reorder — no upload, no sign-up, completely private.") }}
 <div x-data="pdfMerger()" class="container-site px-4 pb-24">
-<div id="pmToast" class="pm-toast" role="status" aria-live="polite" aria-atomic="true"></div>
+<a x-ref="dlLink" hidden></a>
+<div id="pmToast" class="pm-toast" :class="{ show: toastVisible }" x-text="toastMsg" role="status" aria-live="polite" aria-atomic="true"></div>
 <div class="flex flex-col lg:flex-row gap-6 reveal" style="animation-delay:0.2s">
 <div class="w-full lg:w-2/5">
 <div class="pm-card">
-<div id="pmDropzone" class="pm-dropzone" role="button" tabindex="0" aria-label="Drop PDF files here or click to upload">
+<div id="pmDropzone" class="pm-dropzone" :class="{ dragover: dropHover }" role="button" tabindex="0" aria-label="Drop PDF files here or click to upload" @click="$refs.fileInput.click()" @keydown.enter.prevent="$refs.fileInput.click()" @keydown.space.prevent="$refs.fileInput.click()" @dragover.prevent="dropHover = true" @dragleave="dropHover = false" @drop.prevent="onDropFiles($event)">
 <svg class="pm-dz-icon" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M8 11l4 4 4-4"/><path d="M3 16v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/></svg>
 <div class="pm-dz-text">Drop PDF files here or click to browse</div>
 <div class="pm-dz-hint">Select multiple PDF files to merge</div>
 </div>
-<input type="file" id="pmFileInput" accept=".pdf,application/pdf" multiple style="display:none" aria-hidden="true">
+<input type="file" x-ref="fileInput" id="pmFileInput" accept=".pdf,application/pdf" multiple style="display:none" aria-hidden="true" @change="onFileInput($event)">
 </div>
-<div id="pmStats" class="pm-card mt-4" style="display:none">
+<div id="pmStats" class="pm-card mt-4" x-show="files.length > 0">
 <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2"><svg class="w-4 h-4" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg> Summary</h2>
 <div class="pm-stats">
-<div class="pm-stat"><span>Files</span><span class="pm-stat-val" id="pmFileCount">0</span></div>
-<div class="pm-stat"><span>Total Pages</span><span class="pm-stat-val" id="pmTotalPages">0</span></div>
-<div class="pm-stat"><span>Total Size</span><span class="pm-stat-val" id="pmTotalSize">0 B</span></div>
+<div class="pm-stat"><span>Files</span><span class="pm-stat-val" id="pmFileCount" x-text="files.length">0</span></div>
+<div class="pm-stat"><span>Total Pages</span><span class="pm-stat-val" id="pmTotalPages" x-text="totalPages">0</span></div>
+<div class="pm-stat"><span>Total Size</span><span class="pm-stat-val" id="pmTotalSize" x-text="formatSize(totalBytes)">0 B</span></div>
 </div>
 </div>
-<div id="pmOutputMeta" class="pm-card mt-4" style="display:none">
+<div id="pmOutputMeta" class="pm-card mt-4" x-show="files.length > 0">
 <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2"><svg class="w-4 h-4" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg> Output Settings</h2>
 <div class="pm-meta-grid">
-<div><label class="pm-label" for="pmOutTitle">Title</label><input type="text" id="pmOutTitle" class="pm-meta-input" placeholder="Document title"></div>
-<div><label class="pm-label" for="pmOutAuthor">Author</label><input type="text" id="pmOutAuthor" class="pm-meta-input" placeholder="Author name"></div>
-<div class="pm-meta-full"><label class="pm-label" for="pmOutSubject">Subject</label><input type="text" id="pmOutSubject" class="pm-meta-input" placeholder="Document subject"></div>
-<div class="pm-meta-full"><label class="pm-label" for="pmOutKeywords">Keywords</label><input type="text" id="pmOutKeywords" class="pm-meta-input" placeholder="keyword1, keyword2"></div>
+<div><label class="pm-label" for="pmOutTitle">Title</label><input type="text" id="pmOutTitle" x-model="outTitle" class="pm-meta-input" placeholder="Document title"></div>
+<div><label class="pm-label" for="pmOutAuthor">Author</label><input type="text" id="pmOutAuthor" x-model="outAuthor" class="pm-meta-input" placeholder="Author name"></div>
+<div class="pm-meta-full"><label class="pm-label" for="pmOutSubject">Subject</label><input type="text" id="pmOutSubject" x-model="outSubject" class="pm-meta-input" placeholder="Document subject"></div>
+<div class="pm-meta-full"><label class="pm-label" for="pmOutKeywords">Keywords</label><input type="text" id="pmOutKeywords" x-model="outKeywords" class="pm-meta-input" placeholder="keyword1, keyword2"></div>
 </div>
 <div class="pm-out-toggles">
-<label class="pm-out-toggle"><input type="checkbox" id="pmAddPageNums"> <span>Add page numbers</span></label>
-<label class="pm-out-toggle"><input type="checkbox" id="pmAddWatermark"> <span>Add watermark text</span></label>
-<div class="pm-wm-input" id="pmWmInput"><label class="pm-label" for="pmWmText">Watermark Text</label><input type="text" id="pmWmText" class="pm-meta-input" placeholder="DRAFT" value="DRAFT"></div>
-<label class="pm-out-toggle"><input type="checkbox" id="pmBlankBetween"> <span>Insert blank page between files</span></label>
-<label class="pm-out-toggle"><input type="checkbox" id="pmStartOdd"> <span>Start each file on an odd page</span></label>
+<label class="pm-out-toggle"><input type="checkbox" id="pmAddPageNums" x-model="addPageNums"> <span>Add page numbers</span></label>
+<label class="pm-out-toggle"><input type="checkbox" id="pmAddWatermark" x-model="addWatermark"> <span>Add watermark text</span></label>
+<div class="pm-wm-input" :class="{ show: addWatermark }" id="pmWmInput"><label class="pm-label" for="pmWmText">Watermark Text</label><input type="text" id="pmWmText" x-model="wmText" class="pm-meta-input" placeholder="DRAFT"></div>
+<label class="pm-out-toggle"><input type="checkbox" id="pmBlankBetween" x-model="blankBetween"> <span>Insert blank page between files</span></label>
+<label class="pm-out-toggle"><input type="checkbox" id="pmStartOdd" x-model="startOdd"> <span>Start each file on an odd page</span></label>
 </div>
 </div>
 <div id="pmSessions" class="pm-card mt-4">
 <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2"><svg class="w-4 h-4" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/></svg> Sessions</h2>
-<button type="button" id="pmSaveSessionBtn" class="pm-sec" style="width:100%;margin-bottom:8px">Save Current Session</button>
-<div id="pmSessionList" class="pm-session-list"><div class="pm-empty" style="padding:8px;font-size:.55rem">No saved sessions</div></div>
+<button type="button" id="pmSaveSessionBtn" class="pm-sec" style="width:100%;margin-bottom:8px" @click="saveSession()">Save Current Session</button>
+<div id="pmSessionList" class="pm-session-list">
+<template x-if="sessions.length === 0">
+<div class="pm-empty" style="padding:8px;font-size:.55rem">No saved sessions</div>
+</template>
+<template x-for="(s, sIdx) in sessions" :key="'sess-' + sIdx">
+<div class="pm-session-item" role="button" tabindex="0" @click="loadSession(sIdx)" @keydown.enter.prevent="loadSession(sIdx)" @keydown.space.prevent="loadSession(sIdx)">
+<span class="pm-session-name" x-text="s.name + ' (' + s.files.length + ' files)'"></span>
+<button type="button" class="pm-session-del" aria-label="Delete session" @click.stop="deleteSession(sIdx)">&times;</button>
+</div>
+</template>
+</div>
 </div>
 <div id="pmHistory" class="pm-card mt-4">
 <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2"><svg class="w-4 h-4" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Merge History</h2>
-<div id="pmHistList" class="pm-hist-list"></div>
-<button type="button" id="pmHistClearBtn" class="pm-sec" style="margin-top:8px;width:100%">Clear History</button>
+<div id="pmHistList" class="pm-hist-list">
+<template x-if="history.length === 0">
+<div class="pm-empty" style="padding:8px;font-size:.55rem">No merge history yet</div>
+</template>
+<template x-for="(hItem, hIdx) in history" :key="'hist-' + hIdx">
+<div class="pm-hist-item">
+<div class="pm-hist-files" x-text="hItem.filesText"></div>
+<div class="pm-hist-meta" x-text="hItem.pages + ' pages, ' + formatSize(hItem.mergedSize)"></div>
+<div class="pm-hist-date" x-text="hItem.dateStr"></div>
+</div>
+</template>
+</div>
+<button type="button" id="pmHistClearBtn" class="pm-sec" style="margin-top:8px;width:100%" @click="clearHistory()">Clear History</button>
 </div>
 </div>
 <div class="w-full lg:w-3/5">
 <div class="pm-card">
 <div class="pm-top-bar">
 <h2 class="text-sm font-black uppercase tracking-widest flex-1">Files</h2>
-<button type="button" id="pmMergeBtn" class="pm-pri" disabled>Merge PDFs</button>
-<button type="button" id="pmClearBtn" class="pm-sec" disabled>Clear All</button>
+<button type="button" id="pmMergeBtn" class="pm-pri" :disabled="merging || readyCount < 2" @click="mergePdfs()">Merge PDFs</button>
+<button type="button" id="pmClearBtn" class="pm-sec" :disabled="files.length === 0" @click="clearAll()">Clear All</button>
 </div>
-<div id="pmProgressWrap" class="pm-progress-wrap" style="display:none"><div id="pmProgressBar" class="pm-progress-bar" role="progressbar" aria-label="PDF merge progress" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div></div>
-<div id="pmFileList" class="pm-file-list"></div>
-<div id="pmEmpty" class="pm-empty">Drop PDF files above to get started.</div>
-<div id="pmResult" style="display:none" aria-live="polite"></div>
+<div id="pmProgressWrap" class="pm-progress-wrap" x-show="progressVisible">
+<div id="pmProgressBar" class="pm-progress-bar" :class="{ active: progressPct < 100 }" :style="'width:' + progressPct + '%'" role="progressbar" aria-label="PDF merge progress" :aria-valuenow="progressPct" aria-valuemin="0" aria-valuemax="100"></div>
+</div>
+<div id="pmFileList" class="pm-file-list" x-show="files.length > 0">
+<template x-for="(f, idx) in files" :key="f.id">
+<div class="pm-file-item" :class="{ missing: f.status === 'missing', dragging: dragIndex === idx, 'drag-over': dragOverIndex === idx && dragIndex !== idx }" :draggable="f.status !== 'missing'" @dragstart="onItemDragStart(idx, $event)" @dragend="onItemDragEnd()" @dragover.prevent="onItemDragOver(idx, $event)" @drop.prevent="onItemDrop(idx, $event)">
+<div class="pm-file-item-header" role="button" tabindex="0" :aria-expanded="f.expanded ? 'true' : 'false'" @click="toggleExpand(idx)" @keydown.enter.prevent="toggleExpand(idx)" @keydown.space.prevent="toggleExpand(idx)">
+<span class="pm-file-arrow" :class="{ open: f.expanded }" x-text="f.expanded ? '▼' : '▶'">▶</span>
+<svg class="pm-file-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+<span class="pm-file-name" :class="{ missing: f.status === 'missing' }" :title="f.name" x-text="f.name"></span>
+<span class="pm-file-meta" x-text="fileMetaText(f)"></span>
+<span class="pm-file-status" :class="'pm-file-status-' + (f.status || 'loaded')" x-text="fileStatusLabel(f.status)"></span>
+<button type="button" class="pm-sec" style="padding:2px 6px;font-size:.5rem" x-show="idx > 0 && f.status !== 'missing'" :aria-label="'Move ' + f.name + ' up'" @click.stop="moveFile(idx, -1)">&uarr;</button>
+<button type="button" class="pm-sec" style="padding:2px 6px;font-size:.5rem" x-show="idx < files.length - 1 && f.status !== 'missing'" :aria-label="'Move ' + f.name + ' down'" @click.stop="moveFile(idx, 1)">&darr;</button>
+<button type="button" class="pm-file-remove" :aria-label="'Remove ' + f.name" @click.stop="removeFile(idx)">&times;</button>
+</div>
+<div class="pm-file-item-body" :class="{ show: f.expanded }">
+<div class="pm-body-row">
+<input type="text" class="pm-range-input" placeholder="All pages" x-model="f.pageRange" @input="onRangeInput(idx)" title="Enter page ranges like 1-3, 5, 7-9" :aria-label="'Page range for ' + f.name" :aria-describedby="'pmRangeHint_' + f.id">
+<select class="pm-rotate-select" x-model.number="f.rotation" :aria-label="'Rotate ' + f.name">
+<option value="0" :selected="f.rotation === 0">0&deg;</option>
+<option value="90" :selected="f.rotation === 90">&nbsp;90&deg;</option>
+<option value="180" :selected="f.rotation === 180">&nbsp;180&deg;</option>
+<option value="270" :selected="f.rotation === 270">&nbsp;270&deg;</option>
+</select>
+</div>
+<div class="pm-range-hint" :id="'pmRangeHint_' + f.id">Leave empty for all pages. Example: 1-3, 5, 7-9</div>
+<div class="pm-thumb-grid">
+<div class="pm-thumb-load" x-show="f.thumbState === 'loading'">Loading previews...</div>
+<div class="pm-thumb-err" x-show="f.thumbState === 'error'">Preview not available</div>
+<div class="pm-thumb-actions" x-show="f.thumbState === 'ready'">
+<button type="button" class="pm-thumb-act-btn" @click="selectAllThumbnails(idx, true)">Select All</button>
+<button type="button" class="pm-thumb-act-btn" @click="selectAllThumbnails(idx, false)">None</button>
+</div>
+<template x-for="pageNum in f.thumbPages" :key="f.id + '-' + f.binToken + '-' + pageNum">
+<div class="pm-thumb-item" :class="{ selected: isPageSelected(f, pageNum - 1), dimmed: !isPageSelected(f, pageNum - 1) }">
+<input type="checkbox" class="pm-thumb-cb" :checked="isPageSelected(f, pageNum - 1)" :aria-label="'Select page ' + pageNum" @change="togglePageSelection(idx, pageNum - 1, $event.target.checked)">
+<canvas x-init="$nextTick(() => drawThumbPage(f, pageNum, $el))"></canvas>
+<div class="pm-thumb-num" x-text="pageNum"></div>
+</div>
+</template>
+<div class="pm-thumb-item" style="display:flex;align-items:center;justify-content:center;font-size:.5rem;font-weight:700;opacity:.4;padding:12px" x-show="f.thumbState === 'ready' && f.thumbMore > 0" x-text="'+' + f.thumbMore + ' more'"></div>
+</div>
+<div class="pm-page-info" x-show="f.pages > 0" x-text="pageInfoText(f)"></div>
+</div>
+</div>
+</template>
+</div>
+<div id="pmEmpty" class="pm-empty" x-show="files.length === 0">Drop PDF files above to get started.</div>
+<div id="pmResult" x-show="resultType !== ''" aria-live="polite">
+<template x-if="resultType === 'success'">
+<div>
+<div class="pm-success" x-text="resultMsg"></div>
+<div class="pm-result-actions">
+<button type="button" class="pm-pri" @click="downloadMerged()">Download Merged PDF</button>
+<button type="button" class="pm-sec" :disabled="splitting" x-text="splitting ? 'Splitting...' : 'Split into Pages (ZIP)'" @click="splitMerged()">Split into Pages (ZIP)</button>
+</div>
+</div>
+</template>
+<template x-if="resultType === 'error'">
+<div class="pm-error" role="alert" x-text="resultMsg"></div>
+</template>
+</div>
 </div>
 </div>
 </div>
 </div>
 <script nonce="{{ nonce }}">
 window.pdfMerger = function() {
+  if (typeof pdfjsLib !== 'undefined') {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
 
-if(typeof pdfjsLib!=='undefined')pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-var dropzone=document.getElementById('pmDropzone'),
-  fileInput=document.getElementById('pmFileInput'),
-  toastEl=document.getElementById('pmToast'),
-  fileListEl=document.getElementById('pmFileList'),
-  emptyEl=document.getElementById('pmEmpty'),
-  mergeBtn=document.getElementById('pmMergeBtn'),
-  clearBtn=document.getElementById('pmClearBtn'),
-  progressWrap=document.getElementById('pmProgressWrap'),
-  progressBar=document.getElementById('pmProgressBar'),
-  resultEl=document.getElementById('pmResult'),
-  statsEl=document.getElementById('pmStats'),
-  fileCountEl=document.getElementById('pmFileCount'),
-  totalPagesEl=document.getElementById('pmTotalPages'),
-  totalSizeEl=document.getElementById('pmTotalSize'),
-  saveSessionBtn=document.getElementById('pmSaveSessionBtn'),
-  sessionListEl=document.getElementById('pmSessionList'),
-  histListEl=document.getElementById('pmHistList'),
-  histClearBtn=document.getElementById('pmHistClearBtn'),
-  outputMetaEl=document.getElementById('pmOutputMeta'),
-  pmOutTitle=document.getElementById('pmOutTitle'),
-  pmOutAuthor=document.getElementById('pmOutAuthor'),
-  pmOutSubject=document.getElementById('pmOutSubject'),
-  pmOutKeywords=document.getElementById('pmOutKeywords'),
-  pmAddPageNums=document.getElementById('pmAddPageNums'),
-  pmAddWatermark=document.getElementById('pmAddWatermark'),
-  pmWmText=document.getElementById('pmWmText'),
-  pmWmInput=document.getElementById('pmWmInput'),
-  pmBlankBetween=document.getElementById('pmBlankBetween'),
-  pmStartOdd=document.getElementById('pmStartOdd');
+  var MAX_THUMBS = 20, MAX_HIST = 20, MAX_SESS = 20, MAX_FILE_SIZE = 100 * 1024 * 1024, BLANK_PAGE_SIZE = [612, 792];
+  var TOAST_DURATION = 2200, BLOB_REVOKE_DELAY = 2000;
 
-var files=[], dragIndex=null, lastDragOverItem=null, pendingFiles={};
-var mergedResultBytes=null;
-var MAX_THUMBS=20, MAX_HIST=20, MAX_SESS=20, MAX_FILE_SIZE=100*1024*1024, BLANK_PAGE_SIZE=[612,792];
-var TOAST_DURATION=2200, BLOB_REVOKE_DELAY=2000;
+  var nextFileId = 1;
+  var nextToken = 1;
+  var binaryStore = {};
+  var pendingFiles = {};
+  var mergedResultBytes = null;
+  var toastTimer = null;
 
-function toast(m){toastEl.textContent=m;toastEl.classList.add('show');clearTimeout(toastEl._t);toastEl._t=setTimeout(function(){toastEl.classList.remove('show')},TOAST_DURATION)}
-
-function resetResult(){
-  resultEl.style.display='none';
-  mergedResultBytes=null;
-  renderFileList()
-}
-
-function formatSize(bytes){
-  if(bytes<1024)return bytes+' B';
-  if(bytes<1048576)return (bytes/1024).toFixed(1)+' KB';
-  return (bytes/1048576).toFixed(1)+' MB'
-}
-
-function escapeHtml(str){
-  if(str===null||str===undefined)return'';
-  return String(str).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/'/g,'&#39;')
-}
-
-function showProgress(pct){
-  progressWrap.style.display='';
-  progressBar.style.width=pct+'%';
-  progressBar.classList.toggle('active',pct<100);
-  progressBar.setAttribute('aria-valuenow',pct)
-}
-
-function hideProgress(){
-  progressWrap.style.display='none';
-  progressBar.style.width='0%';
-  progressBar.classList.remove('active')
-}
-
-function parsePageRange(str, totalPages){
-  if(!str||!str.trim()||str.trim()==='all')return null;
-  var parts=str.split(',').map(function(s){return s.trim()});
-  var indices=[];
-  for(var i=0;i<parts.length;i++){
-    var p=parts[i];
-    var rangeMatch=p.match(/^(\d+)\s*-\s*(\d+)$/);
-    if(rangeMatch){
-      var start=parseInt(rangeMatch[1],10);
-      var end=parseInt(rangeMatch[2],10);
-      if(start<1||end<1)continue;
-      var from=Math.min(start,end);
-      var to=Math.max(start,end);
-      for(var j=from;j<=to;j++)indices.push(j)
-    }else{
-      var single=parseInt(p,10);
-      if(!isNaN(single)&&single>=1)indices.push(single)
+  function formatDateStr(ts) {
+    try {
+      var d = new Date(ts);
+      return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    } catch (e) {
+      return '';
     }
   }
-  if(indices.length===0)return null;
-  var unique=[];
-  for(var i=0;i<indices.length;i++){
-    if(unique.indexOf(indices[i])===-1)unique.push(indices[i])
-  }
-  unique.sort(function(a,b){return a-b});
-  var zeroBased=[];
-  for(var i=0;i<unique.length;i++){
-    if(unique[i]<=totalPages)zeroBased.push(unique[i]-1)
-  }
-  return zeroBased.length>0?zeroBased:null
-}
 
-function updateStats(){
-  var count=files.length;
-  var totalPages=0;
-  var totalBytes=0;
-  for(var i=0;i<files.length;i++){
-    if(files[i].pages)totalPages+=files[i].pages;
-    if(files[i].bytes)totalBytes+=files[i].bytes.length
-  }
-  if(count>0){
-    statsEl.style.display='';
-    fileCountEl.textContent=count;
-    totalPagesEl.textContent=totalPages;
-    totalSizeEl.textContent=formatSize(totalBytes)
-  }else{
-    statsEl.style.display='none'
-  }
-  var ready=0;
-  for(var i=0;i<files.length;i++){if(files[i].status==='loaded')ready++}
-  mergeBtn.disabled=ready<2;
-  clearBtn.disabled=count===0;
-  outputMetaEl.style.display=count>0?'':'none'
-}
-
-function renderFileList(){
-  fileListEl.innerHTML='';
-  if(files.length===0){
-    emptyEl.style.display='';
-    updateStats();
-    return
-  }
-  emptyEl.style.display='none';
-  for(var i=0;i<files.length;i++){
-    var f=files[i];
-    var item=document.createElement('div');
-    item.className='pm-file-item'+(f.status==='missing'?' missing':'');
-    item.draggable=f.status!=='missing';
-    item.dataset.index=i;
-    var statusClass='pm-file-status-'+(f.status||'loaded');
-    var arrow=f.expanded?'&#9660;':'&#9654;';
-    var nameClass=f.status==='missing'?'pm-file-name missing':'pm-file-name';
-    var thumbId='pmThumbGrid_'+i;
-    var pageInfoId='pmPageInfo_'+i;
-    var canUp=i>0&&f.status!=='missing';
-    var canDn=i<files.length-1&&f.status!=='missing';
-    var rangeLabel='Page range for '+f.name;
-    var rotateLabel='Rotate '+f.name;
-    item.innerHTML='<div class="pm-file-item-header" data-action="toggle" role="button" tabindex="0" aria-expanded="'+(f.expanded?'true':'false')+'"><span class="pm-file-arrow'+(f.expanded?' open':'')+'">'+arrow+'</span><svg class="pm-file-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg><span class="'+nameClass+'" title="'+escapeHtml(f.name)+'">'+escapeHtml(f.name)+'</span><span class="pm-file-meta">'+(f.pages&&f.status!=='missing'?f.pages+' page'+(f.pages!==1?'s':'')+', ':'')+formatSize(f.size)+'</span><span class="pm-file-status '+statusClass+'">'+(f.status==='missing'?'Missing':f.status==='loaded'?'Loaded':f.status==='loading'?'Loading':'Error')+'</span>'+(canUp?'<button type="button" class="pm-sec" style="padding:2px 6px;font-size:.5rem" data-action="move-up" aria-label="Move '+escapeHtml(f.name)+' up">&uarr;</button>':'')+(canDn?'<button type="button" class="pm-sec" style="padding:2px 6px;font-size:.5rem" data-action="move-dn" aria-label="Move '+escapeHtml(f.name)+' down">&darr;</button>':'')+'<button type="button" class="pm-file-remove" data-action="remove" aria-label="Remove '+escapeHtml(f.name)+'">&times;</button></div><div class="pm-file-item-body'+(f.expanded?' show':'')+'"><div class="pm-body-row"><input type="text" class="pm-range-input" placeholder="All pages" value="'+escapeHtml(f.pageRange||'')+'" data-index="'+i+'" title="Enter page ranges like 1-3, 5, 7-9" aria-label="'+escapeHtml(rangeLabel)+'" aria-describedby="pmRangeHint_'+i+'"><select class="pm-rotate-select" data-index="'+i+'" aria-label="'+escapeHtml(rotateLabel)+'"><option value="0"'+(f.rotation===0?' selected':'')+'>0&deg;</option><option value="90"'+(f.rotation===90?' selected':'')+'>&nbsp;90&deg;</option><option value="180"'+(f.rotation===180?' selected':'')+'>&nbsp;180&deg;</option><option value="270"'+(f.rotation===270?' selected':'')+'>&nbsp;270&deg;</option></select></div><div class="pm-range-hint" id="pmRangeHint_'+i+'">Leave empty for all pages. Example: 1-3, 5, 7-9</div><div class="pm-thumb-grid" id="'+thumbId+'"></div><div class="pm-page-info" id="'+pageInfoId+'"></div></div>';
-    fileListEl.appendChild(item)
-  }
-  updateStats();
-  for(var i=0;i<files.length;i++){if(files[i].expanded)renderFileThumbnails(i)}
-}
-
-fileListEl.addEventListener('click',function(e){
-  var target=e.target.closest('[data-action]');
-  if(!target)return;
-  var item=target.closest('.pm-file-item');
-  if(!item)return;
-  var idx=parseInt(item.dataset.index,10);
-  if(isNaN(idx)||!files[idx])return;
-  if(target.dataset.action==='toggle'){
-    files[idx].expanded=!files[idx].expanded;
-    renderFileList();
-    if(files[idx].expanded)renderFileThumbnails(idx)
-  }else if(target.dataset.action==='remove'){
-    files.splice(idx,1);
-    resetResult()
-  }else if(target.dataset.action==='move-up'&&idx>0){
-    var moved=files.splice(idx,1)[0];
-    files.splice(idx-1,0,moved);
-    resetResult()
-  }else if(target.dataset.action==='move-dn'&&idx<files.length-1){
-    var moved=files.splice(idx,1)[0];
-    files.splice(idx+1,0,moved);
-    resetResult()
-  }
-});
-
-fileListEl.addEventListener('input',function(e){
-  if(e.target.classList.contains('pm-range-input')){
-    var idx=parseInt(e.target.dataset.index,10);
-    if(!isNaN(idx)&&files[idx]){
-      files[idx].pageRange=e.target.value;
-      files[idx].selectedPages=null;
-      var grid=document.getElementById('pmThumbGrid_'+idx);
-      if(grid){grid.dataset.stale='1';delete grid.dataset.rendered}
-      if(files[idx].expanded)renderFileThumbnails(idx)
-    }
-  }
-});
-
-pmAddWatermark.addEventListener('change',function(){pmWmInput.classList.toggle('show',this.checked)});
-
-fileListEl.addEventListener('change',function(e){
-  if(e.target.classList.contains('pm-rotate-select')){
-    var idx=parseInt(e.target.dataset.index,10);
-    if(!isNaN(idx)&&files[idx]){files[idx].rotation=parseInt(e.target.value,10)}
-  }
-  if(e.target.classList.contains('pm-range-input')){
-    var idx=parseInt(e.target.dataset.index,10);
-    if(!isNaN(idx)&&files[idx]){files[idx].pageRange=e.target.value}
-  }
-});
-
-fileListEl.addEventListener('dragstart',function(e){
-  var item=e.target.closest('.pm-file-item');
-  if(!item||item.classList.contains('missing'))return;
-  dragIndex=parseInt(item.dataset.index,10);
-  item.classList.add('dragging');
-  e.dataTransfer.effectAllowed='move';
-  e.dataTransfer.setData('text/plain',item.dataset.index)
-});
-
-fileListEl.addEventListener('dragend',function(e){
-  var item=e.target.closest('.pm-file-item');
-  if(item)item.classList.remove('dragging');
-  fileListEl.querySelectorAll('.pm-file-item').forEach(function(el){el.classList.remove('drag-over')});
-  dragIndex=null
-});
-
-fileListEl.addEventListener('dragover',function(e){
-  e.preventDefault();
-  e.dataTransfer.dropEffect='move';
-  if(dragIndex===null)return;
-  var item=e.target.closest('.pm-file-item');
-  if(!item)return;
-  var prev=this.querySelector('.drag-over');
-  if(prev&&prev!==item)prev.classList.remove('drag-over');
-  item.classList.add('drag-over')
-});
-
-fileListEl.addEventListener('drop',function(e){
-  e.preventDefault();
-  fileListEl.querySelectorAll('.pm-file-item').forEach(function(el){el.classList.remove('drag-over')});
-  if(dragIndex===null)return;
-  var item=e.target.closest('.pm-file-item');
-  if(!item)return;
-  var toIndex=parseInt(item.dataset.index,10);
-  if(isNaN(toIndex)||dragIndex===toIndex){dragIndex=null;return}
-  var moved=files.splice(dragIndex,1)[0];
-  files.splice(toIndex,0,moved);
-  dragIndex=null;
-  resetResult()
-});
-
-document.addEventListener('change',function(e){
-  if(e.target.classList.contains('pm-thumb-cb')){
-    var idx=parseInt(e.target.dataset.idx,10);
-    var page0=parseInt(e.target.dataset.page0,10);
-    if(!isNaN(idx)&&!isNaN(page0)&&files[idx]){
-      togglePageSelection(idx,page0,e.target);
-      var item=e.target.closest('.pm-thumb-item');
-      if(item){item.classList.toggle('selected',e.target.checked);item.classList.toggle('dimmed',!e.target.checked)}
-    }
-  }
-});
-
-document.addEventListener('click',function(e){
-  var btn=e.target.closest('.pm-thumb-act-btn');
-  if(!btn||!btn.dataset.sel)return;
-  var idx=parseInt(btn.dataset.idx,10);
-  if(!isNaN(idx)&&files[idx])selectAllThumbnails(idx,btn.dataset.sel==='all')
-});
-
-function updateFileStatus(idx){
-  var item=document.querySelector('.pm-file-item[data-index="'+idx+'"]');
-  if(!item)return;
-  var f=files[idx];
-  if(!f)return;
-  var badge=item.querySelector('.pm-file-status');
-  if(!badge)return;
-  var cls='pm-file-status-'+(f.status||'loaded');
-  badge.className='pm-file-status '+cls;
-  badge.textContent=f.status==='missing'?'Missing':f.status==='loaded'?'Loaded':f.status==='loading'?'Loading':'Error';
-  var meta=item.querySelector('.pm-file-meta');
-  if(meta&&f.pages&&f.status!=='missing')meta.textContent=f.pages+' page'+(f.pages!==1?'s':'')+', '+formatSize(f.size);
-  updateStats()
-}
-
-async function loadPDFPages(fileEntry){
-  if(fileEntry.pages!==undefined)return;
-  fileEntry.status='loading';
-  var idx=files.indexOf(fileEntry);
-  updateFileStatus(idx);
-  try{
-    var pdfDoc=await PDFLib.PDFDocument.load(fileEntry.bytes,{ignoreEncryption:true});
-    fileEntry.pages=pdfDoc.getPageCount();
-    fileEntry.status='loaded';
-    fileEntry.pdfDoc=pdfDoc
-  }catch(e){
-    fileEntry.pages=0;
-    fileEntry.status='error';
-    fileEntry.error=e.message||'Failed to parse PDF'
-  }
-  updateFileStatus(idx);
-  if(fileEntry.expanded)renderFileThumbnails(idx)
-}
-
-function getSelectedPageCount(f){
-  if(f.selectedPages!==null&&f.selectedPages!==undefined)return f.selectedPages.length;
-  if(f.pageRange&&f.pageRange.trim()){
-    var sel=parsePageRange(f.pageRange,f.pages||0);
-    return sel!==null?sel.length:(f.pages||0)
-  }
-  return f.pages||0
-}
-
-function updatePageInfo(idx){
-  var f=files[idx];
-  if(!f)return;
-  var info=document.getElementById('pmPageInfo_'+idx);
-  if(!info)return;
-  var total=f.pages||0;
-  var cnt=f.selectedPages?f.selectedPages.length:getSelectedPageCount(f);
-  info.textContent=cnt+' of '+total+' page'+(total!==1?'s':'')+(cnt!==total?' selected':'')
-}
-
-function syncPageRangeFromSelection(idx){
-  var f=files[idx];
-  if(!f||!f.selectedPages)return;
-  var total=f.pages||0;
-  if(f.selectedPages.length===total){f.pageRange='';return}
-  var pages=f.selectedPages.slice().sort(function(a,b){return a-b}).map(function(p){return p+1});
-  var ranges=[];
-  var start=pages[0],end=pages[0];
-  for(var i=1;i<pages.length;i++){
-    if(pages[i]===end+1){end=pages[i]}
-    else{ranges.push(start===end?''+start:start+'-'+end);start=end=pages[i]}
-  }
-  ranges.push(start===end?''+start:start+'-'+end);
-  f.pageRange=ranges.join(', ')
-}
-
-function togglePageSelection(idx,page0,cb){
-  var f=files[idx];
-  if(!f)return;
-  if(page0<0||page0>=(f.pages||0))return;
-  if(!f.selectedPages){
-    f.selectedPages=[];
-    for(var i=0;i<(f.pages||0);i++)f.selectedPages.push(i)
-  }
-  if(cb.checked){
-    if(f.selectedPages.indexOf(page0)===-1)f.selectedPages.push(page0);
-    f.selectedPages.sort(function(a,b){return a-b})
-  }else{
-    var pos=f.selectedPages.indexOf(page0);
-    if(pos>=0)f.selectedPages.splice(pos,1)
-  }
-  syncPageRangeFromSelection(idx);
-  updatePageInfo(idx);
-  var ri=document.querySelector('.pm-range-input[data-index="'+idx+'"]');
-  if(ri)ri.value=f.pageRange||'';
-  updateStats()
-}
-
-function renderFileThumbnails(idx){
-  var f=files[idx];
-  if(!f||f.status!=='loaded'||!f.bytes)return;
-  var grid=document.getElementById('pmThumbGrid_'+idx);
-  var info=document.getElementById('pmPageInfo_'+idx);
-  if(!grid)return;
-  if(grid.dataset.rendered==='1'&&!grid.dataset.stale)return;
-  grid.innerHTML='<div class="pm-thumb-load">Loading previews...</div>';
-  if(!pdfjsLib){grid.innerHTML='';return}
-  pdfjsLib.getDocument({data:f.bytes.slice(0)}).promise.then(function(pdf){
-    var total=pdf.numPages;
-    if(f.pages===undefined)f.pages=total;
-    grid.innerHTML='';
-    var actDiv=document.createElement('div');
-    actDiv.className='pm-thumb-actions';
-    actDiv.innerHTML='<button type="button" class="pm-thumb-act-btn" data-sel="all" data-idx="'+idx+'">Select All</button><button type="button" class="pm-thumb-act-btn" data-sel="none" data-idx="'+idx+'">None</button>';
-    grid.appendChild(actDiv);
-    var maxShow=Math.min(total,MAX_THUMBS);
-    for(var pi=1;pi<=maxShow;pi++){
-      (function(pageNum){
-        var page0=pageNum-1;
-        var item=document.createElement('div');
-        item.className='pm-thumb-item';
-        var cb=document.createElement('input');
-        cb.type='checkbox';
-        cb.className='pm-thumb-cb';
-        cb.dataset.idx=idx;
-        cb.dataset.page0=page0;
-        cb.setAttribute('aria-label','Select page '+(page0+1));
-        var checked=!f.selectedPages||f.selectedPages.indexOf(page0)>=0;
-        cb.checked=checked;
-        item.classList.toggle('selected',checked);
-        item.classList.toggle('dimmed',!checked);
-        item.appendChild(cb);
-        var canvas=document.createElement('canvas');
-        item.appendChild(canvas);
-        var numDiv=document.createElement('div');
-        numDiv.className='pm-thumb-num';
-        numDiv.textContent=pageNum;
-        item.appendChild(numDiv);
-        grid.appendChild(item);
-        pdf.getPage(pageNum).then(function(pg){
-          var vp=pg.getViewport({scale:0.2});
-          canvas.width=vp.width;
-          canvas.height=vp.height;
-          pg.render({canvasContext:canvas.getContext('2d'),viewport:vp}).promise.catch(function(){})
-        }).catch(function(){})
-      })(pi)
-    }
-    if(total>MAX_THUMBS){
-      var more=document.createElement('div');
-      more.className='pm-thumb-item';
-      more.style.cssText='display:flex;align-items:center;justify-content:center;font-size:.5rem;font-weight:700;opacity:.4;padding:12px';
-      more.textContent='+'+(total-MAX_THUMBS)+' more';
-      grid.appendChild(more)
-    }
-    delete grid.dataset.stale;
-    grid.dataset.rendered='1';
-    updatePageInfo(idx)
-  }).catch(function(){
-    grid.innerHTML='<div class="pm-thumb-err">Preview not available</div>'
-  })
-}
-
-function selectAllThumbnails(idx,sel){
-  var f=files[idx];
-  if(!f||!f.pages)return;
-  if(sel){
-    f.selectedPages=null;
-    f.pageRange=''
-  }else{
-    f.selectedPages=[];
-    f.pageRange=''
-  }
-  var grid=document.getElementById('pmThumbGrid_'+idx);
-  if(grid){
-    grid.dataset.stale='1';
-    renderFileThumbnails(idx)
-  }
-  var ri=document.querySelector('.pm-range-input[data-index="'+idx+'"]');
-  if(ri)ri.value='';
-  updatePageInfo(idx);
-  updateStats()
-}
-
-function addFiles(fileList){
-  var anyAdded=false;
-  for(var i=0;i<fileList.length;i++){
-    var file=fileList[i];
-    if(file.size>MAX_FILE_SIZE){toast('Skipped: '+file.name+' exceeds 100 MB limit');continue}
-    if(file.type!=='application/pdf'&&!file.name.match(/\.pdf$/i)){toast('Skipped: '+file.name+' is not a PDF');continue}
-    var fileKey=file.name+'|'+file.size;
-    if(pendingFiles[fileKey]){toast('Already reading: '+file.name);continue}
-    var existingMatch=null;
-    for(var j=0;j<files.length;j++){
-      if(files[j].name===file.name&&files[j].size===file.size){
-        if(files[j].status==='missing'){
-          existingMatch=j;
-          break
-        }
-        existingMatch='dup';
-        break
+  function parsePageRange(str, totalPages) {
+    if (!str || !str.trim() || str.trim() === 'all') return null;
+    var parts = str.split(',').map(function(s) { return s.trim(); });
+    var indices = [];
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      var rangeMatch = p.match(/^(\d+)\s*-\s*(\d+)$/);
+      if (rangeMatch) {
+        var start = parseInt(rangeMatch[1], 10);
+        var end = parseInt(rangeMatch[2], 10);
+        if (start < 1 || end < 1) continue;
+        var from = Math.min(start, end);
+        var to = Math.max(start, end);
+        for (var j = from; j <= to; j++) indices.push(j);
+      } else {
+        var single = parseInt(p, 10);
+        if (!isNaN(single) && single >= 1) indices.push(single);
       }
     }
-    if(existingMatch==='dup'){toast('Already added: '+file.name);continue}
-    anyAdded=true;
-    pendingFiles[fileKey]=true;
-    var reader=new FileReader();
-    (function(f,existingIdx,key){
-      reader.onload=function(e){
-        delete pendingFiles[key];
-        var bytes=new Uint8Array(e.target.result);
-        if(existingIdx!==null&&files[existingIdx]&&files[existingIdx].name===f.name&&files[existingIdx].size===f.size){
-          var entry=files[existingIdx];
-          entry.bytes=bytes;
-          entry.status='loaded';
-          entry.pages=undefined;
-          entry.pdfDoc=null;
-          resetResult();
-          loadPDFPages(entry)
-        }else{
-          var entry={name:f.name,size:f.size,bytes:bytes,pages:undefined,status:'loaded',pdfDoc:null,error:'',pageRange:'',rotation:0,expanded:false};
-          files.push(entry);
-          resetResult();
-          loadPDFPages(entry)
-        }
-      };
-      reader.onerror=function(){delete pendingFiles[key];toast('Failed to read '+f.name)}
-    })(file,existingMatch,fileKey);
-    reader.readAsArrayBuffer(file)
-  }
-  if(!anyAdded){dropzone.classList.remove('dragover');return}
-}
-
-function downloadBytes(bytes,filename,mimeType){
-  var blob=new Blob([bytes],{type:mimeType||'application/pdf'});
-  var url=URL.createObjectURL(blob);
-  var a=document.createElement('a');
-  a.href=url;
-  a.download=filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(function(){URL.revokeObjectURL(url)},2000)
-}
-
-function getHist(){
-  try{return JSON.parse(localStorage.getItem('pm_history'))||[]}catch(e){return[]}
-}
-
-function saveHist(h){
-  try{localStorage.setItem('pm_history',JSON.stringify(h))}catch(e){toast('Storage full, history not saved')}
-}
-
-function renderHist(){
-  var h=getHist();
-  if(!Array.isArray(h))h=[];
-  histListEl.innerHTML='';
-  if(h.length===0){
-    histListEl.innerHTML='<div class="pm-empty" style="padding:8px;font-size:.55rem">No merge history yet</div>';
-    return
-  }
-  for(var i=0;i<h.length;i++){
-    var e=h[i];
-    if(!e||!Array.isArray(e.files))continue;
-    var d=new Date(e.timestamp);
-    var dateStr=d.toLocaleDateString()+' '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
-    var item=document.createElement('div');
-    item.className='pm-hist-item';
-    item.innerHTML='<div class="pm-hist-files">'+escapeHtml(e.files.join(', '))+'</div><div class="pm-hist-meta">'+e.pages+' pages, '+formatSize(e.mergedSize)+'</div><div class="pm-hist-date">'+escapeHtml(dateStr)+'</div>';
-    histListEl.appendChild(item)
-  }
-}
-
-function addHistory(fnames,totalPagesOut,mergedSize){
-  var h=getHist();
-  h.unshift({timestamp:new Date().toISOString(),files:fnames,pages:totalPagesOut,mergedSize:mergedSize});
-  if(h.length>MAX_HIST)h=h.slice(0,MAX_HIST);
-  saveHist(h);
-  renderHist()
-}
-
-histClearBtn.addEventListener('click',function(){
-  if(!confirm('Clear all merge history?'))return;
-  saveHist([]);
-  renderHist();
-  toast('History cleared')
-});
-
-function getSessions(){
-  try{return JSON.parse(localStorage.getItem('pm_sessions'))||[]}catch(e){return[]}
-}
-
-function saveSessions(s){
-  try{localStorage.setItem('pm_sessions',JSON.stringify(s))}catch(e){toast('Storage full, session not saved')}
-}
-
-function renderSessions(){
-  var s=getSessions();
-  if(!Array.isArray(s))s=[];
-  sessionListEl.innerHTML='';
-  if(s.length===0){
-    sessionListEl.innerHTML='<div class="pm-empty" style="padding:8px;font-size:.55rem">No saved sessions</div>';
-    return
-  }
-  for(var i=0;i<s.length;i++){
-    if(!s[i]||!Array.isArray(s[i].files))continue;
-    var item=document.createElement('div');
-    item.className='pm-session-item';
-    item.dataset.index=i;
-    item.setAttribute('role','button');
-    item.setAttribute('tabindex','0');
-    item.innerHTML='<span class="pm-session-name">'+escapeHtml(s[i].name)+' ('+s[i].files.length+' files)</span><button type="button" class="pm-session-del" data-index="'+i+'" aria-label="Delete session">&times;</button>';
-    item.addEventListener('click',function(e){
-      if(e.target.classList.contains('pm-session-del'))return;
-      var idx=parseInt(this.dataset.index,10);
-      loadSession(idx)
-    });
-    item.addEventListener('keydown',function(e){
-      if(e.key==='Enter'||e.key===' '){e.preventDefault();var idx=parseInt(this.dataset.index,10);loadSession(idx)}
-    });
-    item.querySelector('.pm-session-del').addEventListener('click',function(e){
-      e.stopPropagation();
-      var idx=parseInt(this.dataset.index,10);
-      var ss=getSessions();
-      ss.splice(idx,1);
-      saveSessions(ss);
-      renderSessions();
-      toast('Session deleted')
-    });
-    sessionListEl.appendChild(item)
-  }
-}
-
-function loadSession(idx){
-  var ss=getSessions();
-  var s=ss[idx];
-  if(!s){toast('Session not found');return}
-  files=[];
-  for(var i=0;i<s.files.length;i++){
-    var sf=s.files[i];
-    files.push({name:sf.name,size:sf.size,bytes:null,pages:sf.pages||0,status:'missing',pdfDoc:null,error:'',pageRange:sf.pageRange||'',rotation:sf.rotation||0,expanded:false,selectedPages:sf.selectedPages!==undefined?sf.selectedPages:null})
-  }
-  resetResult();
-  toast('Session loaded. Drop matching files to activate.')
-}
-
-saveSessionBtn.addEventListener('click',function(){
-  if(files.length===0){toast('Add files before saving a session');return}
-  var hasData=false;
-  for(var i=0;i<files.length;i++){if(files[i].status==='loaded'){hasData=true;break}}
-  if(!hasData){toast('No loaded files to save');return}
-  var name=prompt('Session name:','My Merge Session');
-  if(!name)return;
-  var sf=[];
-  for(var i=0;i<files.length;i++){
-    sf.push({name:files[i].name,size:files[i].size,pages:files[i].pages||0,pageRange:files[i].pageRange||'',rotation:files[i].rotation||0,selectedPages:files[i].selectedPages!==undefined?files[i].selectedPages:null})
-  }
-  var ss=getSessions();
-  ss.unshift({name:name,timestamp:new Date().toISOString(),files:sf});
-  if(ss.length>MAX_SESS)ss=ss.slice(0,MAX_SESS);
-  saveSessions(ss);
-  renderSessions();
-  toast('Session saved: '+name)
-});
-
-dropzone.addEventListener('click',function(){fileInput.click()});
-dropzone.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();fileInput.click()}});
-dropzone.addEventListener('dragover',function(e){e.preventDefault();this.classList.add('dragover')});
-dropzone.addEventListener('dragleave',function(){this.classList.remove('dragover')});
-dropzone.addEventListener('drop',function(e){
-  e.preventDefault();
-  this.classList.remove('dragover');
-  if(e.dataTransfer.files.length)addFiles(e.dataTransfer.files)
-});
-fileInput.addEventListener('change',function(){
-  if(this.files.length){addFiles(this.files);this.value=''}
-});
-
-clearBtn.addEventListener('click',function(){
-  files=[];
-  resetResult()
-});
-
-mergeBtn.addEventListener('click',async function(){
-  var valid=0;
-  var snapshot=files.slice();
-  for(var i=0;i<snapshot.length;i++){
-    if(snapshot[i].status==='loading'){toast('Please wait, some files are still loading');return}
-    if(snapshot[i].status==='loaded')valid++
-  }
-  if(valid<2){toast('Add at least 2 PDF files to merge');return}
-  mergeBtn.disabled=true;
-  showProgress(10);
-  var fnames=[];
-  var mergedTotalPages=0;
-  var blankPagesAdded=0;
-  try{
-    var merged=await PDFLib.PDFDocument.create();
-    showProgress(20);
-    for(var i=0;i<snapshot.length;i++){
-      var f=snapshot[i];
-      fnames.push(f.name);
-      if(f.status!=='loaded')continue;
-      var src=await PDFLib.PDFDocument.load(f.bytes,{ignoreEncryption:true});
-      var total=src.getPageCount();
-      var indices;
-      if(f.selectedPages!==null&&f.selectedPages!==undefined){
-        indices=f.selectedPages.slice().sort(function(a,b){return a-b});
-        indices=indices.filter(function(p){return p<total})
-      }else{
-        var desired=parsePageRange(f.pageRange,total);
-        indices=desired!==null?desired:src.getPageIndices()
-      }
-      if(indices.length===0)continue;
-      var pages=await merged.copyPages(src,indices);
-      for(var p=0;p<pages.length;p++){
-        if(f.rotation!==0){
-          var cur=pages[p].getRotation().angle||0;
-          pages[p].setRotation(PDFLib.degrees((cur+f.rotation)%360))
-        }
-        merged.addPage(pages[p])
-      }
-      mergedTotalPages+=indices.length;
-      if(pmBlankBetween.checked&&i<snapshot.length-1){
-        merged.addPage(BLANK_PAGE_SIZE);
-        blankPagesAdded++
-      }
-      if(pmStartOdd.checked&&i<snapshot.length-1&&merged.getPageCount()%2===1){
-        merged.insertPage(merged.getPageCount(),BLANK_PAGE_SIZE);
-        blankPagesAdded++
-      }
-      showProgress(20+((i+1)/snapshot.length)*70)
+    if (indices.length === 0) return null;
+    var unique = [];
+    for (var k = 0; k < indices.length; k++) {
+      if (unique.indexOf(indices[k]) === -1) unique.push(indices[k]);
     }
-    if(pmOutTitle.value)merged.setTitle(pmOutTitle.value);
-    if(pmOutAuthor.value)merged.setAuthor(pmOutAuthor.value);
-    if(pmOutSubject.value)merged.setSubject(pmOutSubject.value);
-    if(pmOutKeywords.value)merged.setKeywords(pmOutKeywords.value.split(',').map(function(s){return s.trim()}).filter(function(s){return s}));
-    merged.setProducer('StoryBrain AI PDF Merger');
-    merged.setCreator('StoryBrain AI PDF Merger');
-    if(pmAddPageNums.checked||pmAddWatermark.checked){
-      var font=await merged.embedFont(PDFLib.StandardFonts.Helvetica);
-      var pages=merged.getPages();
-      var totalP=pages.length;
-      var wmText=pmAddWatermark.checked?(pmWmText.value||'DRAFT'):'';
-      for(var pi=0;pi<totalP;pi++){
-        if(pmAddPageNums.checked){
-          var pw=pages[pi].getWidth();
-          var label=(pi+1)+' / '+totalP;
-          var tw=font.widthOfTextAtSize(label,9);
-          pages[pi].drawText(label,{x:pw/2-tw/2,y:18,size:9,font:font,color:PDFLib.rgb(0.3,0.3,0.3)})
-        }
-        if(wmText){
-          var pw=pages[pi].getWidth(),ph=pages[pi].getHeight();
-          var fs=Math.min(pw,ph)*0.06;
-          var tw2=font.widthOfTextAtSize(wmText,fs);
-          var angRad=(-45*Math.PI)/180;
-          var rcx=(tw2/2)*Math.cos(angRad)-(fs/2)*Math.sin(angRad);
-          pages[pi].drawText(wmText,{x:pw/2-rcx,y:ph/2-rcx,size:fs,font:font,color:PDFLib.rgb(0.5,0.5,0.5),opacity:0.25,rotate:PDFLib.degrees(-45)})
-        }
-      }
+    unique.sort(function(a, b) { return a - b; });
+    var zeroBased = [];
+    for (var m = 0; m < unique.length; m++) {
+      if (unique[m] <= totalPages) zeroBased.push(unique[m] - 1);
     }
-    showProgress(95);
-    var mergedBytes=await merged.save();
-    mergedResultBytes=mergedBytes;
-    showProgress(100);
-    resultEl.style.display='';
-    var sizeStr=formatSize(mergedBytes.length);
-    var resultMsg='Merged '+valid+' files into 1 PDF ('+mergedTotalPages+' pages'+(blankPagesAdded?', '+blankPagesAdded+' blank':'')+', '+sizeStr+')';
-    resultEl.innerHTML='<div class="pm-success">'+resultMsg+'</div><div class="pm-result-actions"><button type="button" class="pm-pri" data-action="download">Download Merged PDF</button><button type="button" class="pm-sec" data-action="split">Split into Pages (ZIP)</button></div>';
-    addHistory(fnames,mergedTotalPages,mergedBytes.length);
-    toast('Merge complete!')
-  }catch(e){
-    resultEl.style.display='';
-    resultEl.innerHTML='<div class="pm-error" role="alert">Merge failed: '+escapeHtml(e.message||'Unknown error')+'</div>';
-    toast('Merge failed')
-  }finally{
-    mergeBtn.disabled=false;
-    hideProgress()
+    return zeroBased.length > 0 ? zeroBased : null;
   }
-});
 
-resultEl.addEventListener('click',function(e){
-  var btn=e.target.closest('[data-action]');
-  if(!btn)return;
-  if(btn.dataset.action==='download'&&mergedResultBytes){
-    downloadBytes(mergedResultBytes,'merged.pdf')
-  }else if(btn.dataset.action==='split'&&mergedResultBytes){
-    btn.disabled=true;
-    btn.textContent='Splitting...';
-    (async function(){
-      try{
-        var doc=await PDFLib.PDFDocument.load(mergedResultBytes,{ignoreEncryption:true});
-        var ct=doc.getPageCount();
-        var zip=new JSZip();
-        for(var pi=0;pi<ct;pi++){
-          var nd=await PDFLib.PDFDocument.create();
-          var cp=await nd.copyPages(doc,[pi]);
-          nd.addPage(cp[0]);
-          var pb=await nd.save();
-          zip.file('page_'+(pi+1)+'.pdf',pb)
-        }
-        var zipBytes=await zip.generateAsync({type:'uint8array'});
-        downloadBytes(zipBytes,'merged_pages.zip','application/zip');
-        toast('Split complete!')
-      }catch(e){
-        toast('Split failed: '+(e.message||e))
-      }finally{
-        btn.disabled=false;
-        btn.textContent='Split into Pages (ZIP)'
-      }
-    })()
+  function readHistStorage() {
+    try {
+      var raw = JSON.parse(localStorage.getItem('pm_history')) || [];
+      if (!Array.isArray(raw)) return [];
+      return raw.filter(function(e) { return e && Array.isArray(e.files); }).map(function(e) {
+        return {
+          timestamp: e.timestamp,
+          files: e.files,
+          filesText: e.files.join(', '),
+          pages: e.pages,
+          mergedSize: e.mergedSize,
+          dateStr: formatDateStr(e.timestamp)
+        };
+      });
+    } catch (e) {
+      return [];
+    }
   }
-});
 
-renderHist();
-renderSessions();
-
+  function readSessionStorage() {
+    try {
+      var raw = JSON.parse(localStorage.getItem('pm_sessions')) || [];
+      return Array.isArray(raw) ? raw.filter(function(s) { return s && Array.isArray(s.files); }) : [];
+    } catch (e) {
+      return [];
+    }
+  }
 
   return {
+    files: [],
+    sessions: [],
+    history: [],
+    dragIndex: null,
+    dragOverIndex: null,
+    dropHover: false,
+    outTitle: '',
+    outAuthor: '',
+    outSubject: '',
+    outKeywords: '',
+    addPageNums: false,
+    addWatermark: false,
+    wmText: 'DRAFT',
+    blankBetween: false,
+    startOdd: false,
+    merging: false,
+    splitting: false,
+    progressVisible: false,
+    progressPct: 0,
+    resultType: '',
+    resultMsg: '',
+    toastVisible: false,
+    toastMsg: '',
+
+    get totalPages() {
+      var sum = 0;
+      for (var i = 0; i < this.files.length; i++) {
+        if (this.files[i].pages) sum += this.files[i].pages;
+      }
+      return sum;
+    },
+
+    get totalBytes() {
+      var sum = 0;
+      for (var i = 0; i < this.files.length; i++) {
+        var bin = binaryStore[this.files[i].id];
+        if (bin && bin.bytes) sum += bin.bytes.length;
+      }
+      return sum;
+    },
+
+    get readyCount() {
+      var ready = 0;
+      for (var i = 0; i < this.files.length; i++) {
+        if (this.files[i].status === 'loaded') ready++;
+      }
+      return ready;
+    },
+
     init: function() {
-      if (typeof calc === 'function') calc();
-      else if (typeof generate === 'function') generate();
-      else if (typeof gen === 'function') gen();
-      else if (typeof render === 'function') render();
-      else if (typeof update === 'function') update();
-      else if (typeof calculate === 'function') calculate();
-      else if (typeof build === 'function') build();
+      this.history = readHistStorage();
+      this.sessions = readSessionStorage();
+    },
+
+    toast: function(m) {
+      var self = this;
+      self.toastMsg = m;
+      self.toastVisible = true;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function() { self.toastVisible = false; }, TOAST_DURATION);
+    },
+
+    formatSize: function(bytes) {
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / 1048576).toFixed(1) + ' MB';
+    },
+
+    fileMetaText: function(f) {
+      var prefix = (f.pages && f.status !== 'missing') ? (f.pages + ' page' + (f.pages !== 1 ? 's' : '') + ', ') : '';
+      return prefix + this.formatSize(f.size);
+    },
+
+    fileStatusLabel: function(st) {
+      if (st === 'missing') return 'Missing';
+      if (st === 'loaded') return 'Loaded';
+      if (st === 'loading') return 'Loading';
+      return 'Error';
+    },
+
+    getSelectedPageCount: function(f) {
+      if (f.selectedPages !== null && f.selectedPages !== undefined) return f.selectedPages.length;
+      if (f.pageRange && f.pageRange.trim()) {
+        var sel = parsePageRange(f.pageRange, f.pages || 0);
+        return sel !== null ? sel.length : (f.pages || 0);
+      }
+      return f.pages || 0;
+    },
+
+    pageInfoText: function(f) {
+      var total = f.pages || 0;
+      var cnt = f.selectedPages ? f.selectedPages.length : this.getSelectedPageCount(f);
+      return cnt + ' of ' + total + ' page' + (total !== 1 ? 's' : '') + (cnt !== total ? ' selected' : '');
+    },
+
+    isPageSelected: function(f, page0) {
+      return !f.selectedPages || f.selectedPages.indexOf(page0) >= 0;
+    },
+
+    resetResult: function() {
+      this.resultType = '';
+      this.resultMsg = '';
+      mergedResultBytes = null;
+    },
+
+    showProgress: function(pct) {
+      this.progressVisible = true;
+      this.progressPct = pct;
+    },
+
+    hideProgress: function() {
+      this.progressVisible = false;
+      this.progressPct = 0;
+    },
+
+    toggleExpand: function(idx) {
+      var f = this.files[idx];
+      if (!f) return;
+      f.expanded = !f.expanded;
+      if (f.expanded) this.ensureThumbnails(f);
+    },
+
+    removeFile: function(idx) {
+      var removed = this.files.splice(idx, 1)[0];
+      if (removed) delete binaryStore[removed.id];
+      this.resetResult();
+    },
+
+    moveFile: function(idx, delta) {
+      var target = idx + delta;
+      if (target < 0 || target >= this.files.length) return;
+      var moved = this.files.splice(idx, 1)[0];
+      this.files.splice(target, 0, moved);
+      this.resetResult();
+    },
+
+    onItemDragStart: function(idx, e) {
+      var f = this.files[idx];
+      if (!f || f.status === 'missing') return;
+      this.dragIndex = idx;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(idx));
+    },
+
+    onItemDragEnd: function() {
+      this.dragIndex = null;
+      this.dragOverIndex = null;
+    },
+
+    onItemDragOver: function(idx, e) {
+      e.dataTransfer.dropEffect = 'move';
+      if (this.dragIndex === null) return;
+      this.dragOverIndex = idx;
+    },
+
+    onItemDrop: function(toIndex, e) {
+      this.dragOverIndex = null;
+      if (this.dragIndex === null) return;
+      var fromIndex = this.dragIndex;
+      this.dragIndex = null;
+      if (fromIndex === toIndex || toIndex < 0 || toIndex >= this.files.length) return;
+      var moved = this.files.splice(fromIndex, 1)[0];
+      this.files.splice(toIndex, 0, moved);
+      this.resetResult();
+    },
+
+    onRangeInput: function(idx) {
+      var f = this.files[idx];
+      if (!f) return;
+      f.selectedPages = null;
+    },
+
+    syncPageRangeFromSelection: function(f) {
+      if (!f || !f.selectedPages) return;
+      var total = f.pages || 0;
+      if (f.selectedPages.length === total) {
+        f.pageRange = '';
+        return;
+      }
+      if (f.selectedPages.length === 0) {
+        f.pageRange = '';
+        return;
+      }
+      var pages = f.selectedPages.slice().sort(function(a, b) { return a - b; }).map(function(p) { return p + 1; });
+      var ranges = [];
+      var start = pages[0], end = pages[0];
+      for (var i = 1; i < pages.length; i++) {
+        if (pages[i] === end + 1) {
+          end = pages[i];
+        } else {
+          ranges.push(start === end ? '' + start : start + '-' + end);
+          start = end = pages[i];
+        }
+      }
+      ranges.push(start === end ? '' + start : start + '-' + end);
+      f.pageRange = ranges.join(', ');
+    },
+
+    togglePageSelection: function(idx, page0, checked) {
+      var f = this.files[idx];
+      if (!f || page0 < 0 || page0 >= (f.pages || 0)) return;
+      if (!f.selectedPages) {
+        f.selectedPages = [];
+        for (var i = 0; i < (f.pages || 0); i++) f.selectedPages.push(i);
+      }
+      if (checked) {
+        if (f.selectedPages.indexOf(page0) === -1) f.selectedPages.push(page0);
+        f.selectedPages.sort(function(a, b) { return a - b; });
+      } else {
+        var pos = f.selectedPages.indexOf(page0);
+        if (pos >= 0) f.selectedPages.splice(pos, 1);
+      }
+      this.syncPageRangeFromSelection(f);
+    },
+
+    selectAllThumbnails: function(idx, sel) {
+      var f = this.files[idx];
+      if (!f || !f.pages) return;
+      f.selectedPages = sel ? null : [];
+      f.pageRange = '';
+    },
+
+    ensureThumbnails: function(f) {
+      var self = this;
+      if (!f || f.status !== 'loaded') return;
+      var bin = binaryStore[f.id];
+      if (!bin || !bin.bytes) return;
+      if (f.thumbState === 'ready' && bin.pdfJsDoc) return;
+      if (typeof pdfjsLib === 'undefined') {
+        f.thumbState = 'idle';
+        return;
+      }
+      f.thumbState = 'loading';
+      var token = f.binToken;
+      pdfjsLib.getDocument({ data: bin.bytes.slice(0) }).promise.then(function(pdf) {
+        if (f.binToken !== token) return;
+        bin.pdfJsDoc = pdf;
+        var total = pdf.numPages;
+        if (f.pages === undefined) f.pages = total;
+        var maxShow = Math.min(total, MAX_THUMBS);
+        var nums = [];
+        for (var pi = 1; pi <= maxShow; pi++) nums.push(pi);
+        f.thumbPages = nums;
+        f.thumbMore = total > MAX_THUMBS ? total - MAX_THUMBS : 0;
+        f.thumbState = 'ready';
+      }).catch(function() {
+        if (f.binToken === token) f.thumbState = 'error';
+      });
+    },
+
+    drawThumbPage: function(f, pageNum, canvas) {
+      if (!f || !canvas) return;
+      var bin = binaryStore[f.id];
+      if (!bin || !bin.pdfJsDoc) return;
+      var key = f.binToken + ':' + pageNum;
+      if (canvas.dataset.drawnKey === key) return;
+      canvas.dataset.drawnKey = key;
+      bin.pdfJsDoc.getPage(pageNum).then(function(pg) {
+        var vp = pg.getViewport({ scale: 0.2 });
+        canvas.width = vp.width;
+        canvas.height = vp.height;
+        pg.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.catch(function() {});
+      }).catch(function() {});
+    },
+
+    loadPDFPages: async function(entry) {
+      if (entry.pages !== undefined) return;
+      var bin = binaryStore[entry.id];
+      if (!bin || !bin.bytes) return;
+      entry.status = 'loading';
+      try {
+        var pdfDoc = await PDFLib.PDFDocument.load(bin.bytes, { ignoreEncryption: true });
+        entry.pages = pdfDoc.getPageCount();
+        entry.status = 'loaded';
+        bin.pdfDoc = pdfDoc;
+      } catch (e) {
+        entry.pages = 0;
+        entry.status = 'error';
+        entry.error = e.message || 'Failed to parse PDF';
+      }
+      if (entry.expanded) this.ensureThumbnails(entry);
+    },
+
+    onDropFiles: function(e) {
+      this.dropHover = false;
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        this.addFiles(e.dataTransfer.files);
+      }
+    },
+
+    onFileInput: function(e) {
+      var input = e.target;
+      if (input.files && input.files.length) {
+        this.addFiles(input.files);
+        input.value = '';
+      }
+    },
+
+    addFiles: function(fileList) {
+      var self = this;
+      var anyAdded = false;
+      for (var i = 0; i < fileList.length; i++) {
+        var file = fileList[i];
+        if (file.size > MAX_FILE_SIZE) {
+          self.toast('Skipped: ' + file.name + ' exceeds 100 MB limit');
+          continue;
+        }
+        if (file.type !== 'application/pdf' && !file.name.match(/\.pdf$/i)) {
+          self.toast('Skipped: ' + file.name + ' is not a PDF');
+          continue;
+        }
+        var fileKey = file.name + '|' + file.size;
+        if (pendingFiles[fileKey]) {
+          self.toast('Already reading: ' + file.name);
+          continue;
+        }
+        var existingMatch = null;
+        for (var j = 0; j < self.files.length; j++) {
+          if (self.files[j].name === file.name && self.files[j].size === file.size) {
+            if (self.files[j].status === 'missing') {
+              existingMatch = j;
+              break;
+            }
+            existingMatch = 'dup';
+            break;
+          }
+        }
+        if (existingMatch === 'dup') {
+          self.toast('Already added: ' + file.name);
+          continue;
+        }
+        anyAdded = true;
+        pendingFiles[fileKey] = true;
+        var reader = new FileReader();
+        (function(fObj, existingIdx, key) {
+          reader.onload = function(ev) {
+            delete pendingFiles[key];
+            var bytes = new Uint8Array(ev.target.result);
+            var token = nextToken++;
+            if (existingIdx !== null && self.files[existingIdx] && self.files[existingIdx].name === fObj.name && self.files[existingIdx].size === fObj.size) {
+              var entry = self.files[existingIdx];
+              binaryStore[entry.id] = { bytes: bytes, pdfDoc: null, pdfJsDoc: null };
+              entry.binToken = token;
+              entry.status = 'loaded';
+              entry.pages = undefined;
+              entry.thumbState = 'idle';
+              entry.thumbPages = [];
+              entry.thumbMore = 0;
+              self.resetResult();
+              self.loadPDFPages(entry);
+            } else {
+              var id = nextFileId++;
+              binaryStore[id] = { bytes: bytes, pdfDoc: null, pdfJsDoc: null };
+              var newEntry = {
+                id: id,
+                binToken: token,
+                name: fObj.name,
+                size: fObj.size,
+                pages: undefined,
+                status: 'loaded',
+                error: '',
+                pageRange: '',
+                rotation: 0,
+                expanded: false,
+                selectedPages: null,
+                thumbState: 'idle',
+                thumbPages: [],
+                thumbMore: 0
+              };
+              self.files.push(newEntry);
+              self.resetResult();
+              self.loadPDFPages(newEntry);
+            }
+          };
+          reader.onerror = function() {
+            delete pendingFiles[key];
+            self.toast('Failed to read ' + fObj.name);
+          };
+        })(file, existingMatch, fileKey);
+        reader.readAsArrayBuffer(file);
+      }
+      if (!anyAdded) this.dropHover = false;
+    },
+
+    downloadBytes: function(bytes, filename, mimeType) {
+      var blob = new Blob([bytes], { type: mimeType || 'application/pdf' });
+      var url = URL.createObjectURL(blob);
+      var a = this.$refs.dlLink;
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(function() { URL.revokeObjectURL(url); }, BLOB_REVOKE_DELAY);
+    },
+
+    saveHistStorage: function(rawList) {
+      try {
+        localStorage.setItem('pm_history', JSON.stringify(rawList));
+      } catch (e) {
+        this.toast('Storage full, history not saved');
+      }
+    },
+
+    addHistory: function(fnames, totalPagesOut, mergedSize) {
+      var raw = [];
+      try {
+        raw = JSON.parse(localStorage.getItem('pm_history')) || [];
+        if (!Array.isArray(raw)) raw = [];
+      } catch (e) {
+        raw = [];
+      }
+      raw.unshift({ timestamp: new Date().toISOString(), files: fnames, pages: totalPagesOut, mergedSize: mergedSize });
+      if (raw.length > MAX_HIST) raw = raw.slice(0, MAX_HIST);
+      this.saveHistStorage(raw);
+      this.history = readHistStorage();
+    },
+
+    clearHistory: function() {
+      if (!confirm('Clear all merge history?')) return;
+      this.saveHistStorage([]);
+      this.history = [];
+      this.toast('History cleared');
+    },
+
+    saveSessionStorage: function(list) {
+      try {
+        localStorage.setItem('pm_sessions', JSON.stringify(list));
+      } catch (e) {
+        this.toast('Storage full, session not saved');
+      }
+    },
+
+    saveSession: function() {
+      if (this.files.length === 0) {
+        this.toast('Add files before saving a session');
+        return;
+      }
+      var hasData = false;
+      for (var i = 0; i < this.files.length; i++) {
+        if (this.files[i].status === 'loaded') {
+          hasData = true;
+          break;
+        }
+      }
+      if (!hasData) {
+        this.toast('No loaded files to save');
+        return;
+      }
+      var name = prompt('Session name:', 'My Merge Session');
+      if (!name) return;
+      var sf = [];
+      for (var j = 0; j < this.files.length; j++) {
+        var f = this.files[j];
+        sf.push({
+          name: f.name,
+          size: f.size,
+          pages: f.pages || 0,
+          pageRange: f.pageRange || '',
+          rotation: f.rotation || 0,
+          selectedPages: f.selectedPages !== undefined ? f.selectedPages : null
+        });
+      }
+      var ss = readSessionStorage();
+      ss.unshift({ name: name, timestamp: new Date().toISOString(), files: sf });
+      if (ss.length > MAX_SESS) ss = ss.slice(0, MAX_SESS);
+      this.saveSessionStorage(ss);
+      this.sessions = readSessionStorage();
+      this.toast('Session saved: ' + name);
+    },
+
+    loadSession: function(idx) {
+      var s = this.sessions[idx];
+      if (!s) {
+        this.toast('Session not found');
+        return;
+      }
+      binaryStore = {};
+      var restored = [];
+      for (var i = 0; i < s.files.length; i++) {
+        var sf = s.files[i];
+        restored.push({
+          id: nextFileId++,
+          binToken: nextToken++,
+          name: sf.name,
+          size: sf.size,
+          pages: sf.pages || 0,
+          status: 'missing',
+          error: '',
+          pageRange: sf.pageRange || '',
+          rotation: sf.rotation || 0,
+          expanded: false,
+          selectedPages: sf.selectedPages !== undefined ? sf.selectedPages : null,
+          thumbState: 'idle',
+          thumbPages: [],
+          thumbMore: 0
+        });
+      }
+      this.files = restored;
+      this.resetResult();
+      this.toast('Session loaded. Drop matching files to activate.');
+    },
+
+    deleteSession: function(idx) {
+      var ss = readSessionStorage();
+      ss.splice(idx, 1);
+      this.saveSessionStorage(ss);
+      this.sessions = readSessionStorage();
+      this.toast('Session deleted');
+    },
+
+    clearAll: function() {
+      binaryStore = {};
+      this.files = [];
+      this.resetResult();
+    },
+
+    mergePdfs: async function() {
+      var valid = 0;
+      var snapshot = this.files.slice();
+      for (var i = 0; i < snapshot.length; i++) {
+        if (snapshot[i].status === 'loading') {
+          this.toast('Please wait, some files are still loading');
+          return;
+        }
+        if (snapshot[i].status === 'loaded') valid++;
+      }
+      if (valid < 2) {
+        this.toast('Add at least 2 PDF files to merge');
+        return;
+      }
+      this.merging = true;
+      this.showProgress(10);
+      var fnames = [];
+      var mergedTotalPages = 0;
+      var blankPagesAdded = 0;
+      try {
+        var merged = await PDFLib.PDFDocument.create();
+        this.showProgress(20);
+        for (var fi = 0; fi < snapshot.length; fi++) {
+          var f = snapshot[fi];
+          fnames.push(f.name);
+          if (f.status !== 'loaded') continue;
+          var bin = binaryStore[f.id];
+          if (!bin || !bin.bytes) continue;
+          var src = await PDFLib.PDFDocument.load(bin.bytes, { ignoreEncryption: true });
+          var total = src.getPageCount();
+          var indices;
+          if (f.selectedPages !== null && f.selectedPages !== undefined) {
+            indices = f.selectedPages.slice().sort(function(a, b) { return a - b; });
+            indices = indices.filter(function(p) { return p < total; });
+          } else {
+            var desired = parsePageRange(f.pageRange, total);
+            indices = desired !== null ? desired : src.getPageIndices();
+          }
+          if (indices.length === 0) continue;
+          var pages = await merged.copyPages(src, indices);
+          for (var p = 0; p < pages.length; p++) {
+            if (f.rotation !== 0) {
+              var cur = pages[p].getRotation().angle || 0;
+              pages[p].setRotation(PDFLib.degrees((cur + f.rotation) % 360));
+            }
+            merged.addPage(pages[p]);
+          }
+          mergedTotalPages += indices.length;
+          if (this.blankBetween && fi < snapshot.length - 1) {
+            merged.addPage(BLANK_PAGE_SIZE);
+            blankPagesAdded++;
+          }
+          if (this.startOdd && fi < snapshot.length - 1 && merged.getPageCount() % 2 === 1) {
+            merged.insertPage(merged.getPageCount(), BLANK_PAGE_SIZE);
+            blankPagesAdded++;
+          }
+          this.showProgress(20 + ((fi + 1) / snapshot.length) * 70);
+        }
+        if (this.outTitle) merged.setTitle(this.outTitle);
+        if (this.outAuthor) merged.setAuthor(this.outAuthor);
+        if (this.outSubject) merged.setSubject(this.outSubject);
+        if (this.outKeywords) {
+          merged.setKeywords(this.outKeywords.split(',').map(function(s) { return s.trim(); }).filter(function(s) { return s; }));
+        }
+        merged.setProducer('StoryBrain AI PDF Merger');
+        merged.setCreator('StoryBrain AI PDF Merger');
+        if (this.addPageNums || this.addWatermark) {
+          var font = await merged.embedFont(PDFLib.StandardFonts.Helvetica);
+          var outPages = merged.getPages();
+          var totalP = outPages.length;
+          var wmStr = this.addWatermark ? (this.wmText || 'DRAFT') : '';
+          for (var pi = 0; pi < totalP; pi++) {
+            if (this.addPageNums) {
+              var pw = outPages[pi].getWidth();
+              var label = (pi + 1) + ' / ' + totalP;
+              var tw = font.widthOfTextAtSize(label, 9);
+              outPages[pi].drawText(label, { x: pw / 2 - tw / 2, y: 18, size: 9, font: font, color: PDFLib.rgb(0.3, 0.3, 0.3) });
+            }
+            if (wmStr) {
+              var pw2 = outPages[pi].getWidth(), ph2 = outPages[pi].getHeight();
+              var fs = Math.min(pw2, ph2) * 0.06;
+              var tw2 = font.widthOfTextAtSize(wmStr, fs);
+              var angRad = (-45 * Math.PI) / 180;
+              var rcx = (tw2 / 2) * Math.cos(angRad) - (fs / 2) * Math.sin(angRad);
+              outPages[pi].drawText(wmStr, { x: pw2 / 2 - rcx, y: ph2 / 2 - rcx, size: fs, font: font, color: PDFLib.rgb(0.5, 0.5, 0.5), opacity: 0.25, rotate: PDFLib.degrees(-45) });
+            }
+          }
+        }
+        this.showProgress(95);
+        var mergedBytes = await merged.save();
+        mergedResultBytes = mergedBytes;
+        this.showProgress(100);
+        var sizeStr = this.formatSize(mergedBytes.length);
+        this.resultType = 'success';
+        this.resultMsg = 'Merged ' + valid + ' files into 1 PDF (' + mergedTotalPages + ' pages' + (blankPagesAdded ? ', ' + blankPagesAdded + ' blank' : '') + ', ' + sizeStr + ')';
+        this.addHistory(fnames, mergedTotalPages, mergedBytes.length);
+        this.toast('Merge complete!');
+      } catch (e) {
+        this.resultType = 'error';
+        this.resultMsg = 'Merge failed: ' + (e.message || 'Unknown error');
+        this.toast('Merge failed');
+      } finally {
+        this.merging = false;
+        this.hideProgress();
+      }
+    },
+
+    downloadMerged: function() {
+      if (!mergedResultBytes) return;
+      this.downloadBytes(mergedResultBytes, 'merged.pdf');
+    },
+
+    splitMerged: async function() {
+      if (!mergedResultBytes || this.splitting) return;
+      this.splitting = true;
+      try {
+        var doc = await PDFLib.PDFDocument.load(mergedResultBytes, { ignoreEncryption: true });
+        var ct = doc.getPageCount();
+        var zip = new JSZip();
+        for (var pi = 0; pi < ct; pi++) {
+          var nd = await PDFLib.PDFDocument.create();
+          var cp = await nd.copyPages(doc, [pi]);
+          nd.addPage(cp[0]);
+          var pb = await nd.save();
+          zip.file('page_' + (pi + 1) + '.pdf', pb);
+        }
+        var zipBytes = await zip.generateAsync({ type: 'uint8array' });
+        this.downloadBytes(zipBytes, 'merged_pages.zip', 'application/zip');
+        this.toast('Split complete!');
+      } catch (e) {
+        this.toast('Split failed: ' + (e.message || e));
+      } finally {
+        this.splitting = false;
+      }
     }
   };
 };

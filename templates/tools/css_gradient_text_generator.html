@@ -76,453 +76,519 @@
 {% endblock %}
 {% block content %}
 {{ tool_hero_section("type", "CSS Text Studio", "CSS GRADIENT TEXT", "GENERATOR", seo_data.description if seo_data else "Create live gradient text with background-clip: text. Customize color stops, angle, and copy clean CSS or Tailwind utility classes.") }}
-<div x-data="gradientTextGenerator()" class="container-site px-4 pb-24">
+<div x-data="gradientTextGenerator()" class="container-site px-4 pb-24" @pointermove.window="onPointerMove($event)" @pointerup.window="onPointerUp()">
   <div class="grid grid-cols-1 lg:grid-cols-5 gap-8">
     <div class="lg:col-span-2 space-y-6">
       <div class="cgt-card">
         <label class="cgt-label" for="cgtTextInput">Preview Text</label>
-        <input type="text" class="cgt-text-input" id="cgtTextInput" value="Gradient Text" maxlength="60" aria-label="Preview text" placeholder="Type something...">
+        <input type="text" class="cgt-text-input" id="cgtTextInput" x-model="text" maxlength="60" aria-label="Preview text" placeholder="Type something...">
       </div>
       <div class="cgt-card">
         <label class="cgt-label">Gradient Type</label>
-        <div class="cgt-pill-wrap" id="cgtTypeWrap">
-          <button class="cgt-pill on" data-type="linear" type="button">Linear</button>
-          <button class="cgt-pill" data-type="radial" type="button">Radial</button>
-          <button class="cgt-pill" data-type="conic" type="button">Conic</button>
+        <div class="cgt-pill-wrap">
+          <button type="button" class="cgt-pill" :class="{ on: type === 'linear' }" @click="setType('linear')">Linear</button>
+          <button type="button" class="cgt-pill" :class="{ on: type === 'radial' }" @click="setType('radial')">Radial</button>
+          <button type="button" class="cgt-pill" :class="{ on: type === 'conic' }" @click="setType('conic')">Conic</button>
         </div>
       </div>
-      <div class="cgt-card" id="cgtAngleCard">
+      <div class="cgt-card" x-show="type !== 'radial'">
         <label class="cgt-label" for="cgtAngleSlider">Direction / Angle</label>
         <div class="cgt-slider-row">
-          <input type="range" id="cgtAngleSlider" min="0" max="360" value="90" aria-label="Gradient angle">
-          <span style="font-size:10px;font-weight:700;font-family:monospace;min-width:36px;text-align:right" id="cgtAngleVal">90&deg;</span>
+          <input type="range" id="cgtAngleSlider" min="0" max="360" x-model.number="angle" aria-label="Gradient angle">
+          <span style="font-size:10px;font-weight:700;font-family:monospace;min-width:36px;text-align:right" x-text="angle + '°'">90°</span>
         </div>
       </div>
       <div class="cgt-card">
         <div class="flex items-center justify-between mb-2">
           <label class="cgt-label" style="margin:0">Color Stops</label>
           <div style="display:flex;gap:4px">
-            <button class="cgt-btn cgt-btn-ghost cgt-btn-sm" id="cgtReverseBtn" type="button" title="Reverse stop order">Reverse</button>
-            <button class="cgt-btn cgt-btn-ghost cgt-btn-sm" id="cgtAddStopBtn" type="button">+ Add</button>
+            <button type="button" class="cgt-btn cgt-btn-ghost cgt-btn-sm" @click="reverseStops()" title="Reverse stop order">Reverse</button>
+            <button type="button" class="cgt-btn cgt-btn-ghost cgt-btn-sm" @click="addStop(50)">+ Add</button>
           </div>
         </div>
-        <div class="cgt-bar-wrap" id="cgtBarWrap" role="slider" aria-label="Gradient color stops" aria-valuemin="0" aria-valuemax="100" tabindex="0">
-          <div class="cgt-bar-track" id="cgtBarTrack"></div>
+        <div class="cgt-bar-wrap" x-ref="barWrap" @pointerdown="onBarPointerDown($event)" role="slider" aria-label="Gradient color stops" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="selectedStopObj ? selectedStopObj.pos : 0" tabindex="0">
+          <div class="cgt-bar-track">
+            <template x-for="(s, idx) in stops" :key="idx">
+              <div class="cgt-stop" :class="{ selected: idx === selectedStop }" :style="'left:' + s.pos + '%;background:' + s.color" :title="s.color" @pointerdown.stop="startDragStop($event, idx)">
+                <template x-if="stops.length > 2">
+                  <button type="button" class="cgt-stop-del" @pointerdown.stop @click.stop="removeStop(idx)" aria-label="Delete stop">&times;</button>
+                </template>
+                <div class="cgt-stop-label" x-text="s.pos + '%'"></div>
+              </div>
+            </template>
+          </div>
         </div>
-        <div id="cgtStopDetail" class="mt-2 space-y-1.5" aria-live="polite"></div>
+        <div class="mt-2 space-y-1.5" aria-live="polite">
+          <template x-if="selectedStopObj">
+            <div class="cgt-color-row">
+              <input type="color" :value="selectedStopObj.color" @input="updateStopColor(selectedStop, $event.target.value)" aria-label="Stop color">
+              <input type="text" :value="selectedStopObj.color" @change="onHexChange(selectedStop, $event)" maxlength="7" aria-label="Stop hex value">
+              <span style="font-size:11px;opacity:.4;font-weight:700">Pos:</span>
+              <input type="number" :value="selectedStopObj.pos" @change="onPosChange(selectedStop, $event)" min="0" max="100" step="1" aria-label="Stop position" style="width:52px;font-family:monospace;font-weight:700;font-size:11px;border:none;background:none;color:var(--color-base-content);text-align:center">
+              <span style="font-size:12px;opacity:.3">%</span>
+              <button type="button" class="del-btn" @click="removeStop(selectedStop)" title="Delete stop" aria-label="Delete stop">&times;</button>
+            </div>
+          </template>
+        </div>
       </div>
       <div class="cgt-card">
         <label class="cgt-label">Presets</label>
-        <div class="space-y-1.5" id="cgtPresetsList">
-          <button class="cgt-preset-btn" data-preset="0" type="button"><span class="swatch" style="background:linear-gradient(135deg,#feda75,#fa7e1e,#d62976,#962fbf,#4f5bd5)">Aa</span> Instagram</button>
-          <button class="cgt-preset-btn" data-preset="1" type="button"><span class="swatch" style="background:linear-gradient(135deg,#ff512f,#dd2476)">Aa</span> Sunset</button>
-          <button class="cgt-preset-btn" data-preset="2" type="button"><span class="swatch" style="background:linear-gradient(135deg,#4facfe,#00f2fe)">Aa</span> Ocean</button>
-          <button class="cgt-preset-btn" data-preset="3" type="button"><span class="swatch" style="background:linear-gradient(135deg,#f83600,#f9d423)">Aa</span> Fire</button>
-          <button class="cgt-preset-btn" data-preset="4" type="button"><span class="swatch" style="background:linear-gradient(135deg,#667eea,#764ba2)">Aa</span> Violet</button>
-          <button class="cgt-preset-btn" data-preset="5" type="button"><span class="swatch" style="background:linear-gradient(135deg,#43e97b,#38f9d7)">Aa</span> Mint</button>
-          <button class="cgt-preset-btn" data-preset="6" type="button"><span class="swatch" style="background:linear-gradient(135deg,#fdfbfb,#ebedee)">Aa</span> Silver</button>
-          <button class="cgt-preset-btn" data-preset="7" type="button"><span class="swatch" style="background:linear-gradient(135deg,#03001e,#7303c0,#ec38bc,#fdeff9)">Aa</span> Neon Night</button>
+        <div class="space-y-1.5">
+          <button type="button" class="cgt-preset-btn" @click="loadPreset(0)"><span class="swatch" style="background:linear-gradient(135deg,#feda75,#fa7e1e,#d62976,#962fbf,#4f5bd5)">Aa</span> Instagram</button>
+          <button type="button" class="cgt-preset-btn" @click="loadPreset(1)"><span class="swatch" style="background:linear-gradient(135deg,#ff512f,#dd2476)">Aa</span> Sunset</button>
+          <button type="button" class="cgt-preset-btn" @click="loadPreset(2)"><span class="swatch" style="background:linear-gradient(135deg,#4facfe,#00f2fe)">Aa</span> Ocean</button>
+          <button type="button" class="cgt-preset-btn" @click="loadPreset(3)"><span class="swatch" style="background:linear-gradient(135deg,#f83600,#f9d423)">Aa</span> Fire</button>
+          <button type="button" class="cgt-preset-btn" @click="loadPreset(4)"><span class="swatch" style="background:linear-gradient(135deg,#667eea,#764ba2)">Aa</span> Violet</button>
+          <button type="button" class="cgt-preset-btn" @click="loadPreset(5)"><span class="swatch" style="background:linear-gradient(135deg,#43e97b,#38f9d7)">Aa</span> Mint</button>
+          <button type="button" class="cgt-preset-btn" @click="loadPreset(6)"><span class="swatch" style="background:linear-gradient(135deg,#fdfbfb,#ebedee)">Aa</span> Silver</button>
+          <button type="button" class="cgt-preset-btn" @click="loadPreset(7)"><span class="swatch" style="background:linear-gradient(135deg,#03001e,#7303c0,#ec38bc,#fdeff9)">Aa</span> Neon Night</button>
         </div>
       </div>
       <div class="cgt-card">
         <label class="cgt-label" for="cgtFontSize">Font Size</label>
         <div class="cgt-slider-row mb-2">
-          <input type="range" id="cgtFontSize" min="24" max="140" value="72" aria-label="Font size">
-          <span style="font-size:10px;font-weight:700;font-family:monospace;min-width:40px;text-align:right" id="cgtFontSizeVal">72px</span>
+          <input type="range" id="cgtFontSize" min="24" max="140" x-model.number="fontSize" aria-label="Font size">
+          <span style="font-size:10px;font-weight:700;font-family:monospace;min-width:40px;text-align:right" x-text="fontSize + 'px'">72px</span>
         </div>
         <label class="cgt-label" for="cgtFontWeight">Font Weight</label>
-        <select class="cgt-select mb-2" id="cgtFontWeight" aria-label="Font weight">
-          <option value="400">Regular 400</option>
-          <option value="600">SemiBold 600</option>
-          <option value="700">Bold 700</option>
-          <option value="800" selected>ExtraBold 800</option>
-          <option value="900">Black 900</option>
+        <select class="cgt-select mb-2" id="cgtFontWeight" x-model="fontWeight" aria-label="Font weight">
+          <option value="400" :selected="fontWeight === '400'">Regular 400</option>
+          <option value="600" :selected="fontWeight === '600'">SemiBold 600</option>
+          <option value="700" :selected="fontWeight === '700'">Bold 700</option>
+          <option value="800" :selected="fontWeight === '800'">ExtraBold 800</option>
+          <option value="900" :selected="fontWeight === '900'">Black 900</option>
         </select>
         <label class="cgt-label" for="cgtFontFamily">Font Family</label>
-        <select class="cgt-select" id="cgtFontFamily" aria-label="Font family">
-          <option value="Inter,system-ui,sans-serif" selected>Inter / System</option>
-          <option value="Georgia,serif">Georgia Serif</option>
-          <option value="'Courier New',monospace">Mono</option>
-          <option value="'Comic Sans MS',cursive">Playful</option>
-          <option value="Impact,sans-serif">Impact Display</option>
+        <select class="cgt-select" id="cgtFontFamily" x-model="fontFamily" aria-label="Font family">
+          <option value="Inter,system-ui,sans-serif" :selected="fontFamily === 'Inter,system-ui,sans-serif'">Inter / System</option>
+          <option value="Georgia,serif" :selected="fontFamily === 'Georgia,serif'">Georgia Serif</option>
+          <option value="'Courier New',monospace" :selected="fontFamily === '\'Courier New\',monospace'">Mono</option>
+          <option value="'Comic Sans MS',cursive" :selected="fontFamily === '\'Comic Sans MS\',cursive'">Playful</option>
+          <option value="Impact,sans-serif" :selected="fontFamily === 'Impact,sans-serif'">Impact Display</option>
         </select>
       </div>
       <div class="cgt-card">
         <label class="cgt-label">Canvas Background</label>
-        <div class="cgt-pill-wrap" id="cgtBgWrap">
-          <button class="cgt-pill on" data-bg="light" type="button">Light</button>
-          <button class="cgt-pill" data-bg="dark" type="button">Dark</button>
-          <button class="cgt-pill" data-bg="checker" type="button">Checker</button>
+        <div class="cgt-pill-wrap">
+          <button type="button" class="cgt-pill" :class="{ on: bg === 'light' }" @click="bg = 'light'">Light</button>
+          <button type="button" class="cgt-pill" :class="{ on: bg === 'dark' }" @click="bg = 'dark'">Dark</button>
+          <button type="button" class="cgt-pill" :class="{ on: bg === 'checker' }" @click="bg = 'checker'">Checker</button>
         </div>
       </div>
       <div class="cgt-card">
         <label class="cgt-label" for="cgtLibName">Library</label>
         <div class="flex gap-2 mb-2">
-          <input type="text" class="cgt-lib-name-input" id="cgtLibName" placeholder="Name this style..." maxlength="40">
-          <button class="cgt-btn cgt-btn-primary cgt-btn-sm" id="cgtLibSaveBtn" type="button" style="white-space:nowrap">Save</button>
+          <input type="text" class="cgt-lib-name-input" id="cgtLibName" x-model="libName" @keydown.enter.prevent="saveLibraryItem()" placeholder="Name this style..." maxlength="40">
+          <button type="button" class="cgt-btn cgt-btn-primary cgt-btn-sm" @click="saveLibraryItem()" style="white-space:nowrap">Save</button>
         </div>
-        <div id="cgtLibGrid" class="cgt-lib-grid"></div>
+        <div class="cgt-lib-grid">
+          <template x-if="library.length === 0">
+            <div class="cgt-lib-empty col-span-2">No saved styles yet</div>
+          </template>
+          <template x-for="(item, idx) in library" :key="idx">
+            <div class="cgt-lib-card" @click="loadLibraryItem(idx)">
+              <div class="lib-swatch" :style="libSwatchStyle(item)">Aa</div>
+              <div class="lib-body">
+                <span class="lib-name" :title="item.name" x-text="item.name"></span>
+                <div class="lib-actions">
+                  <button type="button" @click.stop="loadLibraryItem(idx)" title="Load" aria-label="Load style">&#9654;</button>
+                  <button type="button" @click.stop="deleteLibraryItem(idx)" title="Delete" aria-label="Delete style">&times;</button>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
       </div>
     </div>
     <div class="lg:col-span-3 space-y-6">
       <div class="cgt-card">
         <label class="cgt-label">Live Preview</label>
         <div class="cgt-preview-bg">
-          <button class="pb-btn on" data-bg="light" type="button" style="background:#ffffff" aria-label="Light background"></button>
-          <button class="pb-btn" data-bg="dark" type="button" style="background:#111827" aria-label="Dark background"></button>
-          <button class="pb-btn" data-bg="checker" type="button" style="background:repeating-conic-gradient(#ccc 0% 25%,#fff 0% 50%) 0 0/16px 16px" aria-label="Checkerboard background"></button>
+          <button type="button" class="pb-btn" :class="{ on: bg === 'light' }" @click="bg = 'light'" style="background:#ffffff" aria-label="Light background"></button>
+          <button type="button" class="pb-btn" :class="{ on: bg === 'dark' }" @click="bg = 'dark'" style="background:#111827" aria-label="Dark background"></button>
+          <button type="button" class="pb-btn" :class="{ on: bg === 'checker' }" @click="bg = 'checker'" style="background:repeating-conic-gradient(#ccc 0% 25%,#fff 0% 50%) 0 0/16px 16px" aria-label="Checkerboard background"></button>
         </div>
-        <div class="cgt-preview-box" id="cgtPreviewBox">
-          <p class="cgt-preview-text" id="cgtPreviewText" aria-live="polite">Gradient Text</p>
+        <div class="cgt-preview-box" :style="{ background: previewBgCss }">
+          <p class="cgt-preview-text" :style="previewTextStyle" aria-live="polite" x-text="text || 'Gradient Text'">Gradient Text</p>
         </div>
       </div>
       <div class="cgt-card">
         <label class="cgt-label">Output</label>
-        <div class="cgt-output-tabs mb-2" id="cgtOutputTabs">
-          <button class="cgt-output-tab on" data-out="css" type="button">CSS</button>
-          <button class="cgt-output-tab" data-out="prefix" type="button">+Prefix</button>
-          <button class="cgt-output-tab" data-out="tailwind" type="button">Tailwind</button>
-          <button class="cgt-output-tab" data-out="svg" type="button">SVG</button>
+        <div class="cgt-output-tabs mb-2">
+          <button type="button" class="cgt-output-tab" :class="{ on: outputMode === 'css' }" @click="outputMode = 'css'">CSS</button>
+          <button type="button" class="cgt-output-tab" :class="{ on: outputMode === 'prefix' }" @click="outputMode = 'prefix'">+Prefix</button>
+          <button type="button" class="cgt-output-tab" :class="{ on: outputMode === 'tailwind' }" @click="outputMode = 'tailwind'">Tailwind</button>
+          <button type="button" class="cgt-output-tab" :class="{ on: outputMode === 'svg' }" @click="outputMode = 'svg'">SVG</button>
         </div>
-        <textarea class="cgt-output" id="cgtOutput" readonly aria-label="Generated gradient text code"></textarea>
+        <textarea class="cgt-output" x-ref="outputEl" :value="outputCode" readonly aria-label="Generated gradient text code"></textarea>
         <div class="flex gap-2 mt-2" style="flex-wrap:wrap">
-          <button class="cgt-btn cgt-btn-primary" id="cgtCopyBtn" type="button">Copy Code</button>
-          <button class="cgt-btn cgt-btn-ghost" id="cgtShareBtn" type="button">Copy Share Link</button>
-          <button class="cgt-btn cgt-btn-ghost" id="cgtPngBtn" type="button">Download PNG</button>
+          <button type="button" class="cgt-btn cgt-btn-primary" @click="copyOutput()">Copy Code</button>
+          <button type="button" class="cgt-btn cgt-btn-ghost" @click="copyShareLink()">Copy Share Link</button>
+          <button type="button" class="cgt-btn cgt-btn-ghost" @click="downloadPNG()">Download PNG</button>
         </div>
       </div>
       <div class="cgt-card">
         <label class="cgt-label">Style Info</label>
         <div class="cgt-info-grid">
-          <div><div class="iv" id="cgtInfoStops">2</div><div class="il">Stops</div></div>
-          <div><div class="iv" id="cgtInfoType">Linear</div><div class="il">Type</div></div>
-          <div><div class="iv" id="cgtInfoFont">72px</div><div class="il">Font Size</div></div>
+          <div><div class="iv" x-text="stops.length">2</div><div class="il">Stops</div></div>
+          <div><div class="iv" x-text="type.charAt(0).toUpperCase() + type.slice(1)">Linear</div><div class="il">Type</div></div>
+          <div><div class="iv" x-text="fontSize + 'px'">72px</div><div class="il">Font Size</div></div>
         </div>
       </div>
     </div>
   </div>
+  <div class="cgt-toast" :class="{ show: toastVisible }" role="status" aria-live="polite" x-text="toastMsg"></div>
+  <canvas x-ref="pngCanvas" class="hidden" aria-hidden="true"></canvas>
+  <a x-ref="dlLink" class="hidden" aria-hidden="true" tabindex="-1"></a>
 </div>
-<div id="cgtToast" class="cgt-toast" role="status" aria-live="polite"></div>
 {{ tool_section_end() }}
 {% endblock %}
 {% block scripts %}
 <script nonce="{{ nonce }}">
 window.gradientTextGenerator = function() {
+  var PRESETS = [
+    [{ color: '#feda75', pos: 0 }, { color: '#fa7e1e', pos: 25 }, { color: '#d62976', pos: 55 }, { color: '#962fbf', pos: 80 }, { color: '#4f5bd5', pos: 100 }],
+    [{ color: '#ff512f', pos: 0 }, { color: '#dd2476', pos: 100 }],
+    [{ color: '#4facfe', pos: 0 }, { color: '#00f2fe', pos: 100 }],
+    [{ color: '#f83600', pos: 0 }, { color: '#f9d423', pos: 100 }],
+    [{ color: '#667eea', pos: 0 }, { color: '#764ba2', pos: 100 }],
+    [{ color: '#43e97b', pos: 0 }, { color: '#38f9d7', pos: 100 }],
+    [{ color: '#fdfbfb', pos: 0 }, { color: '#ebedee', pos: 100 }],
+    [{ color: '#03001e', pos: 0 }, { color: '#7303c0', pos: 50 }, { color: '#ec38bc', pos: 80 }, { color: '#fdeff9', pos: 100 }]
+  ];
+  var LIB_KEY = 'cgt_text_styles';
+  var toastTimer = null;
 
-var toastEl=document.getElementById('cgtToast');
-function toast(m){toastEl.textContent=m;toastEl.classList.add('show');setTimeout(function(){toastEl.classList.remove('show');},2200);}
-function hexToRgb(h){h=h.replace(/^#/,'');if(h.length===3){h=h[0]+h[0]+h[1]+h[1]+h[2]+h[2]}var n=parseInt(h,16);return[(n>>16)&255,(n>>8)&255,n&255]}
-function getStopColor(s){return s.color}
-var PRESETS=[
-[{color:'#feda75',pos:0},{color:'#fa7e1e',pos:25},{color:'#d62976',pos:55},{color:'#962fbf',pos:80},{color:'#4f5bd5',pos:100}],
-[{color:'#ff512f',pos:0},{color:'#dd2476',pos:100}],
-[{color:'#4facfe',pos:0},{color:'#00f2fe',pos:100}],
-[{color:'#f83600',pos:0},{color:'#f9d423',pos:100}],
-[{color:'#667eea',pos:0},{color:'#764ba2',pos:100}],
-[{color:'#43e97b',pos:0},{color:'#38f9d7',pos:100}],
-[{color:'#fdfbfb',pos:0},{color:'#ebedee',pos:100}],
-[{color:'#03001e',pos:0},{color:'#7303c0',pos:50},{color:'#ec38bc',pos:80},{color:'#fdeff9',pos:100}]
-];
-var state={text:'Gradient Text',type:'linear',angle:90,stops:[{color:'#667eea',pos:0},{color:'#764ba2',pos:50},{color:'#f093fb',pos:100}],selectedStop:1,fontSize:72,fontWeight:'800',fontFamily:'Inter,system-ui,sans-serif',bg:'light'};
-var outputMode='css';
-var isDragging=false;var dragIdx=-1;
-var barEl=document.getElementById('cgtBarWrap');
-var trackEl=document.getElementById('cgtBarTrack');
-var previewBox=document.getElementById('cgtPreviewBox');
-var previewText=document.getElementById('cgtPreviewText');
-var outputEl=document.getElementById('cgtOutput');
-var LIB_KEY='cgt_text_styles';
-function getGradientCSS(){
-var stops=state.stops.map(function(s){return s.color+' '+s.pos+'%'}).join(', ');
-if(state.type==='linear')return'linear-gradient('+state.angle+'deg, '+stops+')';
-if(state.type==='radial')return'radial-gradient(circle at center, '+stops+')';
-return'conic-gradient(from '+state.angle+'deg at 50% 50%, '+stops+')'}
-function getPrefixedCSS(){
-var g=getGradientCSS();
-return'background: '+g+';\nbackground: -webkit-'+g+';\n-webkit-background-clip: text;\nbackground-clip: text;\ncolor: transparent;\n-webkit-text-fill-color: transparent;'}
-function getCssOutput(){
-var g=getGradientCSS();
-return'.gradient-text {\n  background: '+g+';\n  -webkit-background-clip: text;\n  background-clip: text;\n  color: transparent;\n  -webkit-text-fill-color: transparent;\n  font-size: '+state.fontSize+'px;\n  font-weight: '+state.fontWeight+';\n}'}
-function getTailwindOutput(){
-var stops=state.stops;
-var from=stops[0]?stops[0].color:'#000';
-var via=stops.length>2?(' via-['+stops[1].color+']'):'';
-var to=stops[stops.length-1]?stops[stops.length-1].color:'#fff';
-return'bg-gradient-to-r from-['+from+']'+via+' to-['+to+'] bg-clip-text text-transparent font-extrabold'}
-function getSvgOutput(){
-var stops=state.stops.map(function(s){return'      <stop offset="'+(s.pos/100).toFixed(2)+'" stop-color="'+s.color+'" />'}).join('\n');
-return'<svg xmlns="http://www.w3.org/2000/svg" width="600" height="200" viewBox="0 0 600 200">\n  <defs>\n    <linearGradient id="textGrad" x1="0%" y1="0%" x2="100%" y2="0%">\n'+stops+'\n    </linearGradient>\n  </defs>\n  <text x="50%" y="55%" font-size="'+state.fontSize+'" font-weight="'+state.fontWeight+'" text-anchor="middle" dominant-baseline="middle" fill="url(#textGrad)">'+escapeXml(state.text)+'</text>\n</svg>'}
-function escapeXml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
-function updatePreview(){
-var g=getGradientCSS();
-var bg=state.bg==='light'?'#ffffff':state.bg==='dark'?'#111827':'repeating-conic-gradient(#ccc 0% 25%,#fff 0% 50%) 0 0/16px 16px';
-previewBox.style.background=bg;
-previewText.textContent=state.text||'Gradient Text';
-previewText.style.backgroundImage=g;
-previewText.style.background=g;
-previewText.style.webkitBackgroundClip='text';
-previewText.style.backgroundClip='text';
-previewText.style.color='transparent';
-previewText.style.webkitTextFillColor='transparent';
-previewText.style.fontSize=state.fontSize+'px';
-previewText.style.fontWeight=state.fontWeight;
-previewText.style.fontFamily=state.fontFamily}
-function updateOutput(){
-if(outputMode==='css')outputEl.value=getCssOutput();
-else if(outputMode==='prefix')outputEl.value=getPrefixedCSS();
-else if(outputMode==='tailwind')outputEl.value=getTailwindOutput();
-else outputEl.value=getSvgOutput()}
-function updateInfo(){
-document.getElementById('cgtInfoStops').textContent=state.stops.length;
-document.getElementById('cgtInfoType').textContent=state.type.charAt(0).toUpperCase()+state.type.slice(1);
-document.getElementById('cgtInfoFont').textContent=state.fontSize+'px';
-document.getElementById('cgtAngleVal').innerHTML=state.angle+'&deg;';
-document.getElementById('cgtFontSizeVal').textContent=state.fontSize+'px'}
-function renderBar(){
-var html='';
-for(var i=0;i<state.stops.length;i++){
-var s=state.stops[i];
-var sel=i===state.selectedStop?' selected':'';
-html+='<div class="cgt-stop'+sel+'" data-idx="'+i+'" style="left:'+s.pos+'%;background:'+s.color+'" title="'+s.color+'">';
-if(state.stops.length>2)html+='<button class="cgt-stop-del" data-del="'+i+'" type="button" aria-label="Delete stop">&times;</button>';
-html+='<div class="cgt-stop-label">'+s.pos+'%</div></div>'}
-trackEl.innerHTML=html}
-function renderStopDetail(){
-var el=document.getElementById('cgtStopDetail');
-if(state.selectedStop<0||state.selectedStop>=state.stops.length){el.innerHTML='';return}
-var i=state.selectedStop;var s=state.stops[i];
-var html='<div class="cgt-color-row" data-idx="'+i+'">';
-html+='<input type="color" value="'+s.color+'" data-idx="'+i+'" aria-label="Stop color">';
-html+='<input type="text" value="'+s.color+'" data-idx="'+i+'" maxlength="7" aria-label="Stop hex value">';
-html+='<span style="font-size:11px;opacity:.4;font-weight:700">Pos:</span>';
-html+='<input type="number" value="'+s.pos+'" data-idx="'+i+'" min="0" max="100" step="1" aria-label="Stop position" style="width:52px;font-family:monospace;font-weight:700;font-size:11px;border:none;background:none;color:var(--color-base-content);text-align:center">';
-html+='<span style="font-size:12px;opacity:.3">%</span>';
-html+='<button class="del-btn" data-del="'+i+'" type="button" title="Delete stop" aria-label="Delete stop">&times;</button>';
-html+='</div>';
-el.innerHTML=html;
-var colorInput=el.querySelector('input[type=color]');
-var hexInput=el.querySelector('input[type=text]');
-var posInput=el.querySelector('input[type=number]');
-if(colorInput){colorInput.addEventListener('input',function(){
-state.stops[parseInt(this.dataset.idx)].color=this.value;
-var row=this.closest('.cgt-color-row');if(row)row.querySelector('input[type=text]').value=this.value;
-renderBar();updatePreview();updateOutput();updateInfo()})}
-if(hexInput){hexInput.addEventListener('change',function(){
-var v=this.value.trim();
-if(/^#[0-9a-fA-F]{6}$/.test(v)||/^#[0-9a-fA-F]{3}$/.test(v)){
-var full=v.length===4?'#'+v[1]+v[1]+v[2]+v[2]+v[3]+v[3]:v.toLowerCase();
-state.stops[parseInt(this.dataset.idx)].color=full;
-var row=this.closest('.cgt-color-row');if(row)row.querySelector('input[type=color]').value=full;
-renderBar();updatePreview();updateOutput();updateInfo()}})}
-if(posInput){posInput.addEventListener('change',function(){
-var v=parseInt(this.value);if(isNaN(v))return;
-v=Math.max(0,Math.min(100,v));this.value=v;
-state.stops[parseInt(this.dataset.idx)].pos=v;
-renderBar();updatePreview();updateOutput();updateInfo()})}
-var delBtn=el.querySelector('.del-btn');
-if(delBtn){delBtn.addEventListener('click',function(){removeStop(parseInt(this.dataset.del))})}}
-function fullRender(){renderBar();renderStopDetail();updatePreview();updateOutput();updateInfo()}
-function removeStop(idx){
-if(state.stops.length<=2){toast('Need at least 2 stops');return}
-state.stops.splice(idx,1);
-if(state.selectedStop>=state.stops.length)state.selectedStop=state.stops.length-1;
-fullRender()}
-function addStop(pos){
-if(typeof pos==='undefined')pos=50;
-state.stops.push({color:'#888888',pos:pos});
-state.selectedStop=state.stops.length-1;
-fullRender()}
-function selectStop(idx){state.selectedStop=idx;renderBar();renderStopDetail()}
-function setType(t){
-state.type=t;
-var pills=document.querySelectorAll('#cgtTypeWrap .cgt-pill');
-for(var i=0;i<pills.length;i++){pills[i].classList.toggle('on',pills[i].dataset.type===t)}
-document.getElementById('cgtAngleCard').style.display=t==='radial'?'none':'';
-fullRender()}
-function setBg(b){
-state.bg=b;
-var pills=document.querySelectorAll('#cgtBgWrap .cgt-pill');
-for(var i=0;i<pills.length;i++){pills[i].classList.toggle('on',pills[i].dataset.bg===b)}
-var btns=document.querySelectorAll('.cgt-preview-bg .pb-btn');
-for(var j=0;j<btns.length;j++){btns[j].classList.toggle('on',btns[j].dataset.bg===b)}
-updatePreview()}
-function loadPreset(idx){
-if(idx<0||idx>=PRESETS.length)return;
-state.stops=PRESETS[idx].map(function(s){return{color:s.color,pos:s.pos}});
-state.selectedStop=0;
-fullRender();toast('Preset applied!')}
-function reverseStops(){
-state.stops.reverse();
-for(var i=0;i<state.stops.length;i++){state.stops[i].pos=Math.round(i/(state.stops.length-1)*100)}
-fullRender();toast('Stops reversed')}
-function encodeState(){
-var s=state.stops.map(function(st){return st.color.slice(1)+','+st.pos}).join('|');
-return encodeURIComponent(state.text)+'!'+state.type+','+state.angle+','+state.fontSize+','+state.fontWeight+'!'+s}
-function decodeState(hash){
-try{
-var parts=hash.split('!');
-if(parts.length<3)return null;
-var text=decodeURIComponent(parts[0]);
-var meta=parts[1].split(',');
-var stops=parts[2].split('|').map(function(sp){var p=sp.split(',');return{color:'#'+p[0],pos:parseInt(p[1])||0}});
-if(stops.length<2)return null;
-return{text:text,type:meta[0],angle:parseInt(meta[1])||90,fontSize:parseInt(meta[2])||72,fontWeight:meta[3]||'800',stops:stops}}catch(e){return null}}
-function restoreFromHash(){
-var h=window.location.hash.slice(1);
-if(!h)return false;
-var d=decodeState(h);if(!d)return false;
-state.text=d.text;state.type=d.type;state.angle=d.angle;state.fontSize=d.fontSize;state.fontWeight=d.fontWeight;
-state.stops=d.stops;state.selectedStop=0;
-document.getElementById('cgtTextInput').value=state.text;
-document.getElementById('cgtAngleSlider').value=state.angle;
-document.getElementById('cgtFontSize').value=state.fontSize;
-document.getElementById('cgtFontWeight').value=state.fontWeight;
-var pills=document.querySelectorAll('#cgtTypeWrap .cgt-pill');
-for(var i=0;i<pills.length;i++){pills[i].classList.toggle('on',pills[i].dataset.type===state.type)}
-document.getElementById('cgtAngleCard').style.display=state.type==='radial'?'none':'';
-fullRender();return true}
-function updateHash(){window.location.hash=encodeState()}
-function getLibrary(){try{return JSON.parse(localStorage.getItem(LIB_KEY))||[]}catch(e){return[]}}
-function saveLibraryItem(name){
-if(!name||!name.trim()){toast('Enter a name');return}
-var lib=getLibrary();
-lib.push({name:name.trim(),text:state.text,type:state.type,angle:state.angle,fontSize:state.fontSize,fontWeight:state.fontWeight,fontFamily:state.fontFamily,stops:JSON.parse(JSON.stringify(state.stops))});
-localStorage.setItem(LIB_KEY,JSON.stringify(lib));
-renderLibrary();toast('Style saved!')}
-function loadLibraryItem(idx){
-var lib=getLibrary();if(idx<0||idx>=lib.length)return;
-var item=lib[idx];
-state.text=item.text;state.type=item.type;state.angle=item.angle;state.fontSize=item.fontSize;state.fontWeight=item.fontWeight;state.fontFamily=item.fontFamily||state.fontFamily;
-state.stops=item.stops;state.selectedStop=0;
-document.getElementById('cgtTextInput').value=state.text;
-document.getElementById('cgtAngleSlider').value=state.angle;
-document.getElementById('cgtFontSize').value=state.fontSize;
-document.getElementById('cgtFontWeight').value=state.fontWeight;
-document.getElementById('cgtFontFamily').value=state.fontFamily;
-var pills=document.querySelectorAll('#cgtTypeWrap .cgt-pill');
-for(var i=0;i<pills.length;i++){pills[i].classList.toggle('on',pills[i].dataset.type===state.type)}
-fullRender();toast('Style loaded!')}
-function deleteLibraryItem(idx){
-var lib=getLibrary();if(idx<0||idx>=lib.length)return;
-lib.splice(idx,1);localStorage.setItem(LIB_KEY,JSON.stringify(lib));
-renderLibrary();toast('Style deleted')}
-function renderLibrary(){
-var grid=document.getElementById('cgtLibGrid');
-var lib=getLibrary();
-if(!lib.length){grid.innerHTML='<div class="cgt-lib-empty">No saved styles yet</div>';return}
-var html='';
-for(var i=0;i<lib.length;i++){
-var item=lib[i];
-var stops=item.stops.map(function(s){return s.color+' '+s.pos+'%'}).join(', ');
-var grad='linear-gradient('+item.angle+'deg, '+stops+')';
-var safeName=String(item.name).replace(/</g,'&lt;').replace(/"/g,'&quot;');
-html+='<div class="cgt-lib-card" data-lib-idx="'+i+'">';
-html+='<div class="lib-swatch" style="background:'+grad+';-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;background-color:#fff">Aa</div>';
-html+='<div class="lib-body"><span class="lib-name" title="'+safeName+'">'+safeName+'</span>';
-html+='<div class="lib-actions"><button data-lib-load="'+i+'" type="button" title="Load" aria-label="Load style">&#9654;</button><button data-lib-del="'+i+'" type="button" title="Delete" aria-label="Delete style">&times;</button></div>';
-html+='</div></div>'}
-grid.innerHTML=html}
-function downloadPNG(){
-var scale=2;
-var pad=60;
-var cv=document.createElement('canvas');
-var mctx=cv.getContext('2d');
-var fontStr=state.fontWeight+' '+state.fontSize+'px '+state.fontFamily;
-mctx.font=fontStr;
-var tw=Math.ceil(mctx.measureText(state.text||'Gradient Text').width);
-cv.width=(tw+pad*2)*scale;cv.height=(state.fontSize*2+pad)*scale;
-var ctx=cv.getContext('2d');
-ctx.scale(scale,scale);
-var W=cv.width/scale;var H=cv.height/scale;
-ctx.fillStyle=state.bg==='dark'?'#111827':'#ffffff';
-ctx.fillRect(0,0,W,H);
-var grad;
-if(state.type==='radial'){grad=ctx.createRadialGradient(W/2,H/2,10,W/2,H/2,Math.max(W,H)/2)}
-else if(state.type==='conic'&&ctx.createConicGradient){grad=ctx.createConicGradient(state.angle*Math.PI/180,W/2,H/2)}
-else{var rad=(state.angle-90)*Math.PI/180;var cx=W/2;var cy=H/2;var rx=Math.abs(W*Math.cos(rad)/2);var ry=Math.abs(H*Math.sin(rad)/2);grad=ctx.createLinearGradient(cx-rx,cy-ry,cx+rx,cy+ry)}
-var sorted=state.stops.slice().sort(function(a,b){return a.pos-b.pos});
-for(var i=0;i<sorted.length;i++){grad.addColorStop(Math.max(0,Math.min(1,sorted[i].pos/100)),sorted[i].color)}
-ctx.font=fontStr;ctx.textAlign='center';ctx.textBaseline='middle';
-ctx.fillStyle=grad;
-ctx.fillText(state.text||'Gradient Text',W/2,H/2+4);
-cv.toBlob(function(blob){
-if(!blob){toast('PNG export failed');return}
-var url=URL.createObjectURL(blob);
-var a=document.createElement('a');a.href=url;a.download='gradient-text.png';
-document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);
-toast('PNG downloaded!')})}
-barEl.addEventListener('pointerdown',function(e){
-var stopEl=e.target.closest('.cgt-stop');
-if(stopEl){var idx=parseInt(stopEl.dataset.idx);if(!isNaN(idx)){selectStop(idx);isDragging=true;dragIdx=idx;try{stopEl.setPointerCapture(e.pointerId)}catch(err){}}}
-else{var rect=barEl.getBoundingClientRect();var pct=Math.round((e.clientX-rect.left)/rect.width*100);pct=Math.max(0,Math.min(100,pct));addStop(pct)}});
-document.addEventListener('pointermove',function(e){
-if(!isDragging||dragIdx<0)return;
-var rect=barEl.getBoundingClientRect();
-var pct=Math.round((e.clientX-rect.left)/rect.width*100);
-pct=Math.max(0,Math.min(100,pct));
-state.stops[dragIdx].pos=pct;
-renderBar();renderStopDetail();updatePreview();updateOutput();updateInfo()});
-document.addEventListener('pointerup',function(){isDragging=false;dragIdx=-1});
-trackEl.addEventListener('click',function(e){
-var del=e.target.closest('[data-del]');
-if(del){e.stopPropagation();removeStop(parseInt(del.dataset.del))}});
-document.getElementById('cgtTypeWrap').addEventListener('click',function(e){
-var pill=e.target.closest('[data-type]');if(!pill)return;
-if(pill.dataset.type!==state.type)setType(pill.dataset.type)});
-document.getElementById('cgtBgWrap').addEventListener('click',function(e){
-var pill=e.target.closest('[data-bg]');if(!pill)return;
-setBg(pill.dataset.bg)});
-document.querySelectorAll('.cgt-preview-bg .pb-btn').forEach(function(btn){
-btn.addEventListener('click',function(){setBg(this.dataset.bg)})});
-document.getElementById('cgtAngleSlider').addEventListener('input',function(){
-state.angle=parseInt(this.value);fullRender()});
-document.getElementById('cgtTextInput').addEventListener('input',function(){
-state.text=this.value;updatePreview();updateOutput()});
-document.getElementById('cgtFontSize').addEventListener('input',function(){
-state.fontSize=parseInt(this.value);fullRender()});
-document.getElementById('cgtFontWeight').addEventListener('change',function(){
-state.fontWeight=this.value;fullRender()});
-document.getElementById('cgtFontFamily').addEventListener('change',function(){
-state.fontFamily=this.value;fullRender()});
-document.getElementById('cgtAddStopBtn').addEventListener('click',function(){addStop(50)});
-document.getElementById('cgtReverseBtn').addEventListener('click',reverseStops);
-document.getElementById('cgtPresetsList').addEventListener('click',function(e){
-var btn=e.target.closest('[data-preset]');if(!btn)return;
-loadPreset(parseInt(btn.dataset.preset))});
-document.getElementById('cgtOutputTabs').addEventListener('click',function(e){
-var tab=e.target.closest('[data-out]');if(!tab)return;
-var tabs=this.querySelectorAll('.cgt-output-tab');
-for(var i=0;i<tabs.length;i++){tabs[i].classList.remove('on')}
-tab.classList.add('on');outputMode=tab.dataset.out;updateOutput()});
-document.getElementById('cgtCopyBtn').addEventListener('click',function(){
-var v=outputEl.value;
-if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(v).then(function(){toast('Code copied!');},function(){outputEl.select();document.execCommand('copy');toast('Code copied!');});}
-else{outputEl.select();document.execCommand('copy');toast('Code copied!');}});
-document.getElementById('cgtShareBtn').addEventListener('click',function(){
-updateHash();
-var url=window.location.href.split('#')[0]+'#'+encodeState();
-if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(url).then(function(){toast('Share link copied!');});}});
-document.getElementById('cgtPngBtn').addEventListener('click',downloadPNG);
-document.getElementById('cgtLibSaveBtn').addEventListener('click',function(){
-var input=document.getElementById('cgtLibName');
-saveLibraryItem(input.value);input.value=''});
-document.getElementById('cgtLibName').addEventListener('keydown',function(e){
-if(e.key==='Enter'){document.getElementById('cgtLibSaveBtn').click()}});
-document.getElementById('cgtLibGrid').addEventListener('click',function(e){
-var loadBtn=e.target.closest('[data-lib-load]');
-var delBtn=e.target.closest('[data-lib-del]');
-if(loadBtn){e.stopPropagation();loadLibraryItem(parseInt(loadBtn.dataset.libLoad))}
-if(delBtn){e.stopPropagation();deleteLibraryItem(parseInt(delBtn.dataset.libDel))}});
-function init(){
-if(!restoreFromHash()){fullRender()}
-renderLibrary()}
-init();
-
-return {
-  init: function() {
-    init();
+  function escapeXml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
-};
+
+  return {
+    text: 'Gradient Text',
+    type: 'linear',
+    angle: 90,
+    stops: [{ color: '#667eea', pos: 0 }, { color: '#764ba2', pos: 50 }, { color: '#f093fb', pos: 100 }],
+    selectedStop: 1,
+    fontSize: 72,
+    fontWeight: '800',
+    fontFamily: 'Inter,system-ui,sans-serif',
+    bg: 'light',
+    outputMode: 'css',
+    libName: '',
+    library: [],
+    isDragging: false,
+    dragIdx: -1,
+    toastMsg: '',
+    toastVisible: false,
+
+    init: function() {
+      this.restoreFromHash();
+      this.loadLibrary();
+    },
+
+    toast: function(m) {
+      var self = this;
+      if (toastTimer) clearTimeout(toastTimer);
+      this.toastMsg = m;
+      this.toastVisible = true;
+      toastTimer = setTimeout(function() { self.toastVisible = false; }, 2200);
+    },
+
+    get selectedStopObj() {
+      return (this.selectedStop >= 0 && this.selectedStop < this.stops.length) ? this.stops[this.selectedStop] : null;
+    },
+
+    get gradientCSS() {
+      var sStr = this.stops.map(function(s) { return s.color + ' ' + s.pos + '%'; }).join(', ');
+      if (this.type === 'linear') return 'linear-gradient(' + this.angle + 'deg, ' + sStr + ')';
+      if (this.type === 'radial') return 'radial-gradient(circle at center, ' + sStr + ')';
+      return 'conic-gradient(from ' + this.angle + 'deg at 50% 50%, ' + sStr + ')';
+    },
+
+    get previewBgCss() {
+      if (this.bg === 'light') return '#ffffff';
+      if (this.bg === 'dark') return '#111827';
+      return 'repeating-conic-gradient(#ccc 0% 25%,#fff 0% 50%) 0 0/16px 16px';
+    },
+
+    get previewTextStyle() {
+      var g = this.gradientCSS;
+      return {
+        backgroundImage: g,
+        background: g,
+        webkitBackgroundClip: 'text',
+        backgroundClip: 'text',
+        color: 'transparent',
+        webkitTextFillColor: 'transparent',
+        fontSize: this.fontSize + 'px',
+        fontWeight: this.fontWeight,
+        fontFamily: this.fontFamily
+      };
+    },
+
+    get outputCode() {
+      var g = this.gradientCSS;
+      if (this.outputMode === 'prefix') {
+        return 'background: ' + g + ';\nbackground: -webkit-' + g + ';\n-webkit-background-clip: text;\nbackground-clip: text;\ncolor: transparent;\n-webkit-text-fill-color: transparent;';
+      }
+      if (this.outputMode === 'tailwind') {
+        var from = this.stops[0] ? this.stops[0].color : '#000';
+        var via = this.stops.length > 2 ? (' via-[' + this.stops[1].color + ']') : '';
+        var to = this.stops[this.stops.length - 1] ? this.stops[this.stops.length - 1].color : '#fff';
+        return 'bg-gradient-to-r from-[' + from + ']' + via + ' to-[' + to + '] bg-clip-text text-transparent font-extrabold';
+      }
+      if (this.outputMode === 'svg') {
+        var st = this.stops.map(function(s) {
+          return '      <stop offset="' + (s.pos / 100).toFixed(2) + '" stop-color="' + s.color + '" />';
+        }).join('\n');
+        return '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="200" viewBox="0 0 600 200">\n  <defs>\n    <linearGradient id="textGrad" x1="0%" y1="0%" x2="100%" y2="0%">\n' + st + '\n    </linearGradient>\n  </defs>\n  <text x="50%" y="55%" font-size="' + this.fontSize + '" font-weight="' + this.fontWeight + '" text-anchor="middle" dominant-baseline="middle" fill="url(#textGrad)">' + escapeXml(this.text) + '</text>\n</svg>';
+      }
+      return '.gradient-text {\n  background: ' + g + ';\n  -webkit-background-clip: text;\n  background-clip: text;\n  color: transparent;\n  -webkit-text-fill-color: transparent;\n  font-size: ' + this.fontSize + 'px;\n  font-weight: ' + this.fontWeight + ';\n}';
+    },
+
+    setType: function(t) {
+      this.type = t;
+    },
+
+    updateStopColor: function(idx, val) {
+      if (this.stops[idx]) this.stops[idx].color = val;
+    },
+
+    onHexChange: function(idx, e) {
+      var v = (e.target.value || '').trim();
+      if (/^#[0-9a-fA-F]{6}$/.test(v) || /^#[0-9a-fA-F]{3}$/.test(v)) {
+        var full = v.length === 4 ? '#' + v[1] + v[1] + v[2] + v[2] + v[3] + v[3] : v.toLowerCase();
+        if (this.stops[idx]) this.stops[idx].color = full;
+      } else if (this.stops[idx]) {
+        e.target.value = this.stops[idx].color;
+      }
+    },
+
+    onPosChange: function(idx, e) {
+      var v = parseInt(e.target.value, 10);
+      if (isNaN(v)) return;
+      v = Math.max(0, Math.min(100, v));
+      e.target.value = v;
+      if (this.stops[idx]) this.stops[idx].pos = v;
+    },
+
+    addStop: function(pos) {
+      if (typeof pos === 'undefined') pos = 50;
+      this.stops.push({ color: '#888888', pos: pos });
+      this.selectedStop = this.stops.length - 1;
+    },
+
+    removeStop: function(idx) {
+      if (this.stops.length <= 2) { this.toast('Need at least 2 stops'); return; }
+      this.stops.splice(idx, 1);
+      if (this.selectedStop >= this.stops.length) this.selectedStop = this.stops.length - 1;
+    },
+
+    reverseStops: function() {
+      this.stops.reverse();
+      for (var i = 0; i < this.stops.length; i++) {
+        this.stops[i].pos = Math.round(i / (this.stops.length - 1) * 100);
+      }
+      this.toast('Stops reversed');
+    },
+
+    loadPreset: function(idx) {
+      if (idx < 0 || idx >= PRESETS.length) return;
+      this.stops = PRESETS[idx].map(function(s) { return { color: s.color, pos: s.pos }; });
+      this.selectedStop = 0;
+      this.toast('Preset applied!');
+    },
+
+    startDragStop: function(e, idx) {
+      this.selectedStop = idx;
+      this.isDragging = true;
+      this.dragIdx = idx;
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
+    },
+
+    onBarPointerDown: function(e) {
+      var barEl = this.$refs.barWrap;
+      if (!barEl) return;
+      var rect = barEl.getBoundingClientRect();
+      var pct = Math.round((e.clientX - rect.left) / rect.width * 100);
+      pct = Math.max(0, Math.min(100, pct));
+      this.addStop(pct);
+    },
+
+    onPointerMove: function(e) {
+      if (!this.isDragging || this.dragIdx < 0) return;
+      var barEl = this.$refs.barWrap;
+      if (!barEl || !this.stops[this.dragIdx]) return;
+      var rect = barEl.getBoundingClientRect();
+      var pct = Math.round((e.clientX - rect.left) / rect.width * 100);
+      this.stops[this.dragIdx].pos = Math.max(0, Math.min(100, pct));
+    },
+
+    onPointerUp: function() {
+      this.isDragging = false;
+      this.dragIdx = -1;
+    },
+
+    encodeState: function() {
+      var s = this.stops.map(function(st) { return st.color.slice(1) + ',' + st.pos; }).join('|');
+      return encodeURIComponent(this.text) + '!' + this.type + ',' + this.angle + ',' + this.fontSize + ',' + this.fontWeight + '!' + s;
+    },
+
+    restoreFromHash: function() {
+      var h = window.location.hash.slice(1);
+      if (!h) return false;
+      try {
+        var parts = h.split('!');
+        if (parts.length < 3) return false;
+        var text = decodeURIComponent(parts[0]);
+        var meta = parts[1].split(',');
+        var stops = parts[2].split('|').map(function(sp) {
+          var p = sp.split(',');
+          return { color: '#' + p[0], pos: parseInt(p[1], 10) || 0 };
+        });
+        if (stops.length < 2) return false;
+        this.text = text;
+        this.type = meta[0] || 'linear';
+        this.angle = parseInt(meta[1], 10) || 90;
+        this.fontSize = parseInt(meta[2], 10) || 72;
+        this.fontWeight = meta[3] || '800';
+        this.stops = stops;
+        this.selectedStop = 0;
+        return true;
+      } catch (e) { return false; }
+    },
+
+    loadLibrary: function() {
+      try { this.library = JSON.parse(localStorage.getItem(LIB_KEY)) || []; } catch (e) { this.library = []; }
+    },
+
+    saveLibraryItem: function() {
+      var name = (this.libName || '').trim();
+      if (!name) { this.toast('Enter a name'); return; }
+      this.library.push({
+        name: name, text: this.text, type: this.type, angle: this.angle,
+        fontSize: this.fontSize, fontWeight: this.fontWeight, fontFamily: this.fontFamily,
+        stops: JSON.parse(JSON.stringify(this.stops))
+      });
+      try { localStorage.setItem(LIB_KEY, JSON.stringify(this.library)); } catch (e) {}
+      this.libName = '';
+      this.toast('Style saved!');
+    },
+
+    loadLibraryItem: function(idx) {
+      var item = this.library[idx];
+      if (!item) return;
+      this.text = item.text;
+      this.type = item.type;
+      this.angle = item.angle;
+      this.fontSize = item.fontSize;
+      this.fontWeight = item.fontWeight;
+      this.fontFamily = item.fontFamily || this.fontFamily;
+      this.stops = JSON.parse(JSON.stringify(item.stops));
+      this.selectedStop = 0;
+      this.toast('Style loaded!');
+    },
+
+    deleteLibraryItem: function(idx) {
+      if (idx < 0 || idx >= this.library.length) return;
+      this.library.splice(idx, 1);
+      try { localStorage.setItem(LIB_KEY, JSON.stringify(this.library)); } catch (e) {}
+      this.toast('Style deleted');
+    },
+
+    libSwatchStyle: function(item) {
+      var stops = (item.stops || []).map(function(s) { return s.color + ' ' + s.pos + '%'; }).join(', ');
+      var grad = 'linear-gradient(' + (item.angle || 90) + 'deg, ' + stops + ')';
+      return {
+        background: grad,
+        webkitBackgroundClip: 'text',
+        backgroundClip: 'text',
+        color: 'transparent',
+        webkitTextFillColor: 'transparent',
+        backgroundColor: '#fff'
+      };
+    },
+
+    copyOutput: function() {
+      var self = this;
+      var v = this.outputCode;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(v).then(function() {
+          self.toast('Code copied!');
+        }, function() {
+          if (self.$refs.outputEl) { self.$refs.outputEl.select(); document.execCommand('copy'); }
+          self.toast('Code copied!');
+        });
+      } else {
+        if (this.$refs.outputEl) { this.$refs.outputEl.select(); document.execCommand('copy'); }
+        this.toast('Code copied!');
+      }
+    },
+
+    copyShareLink: function() {
+      var self = this;
+      var encoded = this.encodeState();
+      window.location.hash = encoded;
+      var url = window.location.href.split('#')[0] + '#' + encoded;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(function() { self.toast('Share link copied!'); });
+      }
+    },
+
+    downloadPNG: function() {
+      var self = this;
+      var cv = this.$refs.pngCanvas;
+      if (!cv) return;
+      var scale = 2;
+      var pad = 60;
+      var mctx = cv.getContext('2d');
+      var fontStr = this.fontWeight + ' ' + this.fontSize + 'px ' + this.fontFamily;
+      mctx.font = fontStr;
+      var txt = this.text || 'Gradient Text';
+      var tw = Math.ceil(mctx.measureText(txt).width);
+      cv.width = (tw + pad * 2) * scale;
+      cv.height = (this.fontSize * 2 + pad) * scale;
+      var ctx = cv.getContext('2d');
+      ctx.scale(scale, scale);
+      var W = cv.width / scale;
+      var H = cv.height / scale;
+      ctx.fillStyle = this.bg === 'dark' ? '#111827' : '#ffffff';
+      ctx.fillRect(0, 0, W, H);
+      var grad;
+      if (this.type === 'radial') {
+        grad = ctx.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, Math.max(W, H) / 2);
+      } else if (this.type === 'conic' && ctx.createConicGradient) {
+        grad = ctx.createConicGradient(this.angle * Math.PI / 180, W / 2, H / 2);
+      } else {
+        var rad = (this.angle - 90) * Math.PI / 180;
+        var cx = W / 2, cy = H / 2;
+        var rx = Math.abs(W * Math.cos(rad) / 2);
+        var ry = Math.abs(H * Math.sin(rad) / 2);
+        grad = ctx.createLinearGradient(cx - rx, cy - ry, cx + rx, cy + ry);
+      }
+      var sorted = this.stops.slice().sort(function(a, b) { return a.pos - b.pos; });
+      for (var i = 0; i < sorted.length; i++) {
+        grad.addColorStop(Math.max(0, Math.min(1, sorted[i].pos / 100)), sorted[i].color);
+      }
+      ctx.font = fontStr;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = grad;
+      ctx.fillText(txt, W / 2, H / 2 + 4);
+      cv.toBlob(function(blob) {
+        if (!blob) { self.toast('PNG export failed'); return; }
+        var url = URL.createObjectURL(blob);
+        var a = self.$refs.dlLink;
+        if (a) {
+          a.href = url;
+          a.download = 'gradient-text.png';
+          a.click();
+        }
+        URL.revokeObjectURL(url);
+        self.toast('PNG downloaded!');
+      });
+    }
+  };
 };
 </script>
 {% endblock %}

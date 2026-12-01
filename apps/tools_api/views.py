@@ -167,24 +167,6 @@ def job_status_view(request, job_id):
 
 
 @csrf_exempt
-def contact_view(request):
-    if request.method != "POST":
-        return JsonResponse({"detail": "Method not allowed"}, status=405)
-    try:
-        body = json.loads(request.body.decode("utf-8"))
-    except Exception:
-        body = {}
-    name = (body.get("name") or "").strip()
-    email = (body.get("email") or "").strip()
-    message = (body.get("message") or "").strip()
-    if not name or not email or "@" not in email or not message:
-        return JsonResponse({"detail": "Invalid contact fields"}, status=400)
-    from apps.core.contact import save_and_notify_contact
-    save_and_notify_contact(name, email, message)
-    return JsonResponse({"status": "ok"})
-
-
-@csrf_exempt
 def generate_nft_view(request):
     if request.method != "POST":
         return JsonResponse({"detail": "Method not allowed"}, status=405)

@@ -121,47 +121,133 @@
       <div class="flex items-center justify-between mb-3">
         <h2 class="text-sm font-black uppercase tracking-widest flex items-center gap-2">{{ lucide_icon("clock","w-4 h-4",16) | safe }} World Clocks</h2>
         <div class="flex items-center gap-2">
-          <button type="button" id="tzcCompToggle" class="tzc-toggle" aria-expanded="false" aria-controls="tzcCompWrap" aria-label="Toggle comparison view">{{ lucide_icon("table","w-3 h-3",12) | safe }}</button>
+          <button type="button" class="tzc-toggle" :class="{'on': showComp}" @click="showComp = !showComp" :aria-expanded="showComp ? 'true' : 'false'" aria-controls="tzcCompWrap" aria-label="Toggle comparison view">{{ lucide_icon("table","w-3 h-3",12) | safe }}</button>
         </div>
       </div>
-      <div id="tzcCompWrap" hidden class="tzc-compare-wrap mb-3"></div>
-      <div class="tzc-add-bar mb-3">
-        <select id="tzcAddSel" class="tzc-select" aria-label="Add a timezone"><option value="">— Add a timezone —</option></select>
-        <button type="button" id="tzcAddBtn" class="tzc-sec" aria-label="Add timezone">{{ lucide_icon("plus","w-3 h-3",12) | safe }} Add</button>
+      <div id="tzcCompWrap" x-show="showComp && clocks.length > 0" class="tzc-compare-wrap mb-3">
+        <table class="tzc-compare-table">
+          <thead><tr><th>Timezone</th><th>Offset</th><th>Time</th><th>Day</th><th>Band</th></tr></thead>
+          <tbody>
+            <template x-for="row in clockCards" :key="'comp-' + row.tz">
+              <tr>
+                <td style="font-weight:700" x-text="row.shortName"></td>
+                <td class="co" x-text="row.offStr"></td>
+                <td class="ct" x-text="row.time"></td>
+                <td class="cd" x-text="row.day"></td>
+                <td><div class="tzc-time-band"><div class="band-seg" :class="row.band" :style="{ background: row.bandBg, width: '100%' }"></div></div></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
       </div>
-      <div id="tzcClocks" class="tzc-clocks mb-3"></div>
+      <div class="tzc-add-bar mb-3">
+        <select x-model="addTz" class="tzc-select" aria-label="Add a timezone">
+          <option value="">— Add a timezone —</option>
+          <template x-for="tz in availableAddTzs" :key="tz">
+            <option :value="tz" :selected="tz === addTz" x-text="tz.replace(/_/g,' ')"></option>
+          </template>
+        </select>
+        <button type="button" @click="addSelectedClock()" class="tzc-sec" aria-label="Add timezone">{{ lucide_icon("plus","w-3 h-3",12) | safe }} Add</button>
+      </div>
+      <div class="tzc-clocks mb-3">
+        <template x-if="!clockCards.length">
+          <div class="tzc-empty">Click <strong>Add</strong> to add timezones</div>
+        </template>
+        <template x-for="(c, idx) in clockCards" :key="c.tz">
+          <div class="tzc-clock-card"
+               :class="{ 'dst': c.dst, 'expanded': !!expandedClocks[c.tz], 'dragging': dragIdx === idx, 'drag-over': dragOverIdx === idx }"
+               draggable="true"
+               tabindex="0"
+               @dragstart="onDragStart(idx, $event)"
+               @dragend="onDragEnd()"
+               @dragover.prevent="onDragOver(idx, $event)"
+               @dragleave="if (dragOverIdx === idx) dragOverIdx = null"
+               @drop.prevent="onDrop(idx)"
+               @click="toggleClockExpand(c.tz)">
+            <div class="tz-drag-handle" aria-hidden="true">⠿</div>
+            <button type="button" class="tz-del" @click.stop="removeClock(idx)" :aria-label="'Remove ' + c.name">✕</button>
+            <div class="tz-name" :title="c.tz" x-text="c.day + ' · ' + c.name"></div>
+            <div class="tz-time"><span x-text="c.time"></span><span class="tz-abbr" x-text="c.abbr"></span></div>
+            <div class="tz-date" x-text="c.date"></div>
+            <div class="tz-offset" x-text="c.offStr + (c.dst ? ' DST' : '') + ' · ' + c.band"></div>
+            <div class="tz-info">
+              <div class="tz-info-item"><span class="tzi-l">12h</span><span class="tzi-v" x-text="c.time12"></span></div>
+              <div class="tz-info-item"><span class="tzi-l">Date</span><span class="tzi-v" x-text="c.dateFull"></span></div>
+              <div class="tz-info-item"><span class="tzi-l">Abbr</span><span class="tzi-v" x-text="c.abbr + (c.dst ? ' (DST)' : '')"></span></div>
+              <div class="tz-info-item"><span class="tzi-l">Offset</span><span class="tzi-v" x-text="c.offStr"></span></div>
+              <div class="tz-info-item"><span class="tzi-l">DST</span><span class="tzi-v" x-text="c.dst ? 'Yes — currently in DST' : 'No'"></span></div>
+              <div class="tz-info-item"><span class="tzi-l">Time Band</span><span class="tzi-v" x-text="c.band"></span></div>
+            </div>
+          </div>
+        </template>
+      </div>
       <div class="flex items-center gap-2 flex-wrap">
-        <button type="button" id="tzcClearClocks" class="tzc-sec" aria-label="Clear all clocks">{{ lucide_icon("trash-2","w-3 h-3",12) | safe }} Clear</button>
-        <button type="button" id="tzcCopyClocks" class="tzc-sec" aria-label="Copy clocks as text">{{ lucide_icon("copy","w-3 h-3",12) | safe }} Copy</button>
-        <button type="button" id="tzcCsvExport" class="tzc-sec" aria-label="Export clocks as CSV">{{ lucide_icon("download","w-3 h-3",12) | safe }} CSV</button>
+        <button type="button" @click="clearAllClocks()" class="tzc-sec" aria-label="Clear all clocks">{{ lucide_icon("trash-2","w-3 h-3",12) | safe }} Clear</button>
+        <button type="button" @click="copyAllClocks()" class="tzc-sec" aria-label="Copy clocks as text">{{ lucide_icon("copy","w-3 h-3",12) | safe }} Copy</button>
+        <button type="button" @click="exportCsv()" class="tzc-sec" aria-label="Export clocks as CSV">{{ lucide_icon("download","w-3 h-3",12) | safe }} CSV</button>
       </div>
     </div>
     <div class="tzc-card mt-6">
       <div class="flex items-center justify-between mb-3">
         <h2 class="text-sm font-black uppercase tracking-widest flex items-center gap-2">{{ lucide_icon("gauge","w-4 h-4",16) | safe }} Time Travel</h2>
-        <button type="button" id="tzcTtToggle" class="tzc-toggle" aria-expanded="false" aria-controls="tzcTtWrap" aria-label="Toggle time travel">{{ lucide_icon("clock","w-3 h-3",12) | safe }}</button>
+        <button type="button" class="tzc-toggle" :class="{'on': showTt}" @click="showTt = !showTt" :aria-expanded="showTt ? 'true' : 'false'" aria-controls="tzcTtWrap" aria-label="Toggle time travel">{{ lucide_icon("clock","w-3 h-3",12) | safe }}</button>
       </div>
-      <div id="tzcTtWrap" hidden>
+      <div id="tzcTtWrap" x-show="showTt">
         <div class="tzc-time-travel">
           <span class="tt-label">Shift</span>
-          <input type="range" id="tzcTtSlider" class="tzc-input tzc-input[type=range]" min="-24" max="24" value="0" step="1" aria-label="Time travel hours">
-          <span class="tt-value" id="tzcTtValue">Now</span>
-          <span class="tt-reset" id="tzcTtReset">Reset</span>
+          <input type="range" x-model.number="timeShift" class="tzc-input tzc-input[type=range]" min="-24" max="24" step="1" aria-label="Time travel hours">
+          <span class="tt-value" x-text="timeShiftLabel">Now</span>
+          <span class="tt-reset" @click="timeShift = 0">Reset</span>
         </div>
       </div>
     </div>
     <div class="tzc-card mt-6">
       <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("arrow-left-right","w-4 h-4",16) | safe }} Converter</h2>
       <div class="grid grid-cols-2 gap-3 mb-3">
-        <div><label class="tzc-label" for="tzcFrom">From</label><select id="tzcFrom" class="tzc-select" aria-label="From timezone"></select></div>
-        <div><label class="tzc-label" for="tzcTo">To</label><select id="tzcTo" class="tzc-select" aria-label="To timezone"></select></div>
+        <div>
+          <label class="tzc-label" for="tzcFrom">From</label>
+          <select id="tzcFrom" x-model="convFrom" @change="convertTime(true)" class="tzc-select" aria-label="From timezone">
+            <template x-for="tz in tzs" :key="'from-' + tz">
+              <option :value="tz" :selected="tz === convFrom" x-text="tz.replace(/_/g,' ')"></option>
+            </template>
+          </select>
+        </div>
+        <div>
+          <label class="tzc-label" for="tzcTo">To</label>
+          <select id="tzcTo" x-model="convTo" @change="convertTime(true)" class="tzc-select" aria-label="To timezone">
+            <template x-for="tz in tzs" :key="'to-' + tz">
+              <option :value="tz" :selected="tz === convTo" x-text="tz.replace(/_/g,' ')"></option>
+            </template>
+          </select>
+        </div>
       </div>
       <div class="grid grid-cols-2 gap-3 mb-3">
-        <div><label class="tzc-label" for="tzcDate">Date</label><input type="date" id="tzcDate" class="tzc-input" aria-label="Conversion date"></div>
-        <div><label class="tzc-label" for="tzcTime">Time</label><input type="time" id="tzcTime" class="tzc-input" aria-label="Conversion time"></div>
+        <div><label class="tzc-label" for="tzcDate">Date</label><input type="date" id="tzcDate" x-model="convDate" @change="convertTime(true)" class="tzc-input" aria-label="Conversion date"></div>
+        <div><label class="tzc-label" for="tzcTime">Time</label><input type="time" id="tzcTime" x-model="convTime" @change="convertTime(true)" class="tzc-input" aria-label="Conversion time"></div>
       </div>
-      <button type="button" id="tzcConvBtn" class="tzc-pri w-full mb-3">{{ lucide_icon("arrow-left-right","w-4 h-4",16) | safe }} Convert</button>
-      <div id="tzcConvResult" class="tzc-conv-result"></div>
+      <button type="button" @click="convertTime(true)" class="tzc-pri w-full mb-3">{{ lucide_icon("arrow-left-right","w-4 h-4",16) | safe }} Convert</button>
+      <div class="tzc-conv-result">
+        <template x-if="convError">
+          <div class="tzc-conv-diff" x-text="convError"></div>
+        </template>
+        <template x-if="convResult">
+          <div style="display:contents">
+            <div class="tzc-conv-card">
+              <div class="cc-label">From</div>
+              <div class="cc-time" x-text="convResult.fromTime"></div>
+              <div class="cc-date" x-text="convResult.fromDate"></div>
+              <div class="cc-zone" x-text="convResult.fromZone"></div>
+            </div>
+            <div class="tzc-conv-card">
+              <div class="cc-label">To</div>
+              <div class="cc-time" x-text="convResult.toTime"></div>
+              <div class="cc-date" x-text="convResult.toDate"></div>
+              <div class="cc-zone" x-text="convResult.toZone"></div>
+            </div>
+            <div class="tzc-conv-diff" x-text="'Timezone Difference: ' + convResult.diff"></div>
+          </div>
+        </template>
+      </div>
     </div>
   </div>
   <div class="lg:w-7/12">
@@ -169,11 +255,32 @@
       <div class="flex items-center justify-between mb-3">
         <h2 class="text-sm font-black uppercase tracking-widest flex items-center gap-2">{{ lucide_icon("calendar-days","w-4 h-4",16) | safe }} Meeting Planner</h2>
         <div class="flex items-center gap-2">
-          <button type="button" id="tzcMtgToggle" class="tzc-toggle on" aria-expanded="true" aria-controls="tzcMtgWrap">{{ lucide_icon("users","w-3 h-3",12) | safe }}{{ lucide_icon("clock","w-3 h-3",12) | safe }}</button>
+          <button type="button" class="tzc-toggle" :class="{'on': showMtg}" @click="showMtg = !showMtg" :aria-expanded="showMtg ? 'true' : 'false'" aria-controls="tzcMtgWrap">{{ lucide_icon("users","w-3 h-3",12) | safe }}{{ lucide_icon("clock","w-3 h-3",12) | safe }}</button>
         </div>
       </div>
-      <div id="tzcMtgWrap">
-        <div class="tzc-meeting-grid" id="tzcMtgGrid"></div>
+      <div id="tzcMtgWrap" x-show="showMtg">
+        <div class="tzc-meeting-grid" style="position:relative">
+          <template x-if="!clocks.length">
+            <div class="tzc-empty" style="grid-column:1/-1">Add timezones to see meeting planner</div>
+          </template>
+          <template x-if="clocks.length > 0">
+            <div style="display:contents">
+              <div class="mg-h"></div>
+              <template x-for="hLabel in hourLabels" :key="hLabel">
+                <div class="mg-h" x-text="hLabel"></div>
+              </template>
+              <template x-for="row in mtgRows" :key="'mtg-' + row.tz">
+                <div class="mg-row">
+                  <div class="mg-label" :title="row.tz" x-text="row.label"></div>
+                  <template x-for="cell in row.cells" :key="cell.hr">
+                    <div class="mg-cell" :class="{ 'biz': cell.isBiz, 'night': cell.isNight, 'overlap': cell.isOverlap }" x-text="cell.isBiz ? '●' : ''"></div>
+                  </template>
+                </div>
+              </template>
+              <div class="mg-now" :style="{ left: 'calc(' + mtgNowPct + '% + 32px)' }"></div>
+            </div>
+          </template>
+        </div>
         <div class="flex items-center justify-between mt-3">
           <div class="tzc-legend">
             <span><span class="dot" style="background:color-mix(in oklab,var(--color-primary) 18%,transparent)"></span> Business (9-17)</span>
@@ -189,428 +296,603 @@
     <div class="tzc-card mt-6">
       <div class="flex items-center justify-between mb-3">
         <h2 class="text-sm font-black uppercase tracking-widest flex items-center gap-2">{{ lucide_icon("search","w-4 h-4",16) | safe }} Timezone Browser</h2>
-        <span id="tzcBrowseCount" class="text-[11px] font-bold opacity-40"></span>
+        <span class="text-[11px] font-bold opacity-40" x-text="browseRows.length + ' timezones'"></span>
       </div>
       <div class="tzc-search-wrap mb-3">
         <span class="search-icon">{{ lucide_icon("search","w-3 h-3",12) | safe }}</span>
-        <input type="text" id="tzcBrowseSearch" placeholder="Search timezones or cities..." aria-label="Search timezones">
+        <input type="text" x-model="searchQ" placeholder="Search timezones or cities..." aria-label="Search timezones">
       </div>
       <div class="flex items-center gap-2 mb-2">
-        <button type="button" id="tzcSortOffset" class="tzc-sec on" aria-label="Sort by offset">By Offset</button>
-        <button type="button" id="tzcSortAlpha" class="tzc-sec" aria-label="Sort alphabetically">A-Z</button>
-        <button type="button" id="tzcSortPop" class="tzc-sec" aria-label="Show popular timezones">Popular</button>
+        <button type="button" @click="sortMode = 'offset'" class="tzc-sec" :class="{'on': sortMode === 'offset'}" aria-label="Sort by offset">By Offset</button>
+        <button type="button" @click="sortMode = 'alpha'" class="tzc-sec" :class="{'on': sortMode === 'alpha'}" aria-label="Sort alphabetically">A-Z</button>
+        <button type="button" @click="sortMode = 'pop'" class="tzc-sec" :class="{'on': sortMode === 'pop'}" aria-label="Show popular timezones">Popular</button>
       </div>
-      <div id="tzcBrowse" class="tzc-browse" role="listbox" aria-label="Timezone list"></div>
+      <div class="tzc-browse" role="listbox" aria-label="Timezone list">
+        <template x-if="!browseRows.length">
+          <div class="tzc-empty">No timezones match your search</div>
+        </template>
+        <template x-for="item in browseRows" :key="item.tz">
+          <div class="tzc-browse-item">
+            <span class="bo" x-text="item.offStr"></span>
+            <span class="bt" :title="item.name">
+              <span x-text="item.name"></span>
+              <span x-show="item.aliasStr" style="opacity:.3" x-text="item.aliasStr"></span>
+            </span>
+            <span class="bc" x-text="item.time"></span>
+            <button type="button" class="ba" @click="toggleBrowseClock(item.tz)" :aria-label="(item.added ? 'Remove ' : 'Add ') + item.name" x-text="item.added ? '−' : '+'"></button>
+          </div>
+        </template>
+      </div>
     </div>
     <div class="tzc-card mt-6">
       <div class="flex items-center justify-between mb-3">
         <h2 class="text-sm font-black uppercase tracking-widest flex items-center gap-2">{{ lucide_icon("history","w-4 h-4",16) | safe }} History</h2>
         <div class="flex items-center gap-2">
-          <button type="button" id="tzcHiToggle" class="tzc-toggle" aria-expanded="false" aria-controls="tzcHiWrap">History <span id="tzcHiCount"></span></button>
-          <button type="button" id="tzcHiClear" class="tzc-sec" aria-label="Clear history" hidden>{{ lucide_icon("trash-2","w-3 h-3",12) | safe }}</button>
+          <button type="button" class="tzc-toggle" :class="{'on': showHistory}" @click="showHistory = !showHistory" :aria-expanded="showHistory ? 'true' : 'false'" aria-controls="tzcHiWrap">History <span x-text="historyList.length ? '(' + historyList.length + ')' : ''"></span></button>
+          <button type="button" x-show="historyList.length > 0" @click="clearHistory()" class="tzc-sec" aria-label="Clear history">{{ lucide_icon("trash-2","w-3 h-3",12) | safe }}</button>
         </div>
       </div>
-      <div id="tzcHiWrap" hidden>
-        <div id="tzcHiList" class="tzc-hist"></div>
+      <div id="tzcHiWrap" x-show="showHistory">
+        <div class="tzc-hist">
+          <template x-if="!historyList.length">
+            <div class="tzc-empty">No conversions yet</div>
+          </template>
+          <template x-for="(item, idx) in historyList" :key="item.ts + '-' + idx">
+            <div class="tzc-hist-item" @click="restoreHistory(idx)">
+              <span class="preview" x-text="shortZone(item.from) + ' → ' + shortZone(item.to) + ' · ' + item.date + ' ' + item.time"></span>
+              <span class="meta" x-text="relTime(item.ts)"></span>
+              <button type="button" class="hdel" @click.stop="deleteHistory(idx)" aria-label="Delete from history">✕</button>
+            </div>
+          </template>
+        </div>
       </div>
     </div>
   </div>
+  <div class="tzc-toast" :class="{'show': toastVisible}" x-text="toastMsg" role="status" aria-live="polite"></div>
+  <a x-ref="csvLink" hidden></a>
 </div>
-<div id="tzcToast" class="tzc-toast" role="status" aria-live="polite"></div>
+{{ tool_section_end() }}
+{% endblock %}
+
+{% block scripts %}
 <script nonce="{{ nonce }}">
 window.timezoneConverter = function() {
+  var tzs = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
+  var userTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  if (tzs.indexOf(userTz) === -1 && tzs.length) userTz = tzs[0];
+  var clockTimer = null;
+  var toastTimer = null;
 
-var tzs=Intl.supportedValuesOf('timeZone'), sortMode='offset', searchQ='';
-var userTz=Intl.DateTimeFormat().resolvedOptions().timeZone;
-var clocks=[]; try{var c=JSON.parse(localStorage.getItem('sb_tz1')||'[]');if(Array.isArray(c))clocks=c.filter(function(t){return tzs.indexOf(t)!==-1})}catch(e){}
-var history=[]; try{var h=JSON.parse(localStorage.getItem('sb_tz2')||'[]');if(Array.isArray(h))history=h}catch(e){}
-var timeShift=0, dragIdx=null;
-var cityAliases={'london':'Europe/London','paris':'Europe/Paris','berlin':'Europe/Berlin','moscow':'Europe/Moscow','rome':'Europe/Rome','madrid':'Europe/Madrid','dubai':'Asia/Dubai','mumbai':'Asia/Kolkata','delhi':'Asia/Kolkata','kolkata':'Asia/Kolkata','bangalore':'Asia/Kolkata','chennai':'Asia/Kolkata','hyderabad':'Asia/Kolkata','tokyo':'Asia/Tokyo','osaka':'Asia/Tokyo','seoul':'Asia/Seoul','beijing':'Asia/Shanghai','shanghai':'Asia/Shanghai','hong kong':'Asia/Hong_Kong','singapore':'Asia/Singapore','bangkok':'Asia/Bangkok','jakarta':'Asia/Jakarta','manila':'Asia/Manila','kuala lumpur':'Asia/Kuala_Lumpur','sydney':'Australia/Sydney','melbourne':'Australia/Melbourne','auckland':'Pacific/Auckland','new york':'America/New_York','chicago':'America/Chicago','denver':'America/Denver','los angeles':'America/Los_Angeles','san francisco':'America/Los_Angeles','seattle':'America/Los_Angeles','toronto':'America/Toronto','vancouver':'America/Vancouver','mexico city':'America/Mexico_City','sao paulo':'America/Sao_Paulo','buenos aires':'America/Argentina/Buenos_Aires','santiago':'America/Santiago','lagos':'Africa/Lagos','cairo':'Africa/Cairo','nairobi':'Africa/Nairobi','johannesburg':'Africa/Johannesburg','casablanca':'Africa/Casablanca','cape town':'Africa/Johannesburg','dubai':'Asia/Dubai','doha':'Asia/Qatar','riyadh':'Asia/Riyadh','istanbul':'Europe/Istanbul','athens':'Europe/Athens','stockholm':'Europe/Stockholm','oslo':'Europe/Oslo','copenhagen':'Europe/Copenhagen','amsterdam':'Europe/Amsterdam','brussels':'Europe/Brussels','zurich':'Europe/Zurich','vienna':'Europe/Vienna','warsaw':'Europe/Warsaw','prague':'Europe/Prague','budapest':'Europe/Budapest','helsinki':'Europe/Helsinki','dublin':'Europe/Dublin','lisbon':'Europe/Lisbon','reykjavik':'Atlantic/Reykjavik','honolulu':'Pacific/Honolulu','anchorage':'America/Anchorage','phoenix':'America/Phoenix','houston':'America/Chicago','dallas':'America/Chicago','atlanta':'America/New_York','miami':'America/New_York','boston':'America/New_York','washington':'America/New_York','las vegas':'America/Los_Angeles','portland':'America/Los_Angeles','salt lake city':'America/Denver','kathmandu':'Asia/Kathmandu','dhaka':'Asia/Dhaka','karachi':'Asia/Karachi','lahore':'Asia/Karachi','colombo':'Asia/Colombo','rangoon':'Asia/Yangon','hanoi':'Asia/Bangkok','ho chi minh':'Asia/Ho_Chi_Minh','tel aviv':'Asia/Jerusalem','jerusalem':'Asia/Jerusalem','anadyr':'Asia/Anadyr','magadan':'Asia/Magadan','vladivostok':'Asia/Vladivostok','irkutsk':'Asia/Irkutsk','krasnoyarsk':'Asia/Krasnoyarsk','novosibirsk':'Asia/Novosibirsk','yekaterinburg':'Asia/Yekaterinburg','samara':'Europe/Samara','kaliningrad':'Europe/Kaliningrad','chatham':'Pacific/Chatham','fiji':'Pacific/Fiji','tahiti':'Pacific/Tahiti','guam':'Pacific/Guam','azores':'Atlantic/Azores','canary':'Atlantic/Canary','madeira':'Atlantic/Madeira','south georgia':'Atlantic/South_Georgia','st helena':'Atlantic/St_Helena'};
+  var cityAliases = {
+    'london':'Europe/London','paris':'Europe/Paris','berlin':'Europe/Berlin','moscow':'Europe/Moscow','rome':'Europe/Rome',
+    'madrid':'Europe/Madrid','dubai':'Asia/Dubai','mumbai':'Asia/Kolkata','delhi':'Asia/Kolkata','kolkata':'Asia/Kolkata',
+    'bangalore':'Asia/Kolkata','chennai':'Asia/Kolkata','hyderabad':'Asia/Kolkata','tokyo':'Asia/Tokyo','osaka':'Asia/Tokyo',
+    'seoul':'Asia/Seoul','beijing':'Asia/Shanghai','shanghai':'Asia/Shanghai','hong kong':'Asia/Hong_Kong','singapore':'Asia/Singapore',
+    'bangkok':'Asia/Bangkok','jakarta':'Asia/Jakarta','manila':'Asia/Manila','kuala lumpur':'Asia/Kuala_Lumpur','sydney':'Australia/Sydney',
+    'melbourne':'Australia/Melbourne','auckland':'Pacific/Auckland','new york':'America/New_York','chicago':'America/Chicago',
+    'denver':'America/Denver','los angeles':'America/Los_Angeles','san francisco':'America/Los_Angeles','seattle':'America/Los_Angeles',
+    'toronto':'America/Toronto','vancouver':'America/Vancouver','mexico city':'America/Mexico_City','sao paulo':'America/Sao_Paulo',
+    'buenos aires':'America/Argentina/Buenos_Aires','santiago':'America/Santiago','lagos':'Africa/Lagos','cairo':'Africa/Cairo',
+    'nairobi':'Africa/Nairobi','johannesburg':'Africa/Johannesburg','casablanca':'Africa/Casablanca','cape town':'Africa/Johannesburg',
+    'doha':'Asia/Qatar','riyadh':'Asia/Riyadh','istanbul':'Europe/Istanbul','athens':'Europe/Athens','stockholm':'Europe/Stockholm',
+    'oslo':'Europe/Oslo','copenhagen':'Europe/Copenhagen','amsterdam':'Europe/Amsterdam','brussels':'Europe/Brussels',
+    'zurich':'Europe/Zurich','vienna':'Europe/Vienna','warsaw':'Europe/Warsaw','prague':'Europe/Prague','budapest':'Europe/Budapest',
+    'helsinki':'Europe/Helsinki','dublin':'Europe/Dublin','lisbon':'Europe/Lisbon','reykjavik':'Atlantic/Reykjavik',
+    'honolulu':'Pacific/Honolulu','anchorage':'America/Anchorage','phoenix':'America/Phoenix','houston':'America/Chicago',
+    'dallas':'America/Chicago','atlanta':'America/New_York','miami':'America/New_York','boston':'America/New_York',
+    'washington':'America/New_York','las vegas':'America/Los_Angeles','portland':'America/Los_Angeles','salt lake city':'America/Denver',
+    'kathmandu':'Asia/Kathmandu','dhaka':'Asia/Dhaka','karachi':'Asia/Karachi','lahore':'Asia/Karachi','colombo':'Asia/Colombo',
+    'rangoon':'Asia/Yangon','hanoi':'Asia/Bangkok','ho chi minh':'Asia/Ho_Chi_Minh','tel aviv':'Asia/Jerusalem','jerusalem':'Asia/Jerusalem',
+    'anadyr':'Asia/Anadyr','magadan':'Asia/Magadan','vladivostok':'Asia/Vladivostok','irkutsk':'Asia/Irkutsk',
+    'krasnoyarsk':'Asia/Krasnoyarsk','novosibirsk':'Asia/Novosibirsk','yekaterinburg':'Asia/Yekaterinburg',
+    'samara':'Europe/Samara','kaliningrad':'Europe/Kaliningrad','chatham':'Pacific/Chatham','fiji':'Pacific/Fiji',
+    'tahiti':'Pacific/Tahiti','guam':'Pacific/Guam','azores':'Atlantic/Azores','canary':'Atlantic/Canary',
+    'madeira':'Atlantic/Madeira','south georgia':'Atlantic/South_Georgia','st helena':'Atlantic/St_Helena'
+  };
 
-function el(id){return document.getElementById(id)}
-var addSel=el('tzcAddSel'),addBtn=el('tzcAddBtn'),clocksWrap=el('tzcClocks'),clearClocks=el('tzcClearClocks'),copyClocks=el('tzcCopyClocks'),csvExport=el('tzcCsvExport');
-var compToggle=el('tzcCompToggle'),compWrap=el('tzcCompWrap');
-var ttToggle=el('tzcTtToggle'),ttWrap=el('tzcTtWrap'),ttSlider=el('tzcTtSlider'),ttValue=el('tzcTtValue'),ttReset=el('tzcTtReset');
-var fromSel=el('tzcFrom'),toSel=el('tzcTo'),dateInp=el('tzcDate'),timeInp=el('tzcTime'),convBtn=el('tzcConvBtn'),convRes=el('tzcConvResult');
-var mtgWrap=el('tzcMtgWrap'),mtgGrid=el('tzcMtgGrid'),mtgToggle=el('tzcMtgToggle');
-var browseWrap=el('tzcBrowse'),browseSearch=el('tzcBrowseSearch'),browseCount=el('tzcBrowseCount');
-var sortOffset=el('tzcSortOffset'),sortAlpha=el('tzcSortAlpha'),sortPop=el('tzcSortPop');
-var hiToggle=el('tzcHiToggle'),hiCount=el('tzcHiCount'),hiClear=el('tzcHiClear'),hiWrap=el('tzcHiWrap'),hiList=el('tzcHiList');
-var toastEl=el('tzcToast');
-var popTzs=['America/New_York','America/Chicago','America/Denver','America/Los_Angeles','Europe/London','Europe/Paris','Europe/Berlin','Europe/Moscow','Asia/Dubai','Asia/Kolkata','Asia/Shanghai','Asia/Tokyo','Asia/Singapore','Australia/Sydney','Pacific/Auckland','Pacific/Honolulu'];
+  var popTzs = [
+    'America/New_York','America/Chicago','America/Denver','America/Los_Angeles',
+    'Europe/London','Europe/Paris','Europe/Berlin','Europe/Moscow',
+    'Asia/Dubai','Asia/Kolkata','Asia/Shanghai','Asia/Tokyo','Asia/Singapore',
+    'Australia/Sydney','Pacific/Auckland','Pacific/Honolulu'
+  ];
 
-var fmtDate={year:'numeric',month:'short',day:'numeric'};
-var fmtDateFull={weekday:'short',year:'numeric',month:'short',day:'numeric'};
-var fmtTime={hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false};
-var fmtTime12={hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true};
-var fmtFull={dateStyle:'full',timeStyle:'medium'};
-var dayNames=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  var fmtDate = { year: 'numeric', month: 'short', day: 'numeric' };
+  var fmtDateFull = { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' };
+  var fmtTime = { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false };
+  var fmtTime12 = { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true };
+  var dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var hourLabels = Array.from({ length: 24 }, function(_, hr) { return String(hr).padStart(2, '0'); });
 
-function getOffset(tz,date){try{var parts=new Intl.DateTimeFormat('en-US',{timeZone:tz,timeZoneName:'shortOffset',hour:'2-digit',minute:'2-digit'}).formatToParts(date);var off=parts.find(function(p){return p.type==='timeZoneName'});if(off&&off.value){var m=off.value.match(/UTC([+-]\d+)(?::(\d+))?/);if(m){var h=parseInt(m[1]),min=parseInt(m[2]||'0');return{h:h,min:min,total:h+min/60}};if(off.value==='UTC')return{h:0,min:0,total:0}}return null}catch(e){return null}}
-function getOffsetStr(tz,date){var o=getOffset(tz,date);if(!o)return'';var sign=o.total>=0?'+':'';var h=Math.abs(o.h),m=Math.abs(o.min);return'UTC'+sign+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')}
-function isDST(tz,date){try{var jan=new Date(date.getFullYear(),0,1);var jul=new Date(date.getFullYear(),6,1);var offJan=getOffset(tz,jan);var offJul=getOffset(tz,jul);if(offJan&&offJul){return offJan.total!==offJul.total&&offJul.total>offJan.total}}catch(e){}return false}
-function getTimeInZone(tz,date){try{return date.toLocaleString('en-US',Object.assign({},{timeZone:tz},fmtTime))}catch(e){return'--'}}
-function getTimeInZone12(tz,date){try{return date.toLocaleString('en-US',Object.assign({},{timeZone:tz},fmtTime12))}catch(e){return'--'}}
-function getDateInZone(tz,date){try{return date.toLocaleString('en-US',Object.assign({},{timeZone:tz},fmtDate))}catch(e){return'--'}}
-function getDateFullInZone(tz,date){try{return date.toLocaleString('en-US',Object.assign({},{timeZone:tz},fmtDateFull))}catch(e){return'--'}}
-function getDayInZone(tz,date){try{return dayNames[new Date(date.toLocaleString('en-US',{timeZone:tz}))?.getDay()||0]}catch(e){return''}}
-function getAbbr(tz,date){try{var parts=new Intl.DateTimeFormat('en-US',{timeZone:tz,timeZoneName:'short',hour:'2-digit',minute:'2-digit'}).formatToParts(date);var a=parts.find(function(p){return p.type==='timeZoneName'});return a?a.value:''}catch(e){return''}}
-function getHourInZone(tz,date){try{return parseInt(date.toLocaleString('en-US',{hour:'2-digit',hour12:false,timeZone:tz}))||0}catch(e){return0}}
+  function getOffset(tz, date) {
+    try {
+      var parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'shortOffset', hour: '2-digit', minute: '2-digit' }).formatToParts(date);
+      var off = parts.find(function(p) { return p.type === 'timeZoneName'; });
+      if (off && off.value) {
+        var m = off.value.match(/UTC([+-]\d+)(?::(\d+))?/);
+        if (m) {
+          var h = parseInt(m[1], 10);
+          var min = parseInt(m[2] || '0', 10);
+          return { h: h, min: min, total: h + min / 60 };
+        }
+        if (off.value === 'UTC') return { h: 0, min: 0, total: 0 };
+      }
+      return null;
+    } catch (e) {
+      return null;
+    }
+  }
 
-function esc(s){var d=document.createElement('div');d.textContent=s;return d.innerHTML}
-function toast(msg){toastEl.textContent=msg;toastEl.classList.add('show');clearTimeout(toastEl._t);toastEl._t=setTimeout(function(){toastEl.classList.remove('show')},2200)}
-function saveClocks(){localStorage.setItem('sb_tz1',JSON.stringify(clocks))}
-function saveHistory(){localStorage.setItem('sb_tz2',JSON.stringify(history))}
+  function getOffsetStr(tz, date) {
+    var o = getOffset(tz, date);
+    if (!o) return '';
+    var sign = o.total >= 0 ? '+' : '-';
+    var h = Math.abs(o.h);
+    var m = Math.abs(o.min);
+    return 'UTC' + sign + String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+  }
 
-function getNow(){if(timeShift===0)return new Date();var n=new Date();n.setHours(n.getHours()+timeShift);return n}
+  function isDST(tz, date) {
+    try {
+      var jan = new Date(date.getFullYear(), 0, 1);
+      var jul = new Date(date.getFullYear(), 6, 1);
+      var offJan = getOffset(tz, jan);
+      var offJul = getOffset(tz, jul);
+      if (offJan && offJul) return offJan.total !== offJul.total && offJul.total > offJan.total;
+    } catch (e) {}
+    return false;
+  }
 
-function getTimeBand(tz,date){
-var h=getHourInZone(tz,date);
-if(h<6||h>=22)return'night';
-if(h<9)return'morn';
-if(h<17)return'day';
-if(h<22)return'eve';
-return'night';
-}
+  function getTimeInZone(tz, date) {
+    try { return date.toLocaleString('en-US', Object.assign({}, { timeZone: tz }, fmtTime)); } catch (e) { return '--'; }
+  }
 
-function renderClocks(){
-if(!clocks.length){clocksWrap.innerHTML='<div class="tzc-empty">Click <strong>Add</strong> to add timezones</div>';return}
-var now=getNow(),h='';
-clocks.forEach(function(tz,i){
-var t=getTimeInZone(tz,now),d=getDateInZone(tz,now),day=getDayInZone(tz,now);
-var offStr=getOffsetStr(tz,now),dst=isDST(tz,now),abbr=getAbbr(tz,now);
-var name=tz.replace(/_/g,' ');
-var band=getTimeBand(tz,now);
-h+='<div class="tzc-clock-card'+(dst?' dst':'')+'" data-idx="'+i+'" draggable="true" tabindex="0"><div class="tz-drag-handle" aria-hidden="true">⠿</div><button type="button" class="tz-del" data-idx="'+i+'" aria-label="Remove '+esc(name)+'">✕</button><div class="tz-name" title="'+esc(tz)+'">'+esc(day)+' · '+esc(name)+'</div><div class="tz-time">'+esc(t)+'<span class="tz-abbr">'+esc(abbr)+'</span></div><div class="tz-date">'+esc(d)+'</div><div class="tz-offset">'+esc(offStr)+(dst?' DST':'')+' · '+band+'</div><div class="tz-info"><div class="tz-info-item"><span class="tzi-l">12h</span><span class="tzi-v">'+esc(getTimeInZone12(tz,now))+'</span></div><div class="tz-info-item"><span class="tzi-l">Date</span><span class="tzi-v">'+esc(getDateFullInZone(tz,now))+'</span></div><div class="tz-info-item"><span class="tzi-l">Abbr</span><span class="tzi-v">'+esc(abbr)+(dst?' (DST)':'')+'</span></div><div class="tz-info-item"><span class="tzi-l">Offset</span><span class="tzi-v">'+esc(offStr)+'</span></div><div class="tz-info-item"><span class="tzi-l">DST</span><span class="tzi-v">'+(dst?'Yes — currently in DST':'No')+'</span></div><div class="tz-info-item"><span class="tzi-l">Time Band</span><span class="tzi-v">'+band+'</span></div></div></div>';
-});
-clocksWrap.innerHTML=h;
-setupDragDrop();
-setupClockClick();
-renderCompTable();
-}
+  function getTimeInZone12(tz, date) {
+    try { return date.toLocaleString('en-US', Object.assign({}, { timeZone: tz }, fmtTime12)); } catch (e) { return '--'; }
+  }
 
-function setupDragDrop(){
-clocksWrap.querySelectorAll('.tzc-clock-card').forEach(function(card){
-card.addEventListener('dragstart',function(e){
-dragIdx=parseInt(card.getAttribute('data-idx'));
-card.classList.add('dragging');
-e.dataTransfer.effectAllowed='move';
-e.dataTransfer.setData('text/plain',dragIdx);
-});
-card.addEventListener('dragend',function(e){
-card.classList.remove('dragging');
-clocksWrap.querySelectorAll('.tzc-clock-card').forEach(function(c){c.classList.remove('drag-over')});
-dragIdx=null;
-});
-card.addEventListener('dragover',function(e){
-e.preventDefault();
-e.dataTransfer.dropEffect='move';
-if(dragIdx===null)return;
-var targetIdx=parseInt(card.getAttribute('data-idx'));
-if(targetIdx===dragIdx)return;
-clocksWrap.querySelectorAll('.tzc-clock-card').forEach(function(c){c.classList.remove('drag-over')});
-card.classList.add('drag-over');
-});
-card.addEventListener('dragleave',function(){card.classList.remove('drag-over')});
-card.addEventListener('drop',function(e){
-e.preventDefault();
-if(dragIdx===null)return;
-var targetIdx=parseInt(card.getAttribute('data-idx'));
-if(targetIdx===dragIdx)return;
-var item=clocks.splice(dragIdx,1)[0];
-clocks.splice(targetIdx,0,item);
-saveClocks();renderClocks();populateAddSel();renderMeetingGrid();renderBrowse();
-});
-});
-}
+  function getDateInZone(tz, date) {
+    try { return date.toLocaleString('en-US', Object.assign({}, { timeZone: tz }, fmtDate)); } catch (e) { return '--'; }
+  }
 
-function setupClockClick(){
-clocksWrap.addEventListener('click',function(e){
-var del=e.target.closest('.tz-del');if(del){removeClock(parseInt(del.getAttribute('data-idx')));return}
-var card=e.target.closest('.tzc-clock-card');if(!card)return;
-card.classList.toggle('expanded');
-});
-}
+  function getDateFullInZone(tz, date) {
+    try { return date.toLocaleString('en-US', Object.assign({}, { timeZone: tz }, fmtDateFull)); } catch (e) { return '--'; }
+  }
 
-function removeClock(idx){
-if(isNaN(idx))return;
-clocks.splice(idx,1);saveClocks();populateAddSel();renderClocks();renderMeetingGrid();renderBrowse();
-}
+  function getDayInZone(tz, date) {
+    try { return dayNames[new Date(date.toLocaleString('en-US', { timeZone: tz })).getDay() || 0]; } catch (e) { return ''; }
+  }
 
-function renderClocksLoop(){
-if(document.querySelector('#tzcClocks .tzc-clock-card')){renderClocks()}
-setTimeout(renderClocksLoop,1000);
-}
+  function getAbbr(tz, date) {
+    try {
+      var parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'short', hour: '2-digit', minute: '2-digit' }).formatToParts(date);
+      var a = parts.find(function(p) { return p.type === 'timeZoneName'; });
+      return a ? a.value : '';
+    } catch (e) {
+      return '';
+    }
+  }
 
-function renderCompTable(){
-if(!clocks.length||compToggle.getAttribute('aria-expanded')!=='true'){compWrap.innerHTML='';return}
-var now=getNow(),h='<table class="tzc-compare-table"><thead><tr><th>Timezone</th><th>Offset</th><th>Time</th><th>Day</th><th>Band</th></tr></thead><tbody>';
-clocks.forEach(function(tz){
-var t=getTimeInZone(tz,now),off=getOffsetStr(tz,now),day=getDayInZone(tz,now);
-var band=getTimeBand(tz,now);
-var bandCls=band==='night'?'#6366f115':band==='morn'?'#60a5fa20':band==='day'?'#fbbf2430':'#f9731620';
-var name=tz.replace(/_/g,' ').split('/').pop();
-h+='<tr><td style="font-weight:700">'+esc(name)+'</td><td class="co">'+esc(off)+'</td><td class="ct">'+esc(t)+'</td><td class="cd">'+esc(day)+'</td><td><div class="tzc-time-band"><div class="band-seg '+band+'" style="background:'+bandCls+';width:100%"></div></div></td></tr>';
-});
-h+='</tbody></table>';
-compWrap.innerHTML=h;
-}
+  function getHourInZone(tz, date) {
+    try { return parseInt(date.toLocaleString('en-US', { hour: '2-digit', hour12: false, timeZone: tz }), 10) || 0; } catch (e) { return 0; }
+  }
 
-function populateSelects(){
-var opt='';tzs.forEach(function(tz){opt+='<option value="'+esc(tz)+'">'+esc(tz.replace(/_/g,' '))+'</option>'});
-addSel.innerHTML='<option value="">— Add a timezone —</option>'+opt;
-fromSel.innerHTML=opt;toSel.innerHTML=opt;
-fromSel.value=userTz;toSel.value=userTz;
-}
+  function getTimeBand(tz, date) {
+    var h = getHourInZone(tz, date);
+    if (h < 6 || h >= 22) return 'night';
+    if (h < 9) return 'morn';
+    if (h < 17) return 'day';
+    return 'eve';
+  }
 
-function populateAddSel(){
-var existing={};clocks.forEach(function(t){existing[t]=true});
-var opt='<option value="">— Add a timezone —</option>';
-tzs.forEach(function(tz){if(!existing[tz])opt+='<option value="'+esc(tz)+'">'+esc(tz.replace(/_/g,' '))+'</option>'});
-addSel.innerHTML=opt;
-}
-
-function convertTime(){
-var from=fromSel.value,to=toSel.value,date=dateInp.value,time=timeInp.value;
-if(!from||!to){convRes.innerHTML='<div class="tzc-conv-diff">Select both timezones</div>';return}
-var dt=new Date(date+'T'+time+':00');
-if(isNaN(dt.getTime())){convRes.innerHTML='<div class="tzc-conv-diff">Invalid date/time</div>';return}
-var fromTime=dt.toLocaleString('en-US',Object.assign({},{timeZone:from},fmtFull));
-var toTime=dt.toLocaleString('en-US',Object.assign({},{timeZone:to},fmtFull));
-var fromOff=getOffset(from,dt),toOff=getOffset(to,dt);
-var diff='';
-if(fromOff&&toOff){var d=toOff.total-fromOff.total;diff=(d>=0?'+':'')+d+'h'}
-convRes.innerHTML='<div class="tzc-conv-card"><div class="cc-label">From</div><div class="cc-time">'+esc(dt.toLocaleString('en-US',Object.assign({},{timeZone:from},fmtTime)))+'</div><div class="cc-date">'+esc(dt.toLocaleString('en-US',Object.assign({},{timeZone:from},fmtDate)))+'</div><div class="cc-zone">'+esc(getOffsetStr(from,dt))+' · '+esc(from.replace(/_/g,' '))+'</div></div><div class="tzc-conv-card"><div class="cc-label">To</div><div class="cc-time">'+esc(dt.toLocaleString('en-US',Object.assign({},{timeZone:to},fmtTime)))+'</div><div class="cc-date">'+esc(dt.toLocaleString('en-US',Object.assign({},{timeZone:to},fmtDate)))+'</div><div class="cc-zone">'+esc(getOffsetStr(to,dt))+' · '+esc(to.replace(/_/g,' '))+'</div></div><div class="tzc-conv-diff">Timezone Difference: '+diff+'</div>';
-addHistory(from,to,date,time);
-}
-
-function addHistory(from,to,date,time){
-history.unshift({from:from,to:to,date:date,time:time,ts:Date.now()});
-if(history.length>50)history.pop();
-saveHistory();renderHistory();
-}
-
-function renderHistory(){
-hiCount.textContent=history.length?'('+history.length+')':'';
-hiClear.hidden=!history.length;
-if(!history.length){hiList.innerHTML='<div class="tzc-empty">No conversions yet</div>';return}
-var h='';history.forEach(function(item,i){
-var d=new Date(item.ts),now=new Date();
-var diff=Math.round((now-d)/1000);
-var rel=diff<60?'now':diff<3600?Math.floor(diff/60)+'m':diff<86400?Math.floor(diff/3600)+'h':Math.floor(diff/86400)+'d';
-var fromName=item.from.replace(/_/g,' ').split('/').pop();
-var toName=item.to.replace(/_/g,' ').split('/').pop();
-h+='<div class="tzc-hist-item" data-idx="'+i+'"><span class="preview">'+esc(fromName)+' → '+esc(toName)+' · '+esc(item.date)+' '+esc(item.time)+'</span><span class="meta">'+rel+'</span><button type="button" class="hdel" data-idx="'+i+'" aria-label="Delete from history">✕</button></div>';
-});
-hiList.innerHTML=h;
-}
-
-function renderMeetingGrid(){
-var now=getNow();
-if(!clocks.length){mtgGrid.innerHTML='<div class="tzc-empty">Add timezones to see meeting planner</div>';return}
-if(mtgToggle.getAttribute('aria-expanded')!=='true')return;
-var totalOverlap=0;
-clocks.forEach(function(){totalOverlap++});
-var hourOverlap=[];
-for(var hr=0;hr<24;hr++){hourOverlap[hr]=0}
-clocks.forEach(function(tz){
-for(var hr=0;hr<24;hr++){
-var cellDate=new Date(now);cellDate.setHours(hr,0,0,0);
-var localHr=getHourInZone(tz,cellDate);
-if(localHr>=9&&localHr<17)hourOverlap[hr]++;
-}
-});
-var nowHr=now.getHours();
-var h='<div class="mg-h"></div>';
-for(var hr=0;hr<24;hr++){h+='<div class="mg-h">'+String(hr).padStart(2,'0')+'</div>'}
-clocks.forEach(function(tz){
-h+='<div class="mg-row"><div class="mg-label" title="'+esc(tz)+'">'+esc(tz.split('/').pop().replace(/_/g,' '))+'</div>';
-for(var hr=0;hr<24;hr++){
-var cellDate=new Date(now);cellDate.setHours(hr,0,0,0);
-var localHr=getHourInZone(tz,cellDate);
-var isBiz=localHr>=9&&localHr<17;
-var isNight=localHr<6||localHr>=22;
-var isMorn=localHr>=6&&localHr<9;
-var isEve=localHr>=17&&localHr<22;
-var isOverlap=hourOverlap[hr]===clocks.length&&isBiz;
-var cls='mg-cell'+(isBiz?' biz':'')+(isNight?' night':'');
-if(isOverlap)cls+=' overlap';
-h+='<div class="'+cls+'">'+(isBiz?'●':'')+'</div>';
-}
-h+='</div>';
-});
-mtgGrid.innerHTML=h;
-var nowPct=(nowHr/24)*100;
-mtgGrid.style.position='relative';
-var existing=mtgGrid.querySelector('.mg-now');if(existing)existing.remove();
-var nowLine=document.createElement('div');nowLine.className='mg-now';
-nowLine.style.left='calc('+nowPct+'% + 32px)';
-mtgGrid.appendChild(nowLine);
-}
-
-function findTimezones(q){
-var ql=q.toLowerCase().trim();
-if(!ql)return null;
-if(cityAliases[ql])return[cityAliases[ql]];
-var results=[];
-for(var alias in cityAliases){if(alias.indexOf(ql)!==-1&&results.indexOf(cityAliases[alias])===-1)results.push(cityAliases[alias])}
-var exact=tzs.filter(function(tz){return tz.toLowerCase().indexOf(ql)!==-1});
-exact.forEach(function(t){if(results.indexOf(t)===-1)results.push(t)});
-return results.length?results:null;
-}
-
-function renderBrowse(){
-var list=[];
-if(searchQ){
-var aliases=findTimezones(searchQ);
-if(aliases){list=aliases}else{list=tzs.filter(function(tz){return tz.toLowerCase().indexOf(searchQ.toLowerCase())!==-1})}
-}else{list=tzs.slice()}
-if(sortMode==='offset'||sortMode==='alpha'){
-if(sortMode==='alpha'){list.sort()}
-else{var now2=getNow();list.sort(function(a,b){var oa=getOffset(a,now2),ob=getOffset(b,now2);return(oa?oa.total:0)-(ob?ob.total:0)})}
-}
-if(sortMode==='pop'){var now3=getNow();var set={};popTzs.forEach(function(t){set[t]=true});var popList=[];var otherList=[];
-list.forEach(function(tz){if(set[tz])popList.push(tz);else otherList.push(tz)});
-popList.sort(function(a,b){var oa=getOffset(a,now3),ob=getOffset(b,now3);return(oa?oa.total:0)-(ob?ob.total:0)});
-list=popList.concat(otherList);
-}
-browseCount.textContent=list.length+' timezones';
-var existing={};clocks.forEach(function(t){existing[t]=true});
-var h='';
-if(!list.length){browseWrap.innerHTML='<div class="tzc-empty">No timezones match your search</div>';return}
-list.forEach(function(tz){
-var now4=getNow();
-var offStr=getOffsetStr(tz,now4);
-var t=getTimeInZone(tz,now4);
-var added=existing[tz];
-var name=tz.replace(/_/g,' ');
-var aliasKeys=[];for(var k in cityAliases){if(cityAliases[k]===tz){aliasKeys.push(k);if(aliasKeys.length>=2)break}}
-h+='<div class="tzc-browse-item" data-tz="'+esc(tz)+'"><span class="bo">'+esc(offStr)+'</span><span class="bt" title="'+esc(name)+'">'+esc(name)+(aliasKeys.length?' <span style="opacity:.3">('+esc(aliasKeys.map(function(k){return k.charAt(0).toUpperCase()+k.slice(1)}).join(', '))+')</span>':'')+'</span><span class="bc">'+esc(t)+'</span><button type="button" class="ba" data-tz="'+esc(tz)+'" aria-label="'+(added?'Remove':'Add')+' '+esc(name)+'">'+(added?'−':'+')+'</button></div>';
-});
-browseWrap.innerHTML=h;
-}
-
-addBtn.addEventListener('click',function(){
-var tz=addSel.value;if(!tz)return;
-if(clocks.indexOf(tz)===-1){clocks.push(tz);saveClocks();renderClocks();populateAddSel();renderMeetingGrid();renderBrowse()}
-});
-
-clearClocks.addEventListener('click',function(){
-if(!clocks.length)return;
-if(!confirm('Remove all clocks?'))return;
-clocks=[];saveClocks();populateAddSel();renderClocks();renderMeetingGrid();renderBrowse();toast('Clocks cleared');
-});
-
-copyClocks.addEventListener('click',function(){
-if(!clocks.length){toast('No clocks to copy');return}
-var now=getNow(),lines=[];
-clocks.forEach(function(tz){
-var t=getTimeInZone(tz,now),d=getDateInZone(tz,now),off=getOffsetStr(tz,now),abbr=getAbbr(tz,now);
-lines.push(tz.replace(/_/g,' ')+' | '+t+' | '+d+' | '+off+' | '+abbr);
-});
-var text=lines.join('\n');
-navigator.clipboard.writeText(text).then(function(){toast('Copied '+lines.length+' clocks')}).catch(function(){toast('Copy failed')});
-});
-
-csvExport.addEventListener('click',function(){
-if(!clocks.length){toast('No clocks to export');return}
-var now=getNow(),lines=['Timezone,Time,Date,Offset,Abbr,DST,Day'];
-clocks.forEach(function(tz){
-var t=getTimeInZone(tz,now),d=getDateInZone(tz,now),off=getOffsetStr(tz,now),abbr=getAbbr(tz,now),dst=isDST(tz,now)?'Yes':'No',day=getDayInZone(tz,now);
-lines.push('"'+tz.replace(/_/g,' ')+'","'+t+'","'+d+'","'+off+'","'+abbr+'","'+dst+'","'+day+'"');
-});
-var blob=new Blob([lines.join('\n')],{type:'text/csv;charset=utf-8'});
-var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='timezones-'+Date.now()+'.csv';a.click();URL.revokeObjectURL(a.href);
-toast('CSV exported ('+clocks.length+' zones)');
-});
-
-compToggle.addEventListener('click',function(){
-var o=compToggle.getAttribute('aria-expanded')==='true';
-compToggle.setAttribute('aria-expanded',!o);compWrap.hidden=o;
-compToggle.classList.toggle('on');
-if(!o)renderCompTable();else compWrap.innerHTML='';
-});
-
-ttToggle.addEventListener('click',function(){
-var o=ttToggle.getAttribute('aria-expanded')==='true';
-ttToggle.setAttribute('aria-expanded',!o);ttWrap.hidden=o;
-ttToggle.classList.toggle('on');
-});
-
-ttSlider.addEventListener('input',function(){
-timeShift=parseInt(this.value);
-ttValue.textContent=timeShift===0?'Now':(timeShift>0?'+'+timeShift:timeShift)+'h';
-renderClocks();renderMeetingGrid();renderBrowse();renderCompTable();
-});
-
-ttReset.addEventListener('click',function(){
-ttSlider.value=0;timeShift=0;ttValue.textContent='Now';
-renderClocks();renderMeetingGrid();renderBrowse();renderCompTable();
-});
-
-convBtn.addEventListener('click',function(){convertTime()});
-document.querySelectorAll('#tzcFrom,#tzcTo,#tzcDate,#tzcTime').forEach(function(el){el.addEventListener('change',function(){if(dateInp.value&&timeInp.value)convertTime()})});
-
-mtgToggle.addEventListener('click',function(){
-var o=mtgToggle.getAttribute('aria-expanded')==='true';
-mtgToggle.setAttribute('aria-expanded',!o);mtgWrap.hidden=o;
-mtgToggle.classList.toggle('on');
-if(!o)renderMeetingGrid();
-});
-
-browseSearch.addEventListener('input',function(){searchQ=this.value;renderBrowse()});
-sortOffset.addEventListener('click',function(){sortMode='offset';sortOffset.classList.add('on');sortAlpha.classList.remove('on');sortPop.classList.remove('on');renderBrowse()});
-sortAlpha.addEventListener('click',function(){sortMode='alpha';sortAlpha.classList.add('on');sortOffset.classList.remove('on');sortPop.classList.remove('on');renderBrowse()});
-sortPop.addEventListener('click',function(){sortMode='pop';sortPop.classList.add('on');sortOffset.classList.remove('on');sortAlpha.classList.remove('on');renderBrowse()});
-
-hiToggle.addEventListener('click',function(){
-var o=hiToggle.getAttribute('aria-expanded')==='true';
-hiToggle.setAttribute('aria-expanded',!o);hiWrap.hidden=o;
-hiToggle.classList.toggle('on');
-if(!o)renderHistory();
-});
-
-hiClear.addEventListener('click',function(){
-history=[];saveHistory();renderHistory();toast('History cleared');
-});
-
-hiList.addEventListener('click',function(e){
-var del=e.target.closest('.hdel');if(del){var idx=parseInt(del.getAttribute('data-idx'));history.splice(idx,1);saveHistory();renderHistory();return}
-var item=e.target.closest('.tzc-hist-item');if(!item)return;
-var idx=parseInt(item.getAttribute('data-idx'));
-var h=history[idx];if(!h)return;
-fromSel.value=h.from;toSel.value=h.to;dateInp.value=h.date;timeInp.value=h.time;
-convertTime();history.splice(idx,1);saveHistory();renderHistory();
-});
-
-browseWrap.addEventListener('click',function(e){
-var btn=e.target.closest('.ba');if(!btn)return;
-var tz=btn.getAttribute('data-tz');if(!tz)return;
-var idx=clocks.indexOf(tz);
-if(idx!==-1){clocks.splice(idx,1);toast('Removed '+tz.replace(/_/g,' ').split('/').pop())}
-else{clocks.push(tz);toast('Added '+tz.replace(/_/g,' ').split('/').pop())}
-saveClocks();populateAddSel();renderClocks();renderMeetingGrid();renderBrowse();
-});
-
-populateSelects();populateAddSel();renderClocks();renderBrowse();renderHistory();
-var n=new Date();dateInp.value=n.toISOString().split('T')[0];timeInp.value=n.toTimeString().slice(0,5);
-convertTime();
-document.querySelectorAll('#tzcFrom,#tzcTo,#tzcDate,#tzcTime').forEach(function(el){el.addEventListener('change',function(){if(dateInp.value&&timeInp.value)convertTime()})});
-
+  function findTimezones(q) {
+    var ql = q.toLowerCase().trim();
+    if (!ql) return null;
+    if (cityAliases[ql]) return [cityAliases[ql]];
+    var results = [];
+    for (var alias in cityAliases) {
+      if (alias.indexOf(ql) !== -1 && results.indexOf(cityAliases[alias]) === -1) {
+        results.push(cityAliases[alias]);
+      }
+    }
+    var exact = tzs.filter(function(tz) { return tz.toLowerCase().indexOf(ql) !== -1; });
+    exact.forEach(function(t) {
+      if (results.indexOf(t) === -1) results.push(t);
+    });
+    return results.length ? results : null;
+  }
 
   return {
+    tzs: tzs,
+    hourLabels: hourLabels,
+    clocks: [],
+    expandedClocks: {},
+    historyList: [],
+    addTz: '',
+    showComp: false,
+    showTt: false,
+    timeShift: 0,
+    showMtg: true,
+    sortMode: 'offset',
+    searchQ: '',
+    showHistory: false,
+    nowTs: Date.now(),
+    browseTick: 0,
+    dragIdx: null,
+    dragOverIdx: null,
+    convFrom: userTz,
+    convTo: userTz,
+    convDate: '',
+    convTime: '',
+    convError: '',
+    convResult: null,
+    toastMsg: '',
+    toastVisible: false,
+
+    get timeShiftLabel() {
+      if (this.timeShift === 0) return 'Now';
+      return (this.timeShift > 0 ? '+' + this.timeShift : String(this.timeShift)) + 'h';
+    },
+
+    get currentNow() {
+      var d = new Date(this.nowTs);
+      if (this.timeShift !== 0) d.setHours(d.getHours() + this.timeShift);
+      return d;
+    },
+
+    get availableAddTzs() {
+      var existing = {};
+      this.clocks.forEach(function(t) { existing[t] = true; });
+      return tzs.filter(function(tz) { return !existing[tz]; });
+    },
+
+    get clockCards() {
+      var now = this.currentNow;
+      return this.clocks.map(function(tz) {
+        var band = getTimeBand(tz, now);
+        var bandBg = band === 'night' ? '#6366f115' : band === 'morn' ? '#60a5fa20' : band === 'day' ? '#fbbf2430' : '#f9731620';
+        var dst = isDST(tz, now);
+        var name = tz.replace(/_/g, ' ');
+        return {
+          tz: tz,
+          name: name,
+          shortName: name.split('/').pop(),
+          time: getTimeInZone(tz, now),
+          time12: getTimeInZone12(tz, now),
+          date: getDateInZone(tz, now),
+          dateFull: getDateFullInZone(tz, now),
+          day: getDayInZone(tz, now),
+          offStr: getOffsetStr(tz, now),
+          dst: dst,
+          abbr: getAbbr(tz, now),
+          band: band,
+          bandBg: bandBg
+        };
+      });
+    },
+
+    get mtgNowPct() {
+      return (this.currentNow.getHours() / 24) * 100;
+    },
+
+    get mtgRows() {
+      if (!this.clocks.length || !this.showMtg) return [];
+      var now = this.currentNow;
+      var hourOverlap = [];
+      for (var hr = 0; hr < 24; hr++) hourOverlap[hr] = 0;
+
+      this.clocks.forEach(function(tz) {
+        for (var h = 0; h < 24; h++) {
+          var cellDate = new Date(now);
+          cellDate.setHours(h, 0, 0, 0);
+          var localHr = getHourInZone(tz, cellDate);
+          if (localHr >= 9 && localHr < 17) hourOverlap[h]++;
+        }
+      });
+
+      var totalClocks = this.clocks.length;
+      return this.clocks.map(function(tz) {
+        var cells = [];
+        for (var h = 0; h < 24; h++) {
+          var cellDate = new Date(now);
+          cellDate.setHours(h, 0, 0, 0);
+          var localHr = getHourInZone(tz, cellDate);
+          var isBiz = localHr >= 9 && localHr < 17;
+          var isNight = localHr < 6 || localHr >= 22;
+          var isOverlap = hourOverlap[h] === totalClocks && isBiz;
+          cells.push({ hr: h, isBiz: isBiz, isNight: isNight, isOverlap: isOverlap });
+        }
+        return {
+          tz: tz,
+          label: tz.split('/').pop().replace(/_/g, ' '),
+          cells: cells
+        };
+      });
+    },
+
+    get browseRows() {
+      void this.browseTick;
+      var list = [];
+      if (this.searchQ) {
+        var aliases = findTimezones(this.searchQ);
+        if (aliases) {
+          list = aliases;
+        } else {
+          var ql = this.searchQ.toLowerCase();
+          list = tzs.filter(function(tz) { return tz.toLowerCase().indexOf(ql) !== -1; });
+        }
+      } else {
+        list = tzs.slice();
+      }
+
+      var now = new Date();
+      if (this.timeShift !== 0) now.setHours(now.getHours() + this.timeShift);
+
+      if (this.sortMode === 'alpha') {
+        list.sort();
+      } else if (this.sortMode === 'offset') {
+        list.sort(function(a, b) {
+          var oa = getOffset(a, now), ob = getOffset(b, now);
+          return (oa ? oa.total : 0) - (ob ? ob.total : 0);
+        });
+      } else if (this.sortMode === 'pop') {
+        var set = {};
+        popTzs.forEach(function(t) { set[t] = true; });
+        var popList = [];
+        var otherList = [];
+        list.forEach(function(tz) {
+          if (set[tz]) popList.push(tz);
+          else otherList.push(tz);
+        });
+        popList.sort(function(a, b) {
+          var oa = getOffset(a, now), ob = getOffset(b, now);
+          return (oa ? oa.total : 0) - (ob ? ob.total : 0);
+        });
+        list = popList.concat(otherList);
+      }
+
+      var existing = {};
+      this.clocks.forEach(function(t) { existing[t] = true; });
+
+      return list.map(function(tz) {
+        var aliasKeys = [];
+        for (var k in cityAliases) {
+          if (cityAliases[k] === tz) {
+            aliasKeys.push(k.charAt(0).toUpperCase() + k.slice(1));
+            if (aliasKeys.length >= 2) break;
+          }
+        }
+        return {
+          tz: tz,
+          name: tz.replace(/_/g, ' '),
+          offStr: getOffsetStr(tz, now),
+          time: getTimeInZone(tz, now),
+          added: !!existing[tz],
+          aliasStr: aliasKeys.length ? ' (' + aliasKeys.join(', ') + ')' : ''
+        };
+      });
+    },
+
+    toast: function(msg) {
+      var self = this;
+      self.toastMsg = msg;
+      self.toastVisible = true;
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(function() { self.toastVisible = false; }, 2200);
+    },
+
+    saveClocks: function() {
+      try { localStorage.setItem('sb_tz1', JSON.stringify(this.clocks)); } catch (e) {}
+    },
+
+    saveHistory: function() {
+      try { localStorage.setItem('sb_tz2', JSON.stringify(this.historyList)); } catch (e) {}
+    },
+
+    addSelectedClock: function() {
+      var tz = this.addTz;
+      if (!tz) return;
+      if (this.clocks.indexOf(tz) === -1) {
+        this.clocks.push(tz);
+        this.addTz = '';
+        this.saveClocks();
+      }
+    },
+
+    removeClock: function(idx) {
+      if (isNaN(idx)) return;
+      this.clocks.splice(idx, 1);
+      this.saveClocks();
+    },
+
+    toggleClockExpand: function(tz) {
+      this.expandedClocks[tz] = !this.expandedClocks[tz];
+    },
+
+    toggleBrowseClock: function(tz) {
+      var idx = this.clocks.indexOf(tz);
+      if (idx !== -1) {
+        this.clocks.splice(idx, 1);
+        this.toast('Removed ' + tz.replace(/_/g, ' ').split('/').pop());
+      } else {
+        this.clocks.push(tz);
+        this.toast('Added ' + tz.replace(/_/g, ' ').split('/').pop());
+      }
+      this.saveClocks();
+    },
+
+    clearAllClocks: function() {
+      if (!this.clocks.length) return;
+      if (!confirm('Remove all clocks?')) return;
+      this.clocks = [];
+      this.saveClocks();
+      this.toast('Clocks cleared');
+    },
+
+    copyAllClocks: function() {
+      if (!this.clocks.length) { this.toast('No clocks to copy'); return; }
+      var now = this.currentNow;
+      var lines = this.clocks.map(function(tz) {
+        return tz.replace(/_/g, ' ') + ' | ' + getTimeInZone(tz, now) + ' | ' + getDateInZone(tz, now) + ' | ' + getOffsetStr(tz, now) + ' | ' + getAbbr(tz, now);
+      });
+      var self = this;
+      navigator.clipboard.writeText(lines.join('\n')).then(function() {
+        self.toast('Copied ' + lines.length + ' clocks');
+      }).catch(function() {
+        self.toast('Copy failed');
+      });
+    },
+
+    exportCsv: function() {
+      if (!this.clocks.length) { this.toast('No clocks to export'); return; }
+      var now = this.currentNow;
+      var lines = ['Timezone,Time,Date,Offset,Abbr,DST,Day'];
+      this.clocks.forEach(function(tz) {
+        var t = getTimeInZone(tz, now);
+        var d = getDateInZone(tz, now);
+        var off = getOffsetStr(tz, now);
+        var abbr = getAbbr(tz, now);
+        var dst = isDST(tz, now) ? 'Yes' : 'No';
+        var day = getDayInZone(tz, now);
+        lines.push('"' + tz.replace(/_/g, ' ') + '","' + t + '","' + d + '","' + off + '","' + abbr + '","' + dst + '","' + day + '"');
+      });
+      var blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = this.$refs.csvLink;
+      if (a) {
+        a.href = url;
+        a.download = 'timezones-' + Date.now() + '.csv';
+        a.click();
+      }
+      URL.revokeObjectURL(url);
+      this.toast('CSV exported (' + this.clocks.length + ' zones)');
+    },
+
+    onDragStart: function(idx, e) {
+      this.dragIdx = idx;
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', String(idx));
+      }
+    },
+
+    onDragEnd: function() {
+      this.dragIdx = null;
+      this.dragOverIdx = null;
+    },
+
+    onDragOver: function(idx, e) {
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      if (this.dragIdx === null || idx === this.dragIdx) return;
+      this.dragOverIdx = idx;
+    },
+
+    onDrop: function(targetIdx) {
+      if (this.dragIdx === null || targetIdx === this.dragIdx) return;
+      var item = this.clocks.splice(this.dragIdx, 1)[0];
+      this.clocks.splice(targetIdx, 0, item);
+      this.dragIdx = null;
+      this.dragOverIdx = null;
+      this.saveClocks();
+    },
+
+    convertTime: function(record) {
+      var from = this.convFrom;
+      var to = this.convTo;
+      var date = this.convDate;
+      var time = this.convTime;
+      if (!from || !to) {
+        this.convResult = null;
+        this.convError = 'Select both timezones';
+        return;
+      }
+      var dt = new Date(date + 'T' + time + ':00');
+      if (isNaN(dt.getTime())) {
+        this.convResult = null;
+        this.convError = 'Invalid date/time';
+        return;
+      }
+      var fromOff = getOffset(from, dt);
+      var toOff = getOffset(to, dt);
+      var diff = '';
+      if (fromOff && toOff) {
+        var d = toOff.total - fromOff.total;
+        diff = (d >= 0 ? '+' : '') + d + 'h';
+      }
+      this.convError = '';
+      this.convResult = {
+        fromTime: dt.toLocaleString('en-US', Object.assign({}, { timeZone: from }, fmtTime)),
+        fromDate: dt.toLocaleString('en-US', Object.assign({}, { timeZone: from }, fmtDate)),
+        fromZone: getOffsetStr(from, dt) + ' · ' + from.replace(/_/g, ' '),
+        toTime: dt.toLocaleString('en-US', Object.assign({}, { timeZone: to }, fmtTime)),
+        toDate: dt.toLocaleString('en-US', Object.assign({}, { timeZone: to }, fmtDate)),
+        toZone: getOffsetStr(to, dt) + ' · ' + to.replace(/_/g, ' '),
+        diff: diff
+      };
+      if (record) {
+        this.historyList.unshift({ from: from, to: to, date: date, time: time, ts: Date.now() });
+        if (this.historyList.length > 50) this.historyList.pop();
+        this.saveHistory();
+      }
+    },
+
+    shortZone: function(tz) {
+      return String(tz || '').replace(/_/g, ' ').split('/').pop();
+    },
+
+    relTime: function(ts) {
+      var diff = Math.round((this.nowTs - ts) / 1000);
+      if (diff < 60) return 'now';
+      if (diff < 3600) return Math.floor(diff / 60) + 'm';
+      if (diff < 86400) return Math.floor(diff / 3600) + 'h';
+      return Math.floor(diff / 86400) + 'd';
+    },
+
+    deleteHistory: function(idx) {
+      this.historyList.splice(idx, 1);
+      this.saveHistory();
+    },
+
+    restoreHistory: function(idx) {
+      var h = this.historyList[idx];
+      if (!h) return;
+      this.convFrom = h.from;
+      this.convTo = h.to;
+      this.convDate = h.date;
+      this.convTime = h.time;
+      this.historyList.splice(idx, 1);
+      this.saveHistory();
+      this.convertTime(true);
+    },
+
+    clearHistory: function() {
+      this.historyList = [];
+      this.saveHistory();
+      this.toast('History cleared');
+    },
+
     init: function() {
-      if (typeof calc === 'function') calc();
-      else if (typeof generate === 'function') generate();
-      else if (typeof gen === 'function') gen();
-      else if (typeof render === 'function') render();
-      else if (typeof update === 'function') update();
-      else if (typeof calculate === 'function') calculate();
-      else if (typeof build === 'function') build();
+      try {
+        var c = JSON.parse(localStorage.getItem('sb_tz1') || '[]');
+        if (Array.isArray(c)) this.clocks = c.filter(function(t) { return tzs.indexOf(t) !== -1; });
+      } catch (e) {}
+      try {
+        var h = JSON.parse(localStorage.getItem('sb_tz2') || '[]');
+        if (Array.isArray(h)) this.historyList = h;
+      } catch (e) {}
+
+      var n = new Date();
+      this.convDate = n.toISOString().split('T')[0];
+      this.convTime = n.toTimeString().slice(0, 5);
+      this.convertTime(false);
+
+      var self = this;
+      if (clockTimer) clearInterval(clockTimer);
+      clockTimer = setInterval(function() {
+        self.nowTs = Date.now();
+      }, 1000);
     }
   };
 };
 </script>
-
-{{ tool_section_end() }}
 {% endblock %}
