@@ -249,3 +249,47 @@ def get_cache() -> CacheService:
             if _cache_service is None:
                 _cache_service = CacheService()
     return _cache_service
+
+
+def make_page_etag(key: str, version: str, mtime: float | str = "") -> str:
+    """Build a deterministic weak ETag for public HTML responses."""
+    import hashlib
+    raw = f"{key}:{mtime}:{version}".encode("utf-8")
+    return 'W/"' + hashlib.sha1(raw).hexdigest()[:32] + '"'
+
+
+def vary_on_hx_request(response) -> None:
+    """Ensure CDN/browser caches separate HTMX partial fragments from full SSR pages."""
+    existing = response.get("Vary", "")
+    parts = [p.strip() for p in existing.split(",") if p.strip()] if existing else []
+    if not any(p.lower() == "hx-request" for p in parts):
+        parts.append("HX-Request")
+        response["Vary"] = ", ".join(parts)
+
+
+def apply_public_html_cache_headers(
+    response,
+    etag: str | None = None,
+    *,
+    date_str: str | None = None,
+    mtime: float | None = None,
+) -> None:
+    """Apply consistent CDN/browser conditional-GET cache headers to public SSR HTML."""
+    from datetime import datetime, UTC
+    from email.utils import formatdate
+
+    response["Cache-Control"] = "public, max-age=0, s-maxage=300, stale-while-revalidate=86400, must-revalidate"
+    if etag:
+        response["ETag"] = etag
+    if date_str:
+        try:
+            dt = datetime.strptime(date_str.strip(), "%Y-%m-%d").replace(tzinfo=UTC)
+            response["Last-Modified"] = formatdate(dt.timestamp(), usegmt=True)
+            return
+        except Exception:
+            pass
+    if mtime and mtime > 0:
+        try:
+            response["Last-Modified"] = formatdate(float(mtime), usegmt=True)
+        except Exception:
+            pass

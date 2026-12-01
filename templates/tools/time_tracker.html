@@ -80,34 +80,47 @@
 {% endblock %}
 {% block content %}
 {{ tool_hero_section("timer", "Work Hours Timesheet", "TIME", "TRACKER", seo_data.description if seo_data else "Track work hours with pause/resume, filter log, edit entries, and view task breakdown. All in your browser.") }}
-<div x-data="timeTracker()" class="flex flex-col lg:flex-row gap-6 reveal" style="animation-delay:0.2s">
+<div x-data="timeTracker()" @beforeunload.window="onBeforeUnload()">
+<div class="flex flex-col lg:flex-row gap-6 reveal" style="animation-delay:0.2s">
   <div class="lg:w-5/12">
     <div class="tt-card">
       <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("clock","w-4 h-4",16) | safe }} Timer</h2>
-      <div class="tt-timer" id="ttDisplay" aria-live="polite" role="status">00:00:00<span class="ms">.00</span></div>
+      <div class="tt-timer" :class="timerRunning ? 'running' : timerPaused ? 'paused' : ''" aria-live="polite" role="status">
+        <span x-text="timerHms">00:00:00</span><span class="ms" x-text="timerMs">.00</span>
+        <span x-show="timerDisplaySec > 0" x-cloak class="earning" x-text="earningLine"></span>
+      </div>
       <div class="flex justify-center gap-3 my-3">
-        <button type="button" id="ttStartBtn" class="tt-btn tt-btn-start" aria-label="Start timer">{{ lucide_icon("play","w-5 h-5",20) | safe }}</button>
-        <button type="button" id="ttPauseBtn" class="tt-btn tt-btn-pause hidden" aria-label="Pause timer">{{ lucide_icon("pause","w-5 h-5",20) | safe }}</button>
-        <button type="button" id="ttStopBtn" class="tt-btn tt-btn-stop hidden" aria-label="Stop timer">{{ lucide_icon("square","w-5 h-5",20) | safe }}</button>
+        <button type="button" x-show="!timerRunning && !timerPaused" @click="startTimer()" class="tt-btn tt-btn-start" aria-label="Start timer">{{ lucide_icon("play","w-5 h-5",20) | safe }}</button>
+        <button type="button" x-show="timerRunning || timerPaused" x-cloak @click="togglePause()" class="tt-btn tt-btn-pause" :aria-label="timerRunning ? 'Pause timer' : 'Resume timer'">
+          <span x-show="timerRunning" class="inline-flex">{{ lucide_icon("pause","w-5 h-5",20) | safe }}</span>
+          <span x-show="!timerRunning" class="inline-flex">{{ lucide_icon("play","w-5 h-5",20) | safe }}</span>
+        </button>
+        <button type="button" x-show="timerRunning || timerPaused" x-cloak @click="stopTimerAndLog()" class="tt-btn tt-btn-stop" aria-label="Stop timer">{{ lucide_icon("square","w-5 h-5",20) | safe }}</button>
       </div>
       <div class="grid grid-cols-2 gap-3 mb-3">
-        <div><label class="tt-label" for="ttTask">Task</label><input type="text" id="ttTask" class="tt-inp" placeholder="e.g. Design work" value="Untitled" list="ttTaskList"><datalist id="ttTaskList"></datalist></div>
-        <div><label class="tt-label" for="ttRate">Rate ($/hr)</label><input type="number" id="ttRate" class="tt-inp" value="50" min="0" step="0.5"></div>
+        <div>
+          <label class="tt-label" for="ttTask">Task</label>
+          <input type="text" id="ttTask" x-model="task" class="tt-inp" placeholder="e.g. Design work" list="ttTaskList">
+          <datalist id="ttTaskList">
+            <template x-for="tn in uniqueTaskNames" :key="tn"><option :value="tn"></option></template>
+          </datalist>
+        </div>
+        <div><label class="tt-label" for="ttRate">Rate ($/hr)</label><input type="number" id="ttRate" x-model.number="rate" class="tt-inp" min="0" step="0.5"></div>
       </div>
       <div class="border-t border-base-300 pt-3 mb-3">
         <span class="tt-label mb-2">Manual Entry</span>
         <div class="grid grid-cols-4 gap-2 mb-2">
-          <div><label class="tt-label" for="ttMDate" style="font-size:11px">Date</label><input type="date" id="ttMDate" class="tt-inp" style="font-size:11px"></div>
-          <div class="col-span-2"><label class="tt-label" for="ttMTask" style="font-size:11px">Task</label><input type="text" id="ttMTask" class="tt-inp" style="font-size:11px" placeholder="Task name" list="ttTaskList"></div>
-          <div><label class="tt-label" for="ttMDur" style="font-size:11px">Hours</label><input type="number" id="ttMDur" class="tt-inp" style="font-size:11px" value="1" min="0.25" step="0.25"></div>
+          <div><label class="tt-label" for="ttMDate" style="font-size:11px">Date</label><input type="date" id="ttMDate" x-model="mDate" class="tt-inp" style="font-size:11px"></div>
+          <div class="col-span-2"><label class="tt-label" for="ttMTask" style="font-size:11px">Task</label><input type="text" id="ttMTask" x-model="mTask" class="tt-inp" style="font-size:11px" placeholder="Task name" list="ttTaskList"></div>
+          <div><label class="tt-label" for="ttMDur" style="font-size:11px">Hours</label><input type="number" id="ttMDur" x-model.number="mDur" class="tt-inp" style="font-size:11px" min="0.25" step="0.25"></div>
         </div>
-        <button type="button" id="ttManualAdd" class="tt-pri w-full" style="font-size:10px;padding:.4rem">{{ lucide_icon("plus","w-3.5 h-3.5",14) | safe }} Add Entry</button>
+        <button type="button" @click="addManual()" class="tt-pri w-full" style="font-size:10px;padding:.4rem">{{ lucide_icon("plus","w-3.5 h-3.5",14) | safe }} Add Entry</button>
       </div>
-      <div class="flex gap-2" id="ttStatsRow">
-        <div class="tt-stat"><div class="sv" id="ttStatSessions">0</div><div class="sl">Sessions</div></div>
-        <div class="tt-stat"><div class="sv" id="ttStatHours">0.0</div><div class="sl">Hours</div></div>
-        <div class="tt-stat"><div class="sv" id="ttStatEarn">$0</div><div class="sl">Earnings</div></div>
-        <div class="tt-stat"><div class="sv" id="ttStatToday">0.0</div><div class="sl">Today</div></div>
+      <div class="flex gap-2">
+        <div class="tt-stat"><div class="sv" x-text="entries.length">0</div><div class="sl">Sessions</div></div>
+        <div class="tt-stat"><div class="sv" x-text="overallStats.hours">0.0</div><div class="sl">Hours</div></div>
+        <div class="tt-stat"><div class="sv" x-text="overallStats.earn">$0</div><div class="sl">Earnings</div></div>
+        <div class="tt-stat"><div class="sv" x-text="overallStats.today">0.0</div><div class="sl">Today</div></div>
       </div>
     </div>
   </div>
@@ -116,322 +129,420 @@
       <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
         <h2 class="text-sm font-black uppercase tracking-widest flex items-center gap-2">{{ lucide_icon("list","w-4 h-4",16) | safe }} Log</h2>
         <div class="flex items-center gap-2">
-          <div class="tt-filter" id="ttFilter" role="tablist" aria-label="Filter by date range">
-            <button type="button" data-range="all" class="on" role="tab" aria-selected="true">All <span class="cnt" id="ttCntAll"></span></button>
-            <button type="button" data-range="month" role="tab" aria-selected="false">Month <span class="cnt" id="ttCntMonth"></span></button>
-            <button type="button" data-range="week" role="tab" aria-selected="false">Week <span class="cnt" id="ttCntWeek"></span></button>
-            <button type="button" data-range="today" role="tab" aria-selected="false">Today <span class="cnt" id="ttCntToday"></span></button>
+          <div class="tt-filter" role="tablist" aria-label="Filter by date range">
+            <button type="button" :class="currentFilter === 'all' ? 'on' : ''" @click="currentFilter = 'all'" role="tab" :aria-selected="currentFilter === 'all' ? 'true' : 'false'">All <span class="cnt" x-text="entries.length ? '(' + filterCounts.all + ')' : ''"></span></button>
+            <button type="button" :class="currentFilter === 'month' ? 'on' : ''" @click="currentFilter = 'month'" role="tab" :aria-selected="currentFilter === 'month' ? 'true' : 'false'">Month <span class="cnt" x-text="entries.length ? '(' + filterCounts.month + ')' : ''"></span></button>
+            <button type="button" :class="currentFilter === 'week' ? 'on' : ''" @click="currentFilter = 'week'" role="tab" :aria-selected="currentFilter === 'week' ? 'true' : 'false'">Week <span class="cnt" x-text="entries.length ? '(' + filterCounts.week + ')' : ''"></span></button>
+            <button type="button" :class="currentFilter === 'today' ? 'on' : ''" @click="currentFilter = 'today'" role="tab" :aria-selected="currentFilter === 'today' ? 'true' : 'false'">Today <span class="cnt" x-text="entries.length ? '(' + filterCounts.today + ')' : ''"></span></button>
           </div>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-2 mb-2">
-        <div class="tt-sort" id="ttSort">
-          <button type="button" data-sort="newest" class="on" aria-label="Sort newest first">Newest</button>
-          <button type="button" data-sort="oldest" aria-label="Sort oldest first">Oldest</button>
-          <button type="button" data-sort="longest" aria-label="Sort by longest duration">Longest</button>
-          <button type="button" data-sort="shortest" aria-label="Sort by shortest duration">Shortest</button>
+        <div class="tt-sort">
+          <button type="button" :class="currentSort === 'newest' ? 'on' : ''" @click="currentSort = 'newest'" aria-label="Sort newest first">Newest</button>
+          <button type="button" :class="currentSort === 'oldest' ? 'on' : ''" @click="currentSort = 'oldest'" aria-label="Sort oldest first">Oldest</button>
+          <button type="button" :class="currentSort === 'longest' ? 'on' : ''" @click="currentSort = 'longest'" aria-label="Sort by longest duration">Longest</button>
+          <button type="button" :class="currentSort === 'shortest' ? 'on' : ''" @click="currentSort = 'shortest'" aria-label="Sort by shortest duration">Shortest</button>
         </div>
         <div class="flex gap-1 ml-auto">
-          <button type="button" id="ttExportBtn" class="tt-sec" style="font-size:11px;padding:.3rem .5rem" aria-label="Export CSV">{{ lucide_icon("download","w-2.5 h-2.5",10) | safe }}</button>
-          <button type="button" id="ttClearBtn" class="tt-sec" style="font-size:11px;padding:.3rem .5rem;color:var(--color-error)" aria-label="Clear all entries">{{ lucide_icon("trash-2","w-2.5 h-2.5",10) | safe }}</button>
+          <button type="button" @click="exportCsv()" class="tt-sec" style="font-size:11px;padding:.3rem .5rem" aria-label="Export CSV">{{ lucide_icon("download","w-2.5 h-2.5",10) | safe }}</button>
+          <button type="button" @click="clearAll()" class="tt-sec" style="font-size:11px;padding:.3rem .5rem;color:var(--color-error)" aria-label="Clear all entries">{{ lucide_icon("trash-2","w-2.5 h-2.5",10) | safe }}</button>
+          <a x-ref="dlLink" class="hidden"></a>
         </div>
       </div>
-      <div id="ttLogWrap" class="tt-log">
-        <p id="ttEmpty" class="text-center py-6 text-[10px] font-bold uppercase tracking-wider opacity-30">No entries yet. Start the timer or add one manually.</p>
-        <div id="ttLogList" class="hidden"></div>
+      <div class="tt-log">
+        <p x-show="!entries.length" class="text-center py-6 text-[10px] font-bold uppercase tracking-wider opacity-30">No entries yet. Start the timer or add one manually.</p>
+        <div x-show="entries.length" x-cloak>
+          <template x-for="(e, i) in filteredSorted" :key="e.ts + '-' + i">
+            <div class="tt-entry" :class="e.date === todayStr ? 'tt-today' : ''">
+              <span class="tt-edate" x-text="e.date.slice(5)"></span>
+              <span class="tt-etask" @dblclick="beginEdit(e, 'task', $event)">
+                <template x-if="editingEntry === e && editingField === 'task'">
+                  <input type="text" x-model="editVal" class="tt-inp" style="width:100%;font-size:11px;padding:2px 6px" @blur="commitEdit(e, 'task')" @keydown.enter.prevent="$event.target.blur()" @keydown.escape.prevent="cancelEdit()">
+                </template>
+                <template x-if="!(editingEntry === e && editingField === 'task')">
+                  <span x-text="e.task"></span>
+                </template>
+              </span>
+              <span class="tt-edur" @dblclick="beginEdit(e, 'dur', $event)">
+                <template x-if="editingEntry === e && editingField === 'dur'">
+                  <input type="text" x-model="editVal" class="tt-inp" style="width:80px;font-size:11px;padding:2px 6px" @blur="commitEdit(e, 'dur')" @keydown.enter.prevent="$event.target.blur()" @keydown.escape.prevent="cancelEdit()">
+                </template>
+                <template x-if="!(editingEntry === e && editingField === 'dur')">
+                  <span x-text="e.dur.toFixed(2) + 'h'"></span>
+                </template>
+              </span>
+              <span class="tt-emoney" x-text="'$' + (e.dur * e.rate).toFixed(2)"></span>
+              <button type="button" class="tt-edel" aria-label="Delete entry" @click="deleteEntry(e)">{{ lucide_icon("x","w-2.5 h-2.5",10) | safe }}</button>
+            </div>
+          </template>
+        </div>
       </div>
-      <div id="ttTotals" hidden class="mt-3 flex items-center justify-between p-3 rounded-lg" style="background:color-mix(in oklab,var(--color-primary) 8%,transparent);border:1px solid color-mix(in oklab,var(--color-primary) 20%,transparent)">
+      <div x-show="entries.length" x-cloak class="mt-3 flex items-center justify-between p-3 rounded-lg" style="background:color-mix(in oklab,var(--color-primary) 8%,transparent);border:1px solid color-mix(in oklab,var(--color-primary) 20%,transparent)">
         <span class="text-[10px] font-bold uppercase tracking-wider opacity-60">Total</span>
-        <span class="font-black" id="ttTotalHours">0.0 hrs</span>
-        <span class="font-black text-success" id="ttTotalEarn">$0.00</span>
+        <span class="font-black" x-text="filteredTotals.hours + ' hrs'">0.0 hrs</span>
+        <span class="font-black text-success" x-text="'$' + filteredTotals.earn">$0.00</span>
       </div>
       <div class="mt-3 flex gap-2 flex-wrap">
-        <button type="button" class="tt-toggle" id="ttStatsToggle" aria-expanded="false" aria-controls="ttStatsWrap">{{ lucide_icon("bar-chart-3","w-3 h-3",12) | safe }} Stats</button>
-        <button type="button" class="tt-toggle" id="ttHistToggle" aria-expanded="false" aria-controls="ttHistWrap">{{ lucide_icon("clock","w-3 h-3",12) | safe }} History <span id="ttHistCount" class="text-[11px] opacity-40"></span></button>
+        <button type="button" @click="statsOpen = !statsOpen" class="tt-toggle" :aria-expanded="statsOpen ? 'true' : 'false'" aria-controls="ttStatsWrap">{{ lucide_icon("bar-chart-3","w-3 h-3",12) | safe }} Stats</button>
+        <button type="button" @click="histOpen = !histOpen" class="tt-toggle" :aria-expanded="histOpen ? 'true' : 'false'" aria-controls="ttHistWrap">{{ lucide_icon("clock","w-3 h-3",12) | safe }} History <span class="text-[11px] opacity-40" x-text="entries.length ? '(' + entries.length + ')' : ''"></span></button>
       </div>
-      <div id="ttStatsWrap" hidden class="mt-2 tt-astats"></div>
-      <div id="ttHistWrap" hidden class="mt-2 tt-hist"></div>
+      <div id="ttStatsWrap" x-show="statsOpen" x-cloak class="mt-2 tt-astats">
+        <span x-show="!entries.length" class="text-[11px] font-bold opacity-30 text-center py-4 block">No data yet</span>
+        <div x-show="entries.length">
+          <div class="g2">
+            <div><div class="gv" x-text="entries.length"></div><div class="gl">Total Sessions</div></div>
+            <div><div class="gv" x-text="advStats.totalHrs"></div><div class="gl">Total Hours</div></div>
+            <div><div class="gv" x-text="advStats.avgDur"></div><div class="gl">Avg Hours/Session</div></div>
+            <div><div class="gv" x-text="advStats.uniqueRates"></div><div class="gl">Unique Rates</div></div>
+            <div><div class="gv" x-text="advStats.uniqueTasks"></div><div class="gl">Unique Tasks</div></div>
+            <div><div class="gv" x-text="advStats.activeDays"></div><div class="gl">Active Days</div></div>
+          </div>
+          <div x-show="advStats.tasks.length" class="sec mt-2">
+            <div class="sec-h">Hours by Task</div>
+            <template x-for="item in advStats.tasks" :key="item.task">
+              <div class="tt-bar-item">
+                <span class="bl" x-text="item.task"></span>
+                <div style="height:14px;border-radius:3px;background:var(--color-primary);min-width:2px;flex-shrink:0" :style="'width:' + item.pct + '%'"></div>
+                <span class="bc" x-text="item.hrsText"></span>
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
+      <div id="ttHistWrap" x-show="histOpen" x-cloak class="mt-2 tt-hist">
+        <span x-show="!entries.length" class="text-[11px] font-bold opacity-30 text-center py-2 block">No history</span>
+        <template x-for="(item, idx) in entries.slice(0, 10)" :key="'h-' + item.ts + '-' + idx">
+          <div class="tt-hist-item">
+            <span class="font-bold" style="font-size:10px" x-text="item.dur.toFixed(1) + 'h'"></span>
+            <span class="htask" x-text="item.task.length > 25 ? item.task.slice(0, 25) + '...' : item.task"></span>
+            <span class="hmeta" x-text="'$' + (item.dur * item.rate).toFixed(0)"></span>
+          </div>
+        </template>
+      </div>
     </div>
   </div>
 </div>
-<div id="ttToast" class="tt-toast" role="status" aria-live="polite"></div>
+<div class="tt-toast" :class="toastShow ? 'show' : ''" role="status" aria-live="polite" x-text="toastMsg"></div>
+</div>
 <script nonce="{{ nonce }}">
 window.timeTracker = function() {
+  const LS_KEY = 'sb_tt1';
+  let startTime = 0;
+  let elapsed = 0;
+  let animFrame = null;
+  let tt = null;
+  let lastDlUrl = '';
 
-var LS_KEY='sb_tt1';
-var entries=[];
-var timerRunning=false,timerPaused=false,startTime=0,elapsed=0,animFrame=null;
-var currentFilter='all',currentSort='newest';
-var _statsDirty=true,_taskNamesDirty=true;
-
-var disp=document.getElementById('ttDisplay');
-var startBtn=document.getElementById('ttStartBtn'),pauseBtn=document.getElementById('ttPauseBtn'),stopBtn=document.getElementById('ttStopBtn');
-var taskInp=document.getElementById('ttTask'),rateInp=document.getElementById('ttRate'),taskList=document.getElementById('ttTaskList');
-var mDate=document.getElementById('ttMDate'),mTask=document.getElementById('ttMTask'),mDur=document.getElementById('ttMDur'),mAdd=document.getElementById('ttManualAdd');
-var sSes=document.getElementById('ttStatSessions'),sHrs=document.getElementById('ttStatHours'),sEarn=document.getElementById('ttStatEarn'),sToday=document.getElementById('ttStatToday');
-var logList=document.getElementById('ttLogList'),logEmpty=document.getElementById('ttEmpty'),totals=document.getElementById('ttTotals');
-var tHrs=document.getElementById('ttTotalHours'),tEarn=document.getElementById('ttTotalEarn');
-var expBtn=document.getElementById('ttExportBtn'),clrBtn=document.getElementById('ttClearBtn');
-var filterEl=document.getElementById('ttFilter'),sortEl=document.getElementById('ttSort');
-var cntAll=document.getElementById('ttCntAll'),cntMonth=document.getElementById('ttCntMonth'),cntWeek=document.getElementById('ttCntWeek'),cntToday=document.getElementById('ttCntToday');
-var stToggle=document.getElementById('ttStatsToggle'),stWrap=document.getElementById('ttStatsWrap');
-var hiToggle=document.getElementById('ttHistToggle'),hiWrap=document.getElementById('ttHistWrap'),hiCount=document.getElementById('ttHistCount');
-var tst=document.getElementById('ttToast'),tt=null;
-
-function toast(m){if(tt)clearTimeout(tt);tst.textContent=m;tst.classList.add('show');tt=setTimeout(function(){tst.classList.remove('show')},2200)}
-
-function fmtTime(s){var h=Math.floor(s/3600),m=Math.floor((s%3600)/60),se=s%60,ms=Math.floor((s-Math.floor(s))*100);return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(se).padStart(2,'0')+'<span class="ms">.'+String(ms).padStart(2,'0')+'</span>'}
-function today(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
-function getWeekStart(){var d=new Date();d.setDate(d.getDate()-d.getDay());return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
-function getMonthStart(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01'}
-function dateInRange(dStr,range){if(range==='all')return true;if(range==='today')return dStr===today();if(range==='week')return dStr>=getWeekStart();if(range==='month')return dStr>=getMonthStart();return true}
-
-function load(){try{var d=localStorage.getItem(LS_KEY);if(d)entries=JSON.parse(d)}catch(e){}renderLog();renderStats();updateTaskList()}
-function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(entries))}catch(e){}}
-
-function addEntry(date,task,dur,rate,note){
-entries.push({date:date,task:task,dur:dur,rate:rate,ts:Date.now(),note:note||''});
-save();_statsDirty=true;_taskNamesDirty=true;renderLog();renderStats();renderHistory();
-}
-
-function updateEntry(idx,updates){
-if(!entries[idx])return;Object.assign(entries[idx],updates);entries[idx].ts=Date.now();
-save();_statsDirty=true;renderLog();renderStats();
-}
-
-function deleteEntry(idx){
-entries.splice(idx,1);save();_statsDirty=true;_taskNamesDirty=true;renderLog();renderStats();renderHistory();
-}
-
-function updateTaskList(){
-var names={};entries.forEach(function(e){if(e.task)names[e.task]=true});
-var html=Object.keys(names).map(function(n){return'<option value="'+esc(n)+'">'}).join('');
-taskList.innerHTML=html;
-}
-
-function getFilteredSorted(){
-var filtered=entries.filter(function(e){return dateInRange(e.date,currentFilter)});
-var sorted=[].concat(filtered);
-switch(currentSort){
-case'newest':sorted.sort(function(a,b){return b.ts-a.ts});break;
-case'oldest':sorted.sort(function(a,b){return a.ts-b.ts});break;
-case'longest':sorted.sort(function(a,b){return b.dur-a.dur});break;
-case'shortest':sorted.sort(function(a,b){return a.dur-b.dur});break;
-}
-return sorted;
-}
-
-function renderLog(){
-var hasEntries=entries.length>0;
-logEmpty.hidden=hasEntries;logList.classList.toggle('hidden',!hasEntries);totals.hidden=!hasEntries;
-if(!hasEntries){logList.innerHTML='';tHrs.textContent='0.0 hrs';tEarn.textContent='$0.00';cntAll.textContent='';cntMonth.textContent='';cntWeek.textContent='';cntToday.textContent='';return}
-var td=today(),ws=getWeekStart(),ms=getMonthStart();
-var totalHrs=0,totalEarn=0,fc=0;
-var sorted=getFilteredSorted();
-var h='';sorted.forEach(function(e,i){
-totalHrs+=e.dur;totalEarn+=e.dur*e.rate;fc++;
-var isToday=e.date===td;
-h+='<div class="tt-entry'+(isToday?' tt-today':'')+'" data-idx="'+i+'"><span class="tt-edate">'+esc(e.date.slice(5))+'</span>'
-+'<span class="tt-etask" data-edit="task">'+esc(e.task)+'</span>'
-+'<span class="tt-edur" data-edit="dur">'+e.dur.toFixed(2)+'h</span>'
-+'<span class="tt-emoney">$'+(e.dur*e.rate).toFixed(2)+'</span>'
-+'<button type="button" class="tt-edel" data-idx="'+i+'" aria-label="Delete entry">'+lucideIcon('x')+'</button></div>';
-});
-logList.innerHTML=h;
-tHrs.textContent=totalHrs.toFixed(1)+' hrs';tEarn.textContent='$'+totalEarn.toFixed(2);
-var counts={all:entries.length,today:0,week:0,month:0};
-entries.forEach(function(e){
-if(e.date===td)counts.today++;if(e.date>=ws)counts.week++;if(e.date>=ms)counts.month++;
-});
-cntAll.textContent='('+counts.all+')';cntToday.textContent='('+counts.today+')';cntWeek.textContent='('+counts.week+')';cntMonth.textContent='('+counts.month+')';
-}
-
-function renderStats(){
-var totalHrs=0,totalEarn=0,sessionCount=entries.length,todayHrs=0;
-var td=today();
-entries.forEach(function(e){
-totalHrs+=e.dur;totalEarn+=e.dur*e.rate;
-if(e.date===td)todayHrs+=e.dur;
-});
-sSes.textContent=sessionCount;
-sHrs.textContent=totalHrs.toFixed(1);
-sEarn.textContent='$'+Math.round(totalEarn);
-sToday.textContent=todayHrs.toFixed(1);
-}
-
-function renderAdvancedStats(){
-var t=entries;if(!t.length){stWrap.innerHTML='<span class="text-[11px] font-bold opacity-30 text-center py-4 block">No data yet</span>';return}
-var taskMap={},totalHrs=0,dayMap={};
-t.forEach(function(e){
-totalHrs+=e.dur;
-taskMap[e.task]=(taskMap[e.task]||0)+e.dur;
-var day=e.date.slice(5);dayMap[day]=(dayMap[day]||0)+e.dur;
-});
-var taskArr=Object.keys(taskMap).map(function(k){return{task:k,hrs:taskMap[k]}}).sort(function(a,b){return b.hrs-a.hrs});
-var maxTaskHrs=taskArr.length?taskArr[0].hrs:1;
-var dayArr=Object.keys(dayMap).map(function(k){return{day:k,hrs:dayMap[k]}}).sort(function(a,b){return b.hrs-a.hrs});
-var busiest=dayArr.length?dayArr[0].day:'—';
-var avgDur=totalHrs/t.length;
-var rates={};t.forEach(function(e){rates[e.rate]=true});
-var uniqueRates=Object.keys(rates).length;
-var taskHtml=taskArr.slice(0,8).map(function(item){var pct=Math.round(item.hrs/maxTaskHrs*100);return'<div class="tt-bar-item"><span class="bl">'+esc(item.task)+'</span><div style="height:14px;border-radius:3px;background:var(--color-primary);width:'+pct+'%;min-width:2px;flex-shrink:0"></div><span class="bc">'+item.hrs.toFixed(1)+'h</span></div>'}).join('');
-stWrap.innerHTML='<div class="g2">'
-+'<div><div class="gv">'+t.length+'</div><div class="gl">Total Sessions</div></div>'
-+'<div><div class="gv">'+totalHrs.toFixed(1)+'</div><div class="gl">Total Hours</div></div>'
-+'<div><div class="gv">'+avgDur.toFixed(2)+'</div><div class="gl">Avg Hours/Session</div></div>'
-+'<div><div class="gv">'+uniqueRates+'</div><div class="gl">Unique Rates</div></div>'
-+'<div><div class="gv">'+Object.keys(taskMap).length+'</div><div class="gl">Unique Tasks</div></div>'
-+'<div><div class="gv">'+Object.keys(dayMap).length+'</div><div class="gl">Active Days</div></div>'
-+'</div>'
-+(taskHtml?'<div class="sec mt-2"><div class="sec-h">Hours by Task</div>'+taskHtml+'</div>':'');
-}
-
-function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
-var _icn='<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
-function lucideIcon(n){return _icn}
-
-function updateTimerDisplay(){
-var now=timerRunning?performance.now()/1000:0;
-var total=elapsed+(timerRunning?(now-startTime):0);
-var rate=parseFloat(rateInp.value)||0;
-var earning=rate*(total/3600);
-var earnHtml=total>0?'<span class="earning">Earning $'+earning.toFixed(2)+' @ $'+rate.toFixed(2)+'/hr</span>':'';
-disp.innerHTML=fmtTime(total)+earnHtml;
-if(timerRunning)animFrame=requestAnimationFrame(updateTimerDisplay);
-}
-
-function stopTimerAndLog(){
-timerRunning=false;timerPaused=false;
-if(animFrame)cancelAnimationFrame(animFrame);
-var total=elapsed;
-var rate=parseFloat(rateInp.value)||0;
-var task=taskInp.value.trim()||'Untitled';
-var d=new Date();
-var dateStr=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-var mins=Math.round((total/3600)*60);
-elapsed=0;
-disp.innerHTML=fmtTime(0);disp.classList.remove('running','paused');
-startBtn.classList.remove('hidden');pauseBtn.classList.add('hidden');stopBtn.classList.add('hidden');
-if(mins>=1){addEntry(dateStr,task,mins/60,rate);toast('Logged '+fmtTime(total).replace(/<.*?>/g,'')+' — $'+(rate*total/3600).toFixed(2))}
-else{toast('Session too short')}
-}
-
-startBtn.addEventListener('click',function(){
-if(timerRunning||timerPaused)return;
-timerRunning=true;timerPaused=false;startTime=performance.now()/1000;
-startBtn.classList.add('hidden');pauseBtn.classList.remove('hidden');stopBtn.classList.remove('hidden');
-disp.classList.add('running');disp.classList.remove('paused');
-updateTimerDisplay();
-});
-
-pauseBtn.addEventListener('click',function(){
-if(!timerRunning)return;
-timerRunning=false;cancelAnimationFrame(animFrame);
-elapsed+=performance.now()/1000-startTime;
-timerPaused=true;
-pauseBtn.innerHTML='{{ lucide_icon("play","w-5 h-5",20) | safe }}';
-pauseBtn.setAttribute('aria-label','Resume timer');
-disp.classList.remove('running');disp.classList.add('paused');
-updateTimerDisplay();
-});
-
-stopBtn.addEventListener('click',stopTimerAndLog);
-window.addEventListener('beforeunload',function(){if(timerRunning){elapsed+=performance.now()/1000-startTime;stopTimerAndLog()}});
-
-mAdd.addEventListener('click',function(){
-var date=mDate.value||today();
-var task=mTask.value.trim()||'Untitled';
-var dur=parseFloat(mDur.value)||0;
-if(dur<0.25){toast('Minimum 0.25 hours');return}
-var rate=parseFloat(rateInp.value)||0;
-addEntry(date,task,dur,rate);
-toast('Added '+dur.toFixed(2)+'h — $'+(dur*rate).toFixed(2));
-mTask.value='';mDur.value='1';mDate.value=today();
-});
-
-logList.addEventListener('click',function(e){
-var del=e.target.closest('.tt-edel');if(!del)return;
-var idx=parseInt(del.getAttribute('data-idx'));
-deleteEntry(getFilteredSorted()[idx]);
-toast('Entry removed');
-});
-
-logList.addEventListener('dblclick',function(e){
-var span=e.target.closest('[data-edit]');if(!span)return;
-var entry=span.closest('.tt-entry');if(!entry)return;
-var idx=parseInt(entry.getAttribute('data-idx'));
-var realIdx=entries.indexOf(getFilteredSorted()[idx]);if(realIdx===-1)return;
-var field=span.getAttribute('data-edit');
-var currentVal=field==='task'?entries[realIdx].task:entries[realIdx].dur.toFixed(2);
-var inp=document.createElement('input');inp.type='text';inp.value=currentVal;inp.style.width='80px';inp.className='tt-inp';inp.style.fontSize='11px';inp.style.padding='2px 6px';
-span.textContent='';span.appendChild(inp);inp.focus();inp.select();
-function saveEdit(){var newVal=inp.value.trim();if(newVal&&newVal!==currentVal){if(field==='dur'){var n=parseFloat(newVal);if(!isNaN(n)&&n>0){updateEntry(realIdx,{dur:n});toast('Duration updated')}}else{updateEntry(realIdx,{task:newVal});toast('Task updated')}}renderLog()}
-inp.addEventListener('blur',saveEdit);inp.addEventListener('keydown',function(ev){if(ev.key==='Enter'){ev.preventDefault();inp.blur()}if(ev.key==='Escape'){ev.preventDefault();renderLog()}});
-});
-
-expBtn.addEventListener('click',function(){
-if(!entries.length){toast('No entries to export');return}
-var csv='Date,Task,Hours,Rate,Earnings\n';
-entries.forEach(function(e){csv+=e.date+','+esc(e.task)+','+e.dur.toFixed(2)+','+e.rate.toFixed(2)+','+(e.dur*e.rate).toFixed(2)+'\n'});
-var blob=new Blob([csv],{type:'text/csv;charset=utf-8'});var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='timesheet-'+today()+'.csv';a.click();URL.revokeObjectURL(a.href);
-toast('Exported '+entries.length+' entries');
-});
-
-clrBtn.addEventListener('click',function(){
-if(!entries.length)return;
-if(!confirm('Clear all '+entries.length+' entries?'))return;
-entries=[];save();_statsDirty=true;_taskNamesDirty=true;renderLog();renderStats();renderHistory();
-toast('All entries cleared');
-});
-
-filterEl.addEventListener('click',function(e){
-var b=e.target.closest('button[data-range]');if(!b)return;
-currentFilter=b.getAttribute('data-range');
-filterEl.querySelectorAll('button').forEach(function(btn){btn.classList.toggle('on',btn.getAttribute('data-range')===currentFilter);btn.setAttribute('aria-selected',btn.getAttribute('data-range')===currentFilter?'true':'false')});
-renderLog();
-});
-
-sortEl.addEventListener('click',function(e){
-var b=e.target.closest('button[data-sort]');if(!b)return;
-currentSort=b.getAttribute('data-sort');
-sortEl.querySelectorAll('button').forEach(function(btn){btn.classList.toggle('on',btn.getAttribute('data-sort')===currentSort)});
-renderLog();
-});
-
-stToggle.addEventListener('click',function(){
-var o=stToggle.getAttribute('aria-expanded')==='true';
-stToggle.setAttribute('aria-expanded',!o);stWrap.hidden=o;
-if(!o&&_statsDirty){renderAdvancedStats();_statsDirty=false}
-});
-
-hiToggle.addEventListener('click',function(){
-var o=hiToggle.getAttribute('aria-expanded')==='true';
-hiToggle.setAttribute('aria-expanded',!o);hiWrap.hidden=o;
-if(!o)renderHistory();
-});
-
-function renderHistory(){
-var h=JSON.parse(localStorage.getItem(LS_KEY))||[];
-hiCount.textContent=h.length?'('+h.length+')':'';
-if(!h.length){hiWrap.innerHTML='<span class="text-[11px] font-bold opacity-30 text-center py-2 block">No history</span>';return}
-var html='';h.slice(0,10).forEach(function(e,i){
-var snippet=e.task.slice(0,25)+(e.task.length>25?'...':'');
-html+='<div class="tt-hist-item"><span class="font-bold" style="font-size:10px">'+e.dur.toFixed(1)+'h</span><span class="htask">'+esc(snippet)+'</span><span class="hmeta">$'+(e.dur*e.rate).toFixed(0)+'</span></div>';
-});
-hiWrap.innerHTML=html;
-}
-
-renderHistory();load();
-
+  const getTodayStr = () => {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  };
+  const getWeekStartStr = () => {
+    const d = new Date();
+    d.setDate(d.getDate() - d.getDay());
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  };
+  const getMonthStartStr = () => {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-01';
+  };
+  const splitTime = (s) => {
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const se = Math.floor(s % 60);
+    const ms = Math.floor((s - Math.floor(s)) * 100);
+    return {
+      hms: String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(se).padStart(2, '0'),
+      ms: '.' + String(ms).padStart(2, '0')
+    };
+  };
 
   return {
+    entries: [],
+    task: 'Untitled',
+    rate: 50,
+    mDate: getTodayStr(),
+    mTask: '',
+    mDur: 1,
+    todayStr: getTodayStr(),
+    timerRunning: false,
+    timerPaused: false,
+    timerDisplaySec: 0,
+    timerHms: '00:00:00',
+    timerMs: '.00',
+    currentFilter: 'all',
+    currentSort: 'newest',
+    statsOpen: false,
+    histOpen: false,
+    editingEntry: null,
+    editingField: '',
+    editVal: '',
+    toastShow: false,
+    toastMsg: '',
+
     init: function() {
-      if (typeof calc === 'function') calc();
-      else if (typeof generate === 'function') generate();
-      else if (typeof gen === 'function') gen();
-      else if (typeof render === 'function') render();
-      else if (typeof update === 'function') update();
-      else if (typeof calculate === 'function') calculate();
+      try {
+        const d = localStorage.getItem(LS_KEY);
+        if (d) this.entries = JSON.parse(d) || [];
+      } catch (e) {}
+    },
+
+    toast: function(m) {
+      if (tt) clearTimeout(tt);
+      this.toastMsg = m;
+      this.toastShow = true;
+      tt = setTimeout(() => { this.toastShow = false; }, 2200);
+    },
+
+    save: function() {
+      try { localStorage.setItem(LS_KEY, JSON.stringify(this.entries)); } catch (e) {}
+    },
+
+    get earningLine() {
+      const r = parseFloat(this.rate) || 0;
+      const e = r * (this.timerDisplaySec / 3600);
+      return 'Earning $' + e.toFixed(2) + ' @ $' + r.toFixed(2) + '/hr';
+    },
+
+    get uniqueTaskNames() {
+      const names = {};
+      this.entries.forEach(e => { if (e.task) names[e.task] = true; });
+      return Object.keys(names);
+    },
+
+    get overallStats() {
+      let totalHrs = 0, totalEarn = 0, todayHrs = 0;
+      const td = getTodayStr();
+      this.entries.forEach(e => {
+        totalHrs += e.dur;
+        totalEarn += e.dur * e.rate;
+        if (e.date === td) todayHrs += e.dur;
+      });
+      return {
+        hours: totalHrs.toFixed(1),
+        earn: '$' + Math.round(totalEarn),
+        today: todayHrs.toFixed(1)
+      };
+    },
+
+    get filterCounts() {
+      const td = getTodayStr(), ws = getWeekStartStr(), ms = getMonthStartStr();
+      let today = 0, week = 0, month = 0;
+      this.entries.forEach(e => {
+        if (e.date === td) today++;
+        if (e.date >= ws) week++;
+        if (e.date >= ms) month++;
+      });
+      return { all: this.entries.length, today: today, week: week, month: month };
+    },
+
+    get filteredSorted() {
+      const td = getTodayStr(), ws = getWeekStartStr(), ms = getMonthStartStr();
+      const filtered = this.entries.filter(e => {
+        if (this.currentFilter === 'today') return e.date === td;
+        if (this.currentFilter === 'week') return e.date >= ws;
+        if (this.currentFilter === 'month') return e.date >= ms;
+        return true;
+      });
+      const sorted = filtered.slice();
+      if (this.currentSort === 'newest') sorted.sort((a, b) => b.ts - a.ts);
+      else if (this.currentSort === 'oldest') sorted.sort((a, b) => a.ts - b.ts);
+      else if (this.currentSort === 'longest') sorted.sort((a, b) => b.dur - a.dur);
+      else if (this.currentSort === 'shortest') sorted.sort((a, b) => a.dur - b.dur);
+      return sorted;
+    },
+
+    get filteredTotals() {
+      let hrs = 0, earn = 0;
+      this.filteredSorted.forEach(e => {
+        hrs += e.dur;
+        earn += e.dur * e.rate;
+      });
+      return { hours: hrs.toFixed(1), earn: earn.toFixed(2) };
+    },
+
+    get advStats() {
+      const t = this.entries;
+      if (!t.length) return { totalHrs: '0.0', avgDur: '0.00', uniqueRates: 0, uniqueTasks: 0, activeDays: 0, tasks: [] };
+      const taskMap = {}, dayMap = {}, rates = {};
+      let totalHrs = 0;
+      t.forEach(e => {
+        totalHrs += e.dur;
+        taskMap[e.task] = (taskMap[e.task] || 0) + e.dur;
+        dayMap[e.date.slice(5)] = (dayMap[e.date.slice(5)] || 0) + e.dur;
+        rates[e.rate] = true;
+      });
+      const taskArr = Object.keys(taskMap).map(k => ({ task: k, hrs: taskMap[k] })).sort((a, b) => b.hrs - a.hrs);
+      const maxTaskHrs = taskArr.length ? taskArr[0].hrs : 1;
+      return {
+        totalHrs: totalHrs.toFixed(1),
+        avgDur: (totalHrs / t.length).toFixed(2),
+        uniqueRates: Object.keys(rates).length,
+        uniqueTasks: Object.keys(taskMap).length,
+        activeDays: Object.keys(dayMap).length,
+        tasks: taskArr.slice(0, 8).map(item => ({
+          task: item.task,
+          pct: Math.round(item.hrs / maxTaskHrs * 100),
+          hrsText: item.hrs.toFixed(1) + 'h'
+        }))
+      };
+    },
+
+    addEntry: function(date, task, dur, rate, note) {
+      this.entries.push({ date: date, task: task, dur: dur, rate: rate, ts: Date.now(), note: note || '' });
+      this.save();
+    },
+
+    deleteEntry: function(entry) {
+      const idx = this.entries.indexOf(entry);
+      if (idx > -1) {
+        this.entries.splice(idx, 1);
+        this.save();
+        this.toast('Entry removed');
+      }
+    },
+
+    beginEdit: function(entry, field, ev) {
+      this.editingEntry = entry;
+      this.editingField = field;
+      this.editVal = field === 'task' ? entry.task : entry.dur.toFixed(2);
+      const host = ev.currentTarget;
+      this.$nextTick(() => {
+        const inp = host && host.querySelector('input');
+        if (inp) { inp.focus(); inp.select(); }
+      });
+    },
+
+    commitEdit: function(entry, field) {
+      if (this.editingEntry !== entry || this.editingField !== field) return;
+      const newVal = String(this.editVal || '').trim();
+      const currentVal = field === 'task' ? entry.task : entry.dur.toFixed(2);
+      this.editingEntry = null;
+      this.editingField = '';
+      if (newVal && newVal !== currentVal) {
+        if (field === 'dur') {
+          const n = parseFloat(newVal);
+          if (!isNaN(n) && n > 0) {
+            entry.dur = n;
+            entry.ts = Date.now();
+            this.save();
+            this.toast('Duration updated');
+          }
+        } else {
+          entry.task = newVal;
+          entry.ts = Date.now();
+          this.save();
+          this.toast('Task updated');
+        }
+      }
+    },
+
+    cancelEdit: function() {
+      this.editingEntry = null;
+      this.editingField = '';
+    },
+
+    tick: function() {
+      const total = elapsed + (this.timerRunning ? (performance.now() / 1000 - startTime) : 0);
+      this.timerDisplaySec = total;
+      const parts = splitTime(total);
+      this.timerHms = parts.hms;
+      this.timerMs = parts.ms;
+      if (this.timerRunning) {
+        animFrame = requestAnimationFrame(() => this.tick());
+      }
+    },
+
+    startTimer: function() {
+      if (this.timerRunning || this.timerPaused) return;
+      this.timerRunning = true;
+      this.timerPaused = false;
+      startTime = performance.now() / 1000;
+      this.tick();
+    },
+
+    togglePause: function() {
+      if (this.timerRunning) {
+        this.timerRunning = false;
+        if (animFrame) cancelAnimationFrame(animFrame);
+        elapsed += performance.now() / 1000 - startTime;
+        this.timerPaused = true;
+        this.tick();
+      } else if (this.timerPaused) {
+        this.timerPaused = false;
+        this.timerRunning = true;
+        startTime = performance.now() / 1000;
+        this.tick();
+      }
+    },
+
+    stopTimerAndLog: function() {
+      if (this.timerRunning) {
+        elapsed += performance.now() / 1000 - startTime;
+      }
+      this.timerRunning = false;
+      this.timerPaused = false;
+      if (animFrame) cancelAnimationFrame(animFrame);
+      const total = elapsed;
+      const rateVal = parseFloat(this.rate) || 0;
+      const taskVal = this.task.trim() || 'Untitled';
+      const dateStr = getTodayStr();
+      const mins = Math.round((total / 3600) * 60);
+      elapsed = 0;
+      this.timerDisplaySec = 0;
+      this.timerHms = '00:00:00';
+      this.timerMs = '.00';
+      if (mins >= 1) {
+        this.addEntry(dateStr, taskVal, mins / 60, rateVal);
+        const parts = splitTime(total);
+        this.toast('Logged ' + parts.hms + parts.ms + ' — $' + (rateVal * total / 3600).toFixed(2));
+      } else {
+        this.toast('Session too short');
+      }
+    },
+
+    onBeforeUnload: function() {
+      if (this.timerRunning) this.stopTimerAndLog();
+    },
+
+    addManual: function() {
+      const date = this.mDate || getTodayStr();
+      const taskVal = this.mTask.trim() || 'Untitled';
+      const dur = parseFloat(this.mDur) || 0;
+      if (dur < 0.25) { this.toast('Minimum 0.25 hours'); return; }
+      const rateVal = parseFloat(this.rate) || 0;
+      this.addEntry(date, taskVal, dur, rateVal);
+      this.toast('Added ' + dur.toFixed(2) + 'h — $' + (dur * rateVal).toFixed(2));
+      this.mTask = '';
+      this.mDur = 1;
+      this.mDate = getTodayStr();
+    },
+
+    exportCsv: function() {
+      if (!this.entries.length) { this.toast('No entries to export'); return; }
+      let csv = 'Date,Task,Hours,Rate,Earnings\n';
+      this.entries.forEach(e => {
+        const safeTask = '"' + String(e.task).replace(/"/g, '""') + '"';
+        csv += e.date + ',' + safeTask + ',' + e.dur.toFixed(2) + ',' + e.rate.toFixed(2) + ',' + (e.dur * e.rate).toFixed(2) + '\n';
+      });
+      if (lastDlUrl) URL.revokeObjectURL(lastDlUrl);
+      lastDlUrl = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      const a = this.$refs.dlLink;
+      if (a) {
+        a.href = lastDlUrl;
+        a.download = 'timesheet-' + getTodayStr() + '.csv';
+        a.click();
+      }
+      this.toast('Exported ' + this.entries.length + ' entries');
+    },
+
+    clearAll: function() {
+      if (!this.entries.length) return;
+      if (!confirm('Clear all ' + this.entries.length + ' entries?')) return;
+      this.entries = [];
+      this.save();
+      this.toast('All entries cleared');
     }
   };
 };

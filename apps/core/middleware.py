@@ -169,6 +169,42 @@ class OriginCheckMiddleware:
         return self.get_response(request)
 
 
+_LEGACY_PREFIXES = ("/hi", "/es", "/fr", "/de")
+_CRAWLER_JUNK = {"pagespeed", "mod_pagespeed"}
+_MARKETING_PARAMS = {"fbclid", "gclid"}
+_MARKETING_PREFIXES = ("utm_",)
+
+
+def _canonical_path_and_query(request) -> tuple[str, str]:
+    """Normalize path case, trailing slashes, legacy locale prefixes, and crawler junk params in one pass."""
+    path = request.path
+    if not path.lower().startswith("/static/"):
+        if path != path.lower():
+            path = path.lower()
+        if len(path) > 1 and path.endswith("/"):
+            path = path.rstrip("/") or "/"
+        for prefix in _LEGACY_PREFIXES:
+            if path == prefix:
+                path = "/"
+                break
+            if path.startswith(f"{prefix}/"):
+                path = path[len(prefix):] or "/"
+                break
+
+    if request.GET:
+        params = request.GET.dict()
+        junk = {k for k in params if k.lower() in _CRAWLER_JUNK}
+        if getattr(settings, "STRIP_MARKETING_PARAMS", False):
+            junk |= {k for k in params if k.lower() in _MARKETING_PARAMS or k.lower().startswith(_MARKETING_PREFIXES)}
+        if junk:
+            clean = {k: v for k, v in params.items() if k not in junk}
+            qs = f"?{urlencode(clean)}" if clean else ""
+            return path, qs
+
+    qs = f"?{request.META['QUERY_STRING']}" if request.META.get("QUERY_STRING") else ""
+    return path, qs
+
+
 class CanonicalHostMiddleware:
     _APEX_HOSTS = {"storybrainai.com"}
 
@@ -179,52 +215,36 @@ class CanonicalHostMiddleware:
         if request.method in ("GET", "HEAD"):
             host = request.get_host().split(":")[0].strip().lower()
             if host in self._APEX_HOSTS:
-                qs = f"?{request.META['QUERY_STRING']}" if request.META.get("QUERY_STRING") else ""
-                target = f"https://www.storybrainai.com{request.path}{qs}"
-                return HttpResponsePermanentRedirect(target)
+                target_path, qs = _canonical_path_and_query(request)
+                return HttpResponsePermanentRedirect(f"https://www.storybrainai.com{target_path}{qs}")
         return self.get_response(request)
 
 
 class TrailingSlashRedirectMiddleware:
-    _LEGACY_PREFIXES = ("/hi", "/es", "/fr", "/de")
-
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
         path = request.path
         if request.method in ("GET", "HEAD") and len(path) > 1 and path.endswith("/") and not path.lower().startswith("/static/"):
-            target = path.rstrip("/").lower() or "/"
-            for prefix in self._LEGACY_PREFIXES:
-                if target == prefix:
-                    target = "/"
-                    break
-                if target.startswith(f"{prefix}/"):
-                    target = target[len(prefix):] or "/"
-                    break
-            qs = f"?{request.META['QUERY_STRING']}" if request.META.get("QUERY_STRING") else ""
-            return HttpResponsePermanentRedirect(f"{target}{qs}")
+            target_path, qs = _canonical_path_and_query(request)
+            return HttpResponsePermanentRedirect(f"{target_path}{qs}")
         return self.get_response(request)
 
 
 class CleanQueryMiddleware:
-    _CRAWLER_JUNK = {"pagespeed", "mod_pagespeed"}
-    _MARKETING = {"fbclid", "gclid"}
-    _MARKETING_PREFIXES = ("utm_",)
-
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
         if request.method in ("GET", "HEAD") and request.GET:
             params = request.GET.dict()
-            junk = {k for k in params if k.lower() in self._CRAWLER_JUNK}
+            junk = {k for k in params if k.lower() in _CRAWLER_JUNK}
             if getattr(settings, "STRIP_MARKETING_PARAMS", False):
-                junk |= {k for k in params if k.lower() in self._MARKETING or k.lower().startswith(self._MARKETING_PREFIXES)}
+                junk |= {k for k in params if k.lower() in _MARKETING_PARAMS or k.lower().startswith(_MARKETING_PREFIXES)}
             if junk:
-                clean = {k: v for k, v in params.items() if k not in junk}
-                qs = f"?{urlencode(clean)}" if clean else ""
-                return HttpResponsePermanentRedirect(f"{request.path}{qs}")
+                target_path, qs = _canonical_path_and_query(request)
+                return HttpResponsePermanentRedirect(f"{target_path}{qs}")
         return self.get_response(request)
 
 
@@ -235,9 +255,11 @@ class CaseSensitiveRedirectMiddleware:
     def __call__(self, request):
         path = request.path
         if path != path.lower() and not path.lower().startswith("/static/"):
-            target = path.lower()
+            if request.method in ("GET", "HEAD"):
+                target_path, qs = _canonical_path_and_query(request)
+                return HttpResponsePermanentRedirect(f"{target_path}{qs}")
             qs = f"?{request.META['QUERY_STRING']}" if request.META.get("QUERY_STRING") else ""
-            return HttpResponsePermanentRedirect(f"{target}{qs}")
+            return HttpResponsePermanentRedirect(f"{path.lower()}{qs}")
         return self.get_response(request)
 
 

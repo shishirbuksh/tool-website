@@ -19,15 +19,15 @@
           <legend class="text-xs font-bold uppercase tracking-widest text-base-content/50 mb-2">Site URL</legend>
           <div class="join w-full">
             <span class="join-item bg-base-200 text-xs font-mono px-3 flex items-center opacity-60 select-none">https://</span>
-            <input type="text" id="rtUrl" class="join-item input input-bordered w-full" placeholder="example.com" value="example.com" aria-label="Website domain">
+            <input type="text" x-model="siteUrl" @input="gen()" class="join-item input input-bordered w-full" placeholder="example.com" aria-label="Website domain">
           </div>
         </fieldset>
 
         <fieldset>
           <legend class="text-xs font-bold uppercase tracking-widest text-base-content/50 mb-2">Preset</legend>
-          <select id="rtPreset" class="select select-bordered w-full" aria-label="Robots.txt preset template">
+          <select x-model="preset" @change="applyPreset()" class="select select-bordered w-full" aria-label="Robots.txt preset template">
             <option value="" disabled>Choose a preset...</option>
-            <option value="custom" selected>Custom</option>
+            <option value="custom">Custom</option>
             <option value="allow">Allow All — no restrictions</option>
             <option value="seo">SEO-friendly — block AI training crawlers</option>
             <option value="wordpress">WordPress — protect /wp-admin/</option>
@@ -37,16 +37,16 @@
 
         <fieldset>
           <legend class="text-xs font-bold uppercase tracking-widest text-base-content/50 mb-2">Sitemap URL</legend>
-          <input type="url" id="rtSitemap" class="input input-bordered w-full" placeholder="https://example.com/sitemap.xml" aria-label="Sitemap XML URL">
+          <input type="url" x-model="sitemap" @input="gen()" class="input input-bordered w-full" placeholder="https://example.com/sitemap.xml" aria-label="Sitemap XML URL">
         </fieldset>
 
         <fieldset>
           <legend class="text-xs font-bold uppercase tracking-widest text-base-content/50 mb-2">Custom Comment</legend>
-          <input type="text" id="rtComment" class="input input-bordered w-full" placeholder="e.g. Disallow all crawlers from staging" aria-label="Robots.txt comment">
+          <input type="text" x-model="comment" @input="gen()" class="input input-bordered w-full" placeholder="e.g. Disallow all crawlers from staging" aria-label="Robots.txt comment">
         </fieldset>
 
         <div class="flex gap-2">
-          <button type="button" id="rtReset" class="btn btn-ghost btn-sm gap-1.5 flex-1">{{ lucide_icon("rotate-ccw","w-3.5 h-3.5", 14) | safe }} Reset</button>
+          <button type="button" @click="doReset()" class="btn btn-ghost btn-sm gap-1.5 flex-1">{{ lucide_icon("rotate-ccw","w-3.5 h-3.5", 14) | safe }} Reset</button>
         </div>
       </div>
     </div>
@@ -61,12 +61,43 @@
           <h3 class="card-title text-sm gap-2">
             {{ lucide_icon("list","w-4 h-4", 16) | safe }}
             Rules
-            <span class="badge badge-ghost badge-sm" id="rtRuleCount">0</span>
+            <span class="badge badge-ghost badge-sm" x-text="rulesList.length">0</span>
           </h3>
-          <button type="button" id="rtAddRule" class="btn btn-primary btn-xs gap-1">{{ lucide_icon("plus","w-3 h-3", 12) | safe }} Add Rule</button>
+          <button type="button" @click="addRule()" class="btn btn-primary btn-xs gap-1">{{ lucide_icon("plus","w-3 h-3", 12) | safe }} Add Rule</button>
         </div>
-        <div id="rtRules" class="space-y-2 min-h-[60px]"></div>
-        <p id="rtEmptyMsg" class="text-xs text-base-content/30 text-center py-2 hidden">No rules yet — add one above or pick a preset</p>
+        <div class="space-y-2 min-h-[60px]">
+          <template x-for="r in rulesList" :key="r.id">
+            <div class="rt-rule border border-base-300/40 bg-base-200/30 rounded-xl p-3">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <select :value="r.ua" @change="onUaChange(r, $event)" class="rt-ua select select-xs select-bordered max-w-[160px]" aria-label="User-agent">
+                  <option value="">Select agent...</option>
+                  <template x-for="opt in ruleAgentOptions(r)" :key="opt">
+                    <option :value="opt" :selected="opt === r.ua" x-text="opt"></option>
+                  </template>
+                  <option value="__custom__">Custom...</option>
+                </select>
+                <button type="button" @click="removeRule(r.id)" class="btn btn-ghost btn-xs text-error px-1 rt-rm" aria-label="Remove rule">
+                  {{ lucide_icon("x","w-3 h-3", 12) | safe }}
+                </button>
+              </div>
+              <div class="grid grid-cols-2 gap-2 mb-2">
+                <div>
+                  <label class="text-[10px] font-bold uppercase tracking-wider text-base-content/40 block mb-0.5">Disallow</label>
+                  <textarea x-model="r.dis" @input="gen()" class="rt-dis textarea textarea-xs textarea-bordered w-full font-mono text-[11px]" rows="1" placeholder="/private" aria-label="Disallow path"></textarea>
+                </div>
+                <div>
+                  <label class="text-[10px] font-bold uppercase tracking-wider text-base-content/40 block mb-0.5">Allow</label>
+                  <textarea x-model="r.allow" @input="gen()" class="rt-allow textarea textarea-xs textarea-bordered w-full font-mono text-[11px]" rows="1" placeholder="/public" aria-label="Allow path"></textarea>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <label class="text-[10px] font-bold uppercase tracking-wider text-base-content/40">Crawl-delay</label>
+                <input type="number" x-model="r.delay" @input="gen()" class="rt-delay input input-xs input-bordered w-20" min="0" step="0.5" placeholder="sec" aria-label="Crawl delay in seconds">
+              </div>
+            </div>
+          </template>
+        </div>
+        <p x-show="rulesList.length === 0 || !siteUrl.trim()" x-cloak class="text-xs text-base-content/30 text-center py-2">No rules yet — add one above or pick a preset</p>
       </div>
     </div>
 
@@ -78,23 +109,27 @@
             Output
           </h3>
           <div class="flex items-center gap-3 text-xs font-mono text-base-content/30">
-            <span id="rtStatRules">0 rules</span>
+            <span x-text="statRules">0 rules</span>
             <span class="opacity-30">|</span>
-            <span id="rtStatLines">0 lines</span>
+            <span x-text="statLines">0 lines</span>
             <span class="opacity-30">|</span>
-            <span id="rtStatSize">0 B</span>
+            <span x-text="statSize">0 B</span>
           </div>
         </div>
         <div class="bg-base-300/20 rounded-xl">
-          <textarea id="rtOut" readonly class="textarea w-full font-mono text-sm leading-relaxed resize-y min-h-[320px] px-4 py-3" style="background:transparent;border:none" placeholder="Your robots.txt appears here..." spellcheck="false" aria-label="Generated robots.txt output"></textarea>
+          <textarea x-ref="outTa" x-model="output" readonly class="textarea w-full font-mono text-sm leading-relaxed resize-y min-h-[320px] px-4 py-3" style="background:transparent;border:none" placeholder="Your robots.txt appears here..." spellcheck="false" aria-label="Generated robots.txt output"></textarea>
         </div>
         <div class="flex justify-end gap-2">
-          <button type="button" id="rtCopy" class="btn btn-success btn-sm gap-1.5">{{ lucide_icon("copy","w-3.5 h-3.5", 14) | safe }} Copy</button>
-          <button type="button" id="rtDl" class="btn btn-primary btn-sm gap-1.5">{{ lucide_icon("download","w-3.5 h-3.5", 14) | safe }} Download</button>
+          <button type="button" @click="doCopy()" class="btn btn-success btn-sm gap-1.5" :class="copied ? 'btn-active' : ''">
+            <span x-show="!copied" class="inline-flex items-center gap-1.5">{{ lucide_icon("copy","w-3.5 h-3.5", 14) | safe }} Copy</span>
+            <span x-show="copied" x-cloak class="inline-flex items-center gap-1.5">{{ lucide_icon("check","w-3.5 h-3.5", 14) | safe }} Copied!</span>
+          </button>
+          <button type="button" @click="doDl()" class="btn btn-primary btn-sm gap-1.5">{{ lucide_icon("download","w-3.5 h-3.5", 14) | safe }} Download</button>
+          <a x-ref="dlLink" class="hidden" download="robots.txt"></a>
         </div>
-        <div id="rtError" role="alert" class="hidden alert alert-error text-xs py-2">
+        <div x-show="errorMsg" x-cloak role="alert" class="alert alert-error text-xs py-2">
           <span>{{ lucide_icon("circle-alert","w-4 h-4", 16) | safe }}</span>
-          <span id="rtErrorText"></span>
+          <span x-text="errorMsg"></span>
         </div>
       </div>
     </div>
@@ -103,195 +138,164 @@
 
 </div>
 
-<template id="rtRuleTpl">
-  <div class="rt-rule border border-base-300/40 bg-base-200/30 rounded-xl p-3">
-    <div class="flex items-center justify-between gap-2 mb-2">
-      <select class="rt-ua select select-xs select-bordered max-w-[160px]" aria-label="User-agent">
-        <option value="">Select agent...</option>
-      </select>
-      <button type="button" class="btn btn-ghost btn-xs text-error px-1 rt-rm" aria-label="Remove rule">
-        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-      </button>
-    </div>
-    <div class="grid grid-cols-2 gap-2 mb-2">
-      <div>
-        <label class="text-[10px] font-bold uppercase tracking-wider text-base-content/40 block mb-0.5">Disallow</label>
-        <textarea class="rt-dis textarea textarea-xs textarea-bordered w-full font-mono text-[11px]" rows="1" placeholder="/private" aria-label="Disallow path"></textarea>
-      </div>
-      <div>
-        <label class="text-[10px] font-bold uppercase tracking-wider text-base-content/40 block mb-0.5">Allow</label>
-        <textarea class="rt-allow textarea textarea-xs textarea-bordered w-full font-mono text-[11px]" rows="1" placeholder="/public" aria-label="Allow path"></textarea>
-      </div>
-    </div>
-    <div class="flex items-center gap-2">
-      <label class="text-[10px] font-bold uppercase tracking-wider text-base-content/40">Crawl-delay</label>
-      <input type="number" class="rt-delay input input-xs input-bordered w-20" min="0" step="0.5" placeholder="sec" aria-label="Crawl delay in seconds">
-    </div>
-  </div>
-</template>
-
 <script nonce="{{ nonce }}">
 window.robotsTxtGenerator = function() {
-
-  var url=document.getElementById('rtUrl'),rules=document.getElementById('rtRules'),sm=document.getElementById('rtSitemap'),cm=document.getElementById('rtComment'),out=document.getElementById('rtOut'),cp=document.getElementById('rtCopy'),dl=document.getElementById('rtDl'),add=document.getElementById('rtAddRule'),reset=document.getElementById('rtReset'),preset=document.getElementById('rtPreset'),err=document.getElementById('rtError'),et=document.getElementById('rtErrorText'),sRules=document.getElementById('rtStatRules'),sLines=document.getElementById('rtStatLines'),sSize=document.getElementById('rtStatSize'),rc=document.getElementById('rtRuleCount'),em=document.getElementById('rtEmptyMsg'),tpl=document.getElementById('rtRuleTpl'),to=null;
-  var agents=['*','Googlebot','Bingbot','GPTBot','OAI-SearchBot','ClaudeBot','Claude-Web','PerplexityBot','Google-Extended','CCBot','Googlebot-Image','Baiduspider','YandexBot'];
-
-  var presetRules={
-    custom:[['*','/cgi-bin/','','']],
-    allow:[['*','','','']],
-    seo:[['*','/cgi-bin/\n/tmp/','',''],['GPTBot','/','',''],['ClaudeBot','/','',''],['Claude-Web','/','',''],['Google-Extended','/','',''],['CCBot','/','','']],
-    wordpress:[['*','/wp-admin/\n/wp-includes/','/wp-admin/admin-ajax.php',''],['GPTBot','/','',''],['CCBot','/','','']],
-    block:[['*','/','','']]
+  const agents = ['*','Googlebot','Bingbot','GPTBot','OAI-SearchBot','ClaudeBot','Claude-Web','PerplexityBot','Google-Extended','CCBot','Googlebot-Image','Baiduspider','YandexBot'];
+  const presetRules = {
+    custom: [['*','/cgi-bin/','','']],
+    allow: [['*','','','']],
+    seo: [['*','/cgi-bin/\n/tmp/','',''],['GPTBot','/','',''],['ClaudeBot','/','',''],['Claude-Web','/','',''],['Google-Extended','/','',''],['CCBot','/','','']],
+    wordpress: [['*','/wp-admin/\n/wp-includes/','/wp-admin/admin-ajax.php',''],['GPTBot','/','',''],['CCBot','/','','']],
+    block: [['*','/','','']]
   };
+  let nextId = 1;
+  let copyTimer = null;
+  let lastDlUrl = '';
 
-  function sz(b){if(!b)return'0 B';if(b<1024)return b+' B';if(b<1048576)return(b/1024).toFixed(1)+' KB';return(b/1048576).toFixed(2)+' MB'}
-
-  function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
-
-  function getRules(){
-    var els=rules.querySelectorAll('.rt-rule'),r=[];
-    [].forEach.call(els,function(el){
-      var ua=el.querySelector('.rt-ua').value.trim();
-      if(!ua)return;
-      r.push({ua:ua,dis:el.querySelector('.rt-dis').value,allow:el.querySelector('.rt-allow').value,delay:el.querySelector('.rt-delay').value.trim()});
-    });
-    return r;
-  }
-
-  function gen(){
-    var site=url.value.trim(),ruleData=getRules();
-    err.classList.add('hidden');
-    if(!site){out.value='';sRules.textContent='0 rules';sLines.textContent='0 lines';sSize.textContent='0 B';rc.textContent='0';em.classList.remove('hidden');return;}
-    var lines=[];
-    lines.push('# robots.txt for '+site);
-    if(cm.value.trim())lines.push('# '+cm.value.trim());
-    lines.push('# Generated '+(new Date().toISOString().slice(0,10).replace(/-/g,'/')));
-    lines.push('# www.robotstxt.org');
-    lines.push('');
-    var valid=0;
-    [].forEach.call(ruleData,function(r){
-      if(!r.ua)return;
-      valid++;
-      lines.push('User-agent: '+r.ua);
-      if(r.dis)r.dis.split('\n').forEach(function(l){var p=l.trim();if(p)lines.push('Disallow: '+p);});
-      if(r.allow)r.allow.split('\n').forEach(function(l){var p=l.trim();if(p)lines.push('Allow: '+p);});
-      if(r.delay){var cd=parseFloat(r.delay);if(!isNaN(cd)&&cd>=0)lines.push('Crawl-delay: '+cd);}
-      lines.push('');
-    });
-    while(lines.length&&lines[lines.length-1]==='')lines.pop();
-    if(sm.value.trim())lines.push('','Sitemap: '+sm.value.trim());
-    var txt=lines.join('\n');
-    out.value=txt;
-    sRules.textContent=valid+' rule'+(valid!==1?'s':'');
-    sLines.textContent=txt.split('\n').length+' lines';
-    sSize.textContent=sz(new Blob([txt]).size);
-    rc.textContent=ruleData.length;
-    em.classList.toggle('hidden',ruleData.length>0);
-  }
-
-  function mkRuleEl(ua,dis,allow,delay){
-    var clone=tpl.content.cloneNode(true),select=clone.querySelector('.rt-ua');
-    var hasCustom=true;
-    agents.forEach(function(a){
-      var o=document.createElement('option');o.value=a;o.textContent=a;
-      if(a===ua)o.selected=true;
-      select.appendChild(o);
-    });
-    var custOpt=document.createElement('option');custOpt.value='__custom__';custOpt.textContent='Custom...';
-    if(ua&&agents.indexOf(ua)===-1){
-      var customPresetOpt=document.createElement('option');
-      customPresetOpt.value=ua;customPresetOpt.textContent=ua;customPresetOpt.selected=true;
-      select.appendChild(customPresetOpt);
-    }
-    select.appendChild(custOpt);
-    var disEl=clone.querySelector('.rt-dis'),allowEl=clone.querySelector('.rt-allow'),delayEl=clone.querySelector('.rt-delay');
-    if(dis)disEl.value=dis;if(allow)allowEl.value=allow;if(delay)delayEl.value=delay;
-    var wrap=document.createElement('div');wrap.appendChild(clone);
-    var el=wrap.firstElementChild;
-    var prevUa=select.value;
-    select.addEventListener('change',function(){
-      if(this.value==='__custom__'){
-        var c=prompt('Enter custom user-agent:');
-        var trimmed=c?c.trim():'';
-        if(trimmed){
-          var existing=[].slice.call(select.options).find(function(op){return op.value===trimmed;});
-          if(existing){existing.selected=true;}
-          else{
-            var o=document.createElement('option');o.value=trimmed;o.textContent=trimmed;o.selected=true;
-            select.insertBefore(o,custOpt);
-          }
-          prevUa=trimmed;
-        }else{
-          select.value=prevUa&&prevUa!=='__custom__'?prevUa:'*';
-        }
-      }else{
-        prevUa=this.value;
-      }
-      gen();
-    });
-    disEl.addEventListener('input',gen);allowEl.addEventListener('input',gen);delayEl.addEventListener('input',gen);
-    el.querySelector('.rt-rm').addEventListener('click',function(){el.remove();gen();});
-    return el;
-  }
-
-  function setRules(data){
-    rules.innerHTML='';
-    data.forEach(function(r){rules.appendChild(mkRuleEl(r[0],r[1],r[2],r[3]));});
-    gen();
-  }
-
-  function addRule(){if(preset.value!=='custom'&&preset.value){preset.value='custom';}rules.appendChild(mkRuleEl('*','','',''));gen();}
-  function doReset(){url.value='example.com';sm.value='';cm.value='';preset.value='custom';setRules([['*','/cgi-bin/','','']]);gen();}
-  function doCopy(){
-    if(!out.value)return;
-    var markCopied=function(){
-      cp.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Copied!';
-      cp.classList.add('btn-active');
-      clearTimeout(to);
-      to=setTimeout(function(){cp.innerHTML='{{ lucide_icon("copy","w-3.5 h-3.5", 14) | safe }} Copy';cp.classList.remove('btn-active');},2200);
-    };
-    if(window.sbr&&typeof window.sbr.copyToClipboard==='function'){
-      window.sbr.copyToClipboard(out.value,cp).then(markCopied).catch(markCopied);
-      return;
-    }
-    if(navigator.clipboard&&navigator.clipboard.writeText){
-      navigator.clipboard.writeText(out.value).then(markCopied).catch(function(){
-        out.select();document.execCommand('copy');markCopied();
-      });
-    }else{
-      out.select();document.execCommand('copy');markCopied();
-    }
-  }
-  function doDl(){
-    if(!out.value)return;
-    var blob=new Blob([out.value],{type:'text/plain'}),u=URL.createObjectURL(blob);
-    var a=document.createElement('a');a.href=u;a.download='robots.txt';a.click();
-    URL.revokeObjectURL(u);
-  }
-
-  window.addRule=addRule;window.doReset=doReset;window.doCopy=doCopy;window.doDl=doDl;
-
-  add.addEventListener('click',addRule);
-  reset.addEventListener('click',doReset);
-  cp.addEventListener('click',doCopy);
-  dl.addEventListener('click',doDl);
-
-  preset.addEventListener('change',function(){
-    var v=this.value;
-    if(!v)return;
-    var p=presetRules[v];
-    if(p)setRules(p);
-  });
-
-  url.addEventListener('input',gen);sm.addEventListener('input',gen);cm.addEventListener('input',gen);
-
-  setRules([['*','/cgi-bin/','','']]);
-  gen();
+  const mkRule = (ua, dis, allow, delay) => ({ id: nextId++, ua: ua || '*', dis: dis || '', allow: allow || '', delay: delay || '' });
 
   return {
+    siteUrl: 'example.com',
+    preset: 'custom',
+    sitemap: '',
+    comment: '',
+    rulesList: [],
+    output: '',
+    statRules: '0 rules',
+    statLines: '0 lines',
+    statSize: '0 B',
+    errorMsg: '',
+    copied: false,
+
     init: function() {
-      if (typeof buildRobots === 'function') buildRobots();
-      else if (typeof gen === 'function') gen();
+      this.setRules([['*','/cgi-bin/','','']]);
+    },
+
+    sz: function(b) {
+      if (!b) return '0 B';
+      if (b < 1024) return b + ' B';
+      if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+      return (b / 1048576).toFixed(2) + ' MB';
+    },
+
+    ruleAgentOptions: function(r) {
+      if (r.ua && agents.indexOf(r.ua) === -1 && r.ua !== '__custom__') {
+        return agents.concat([r.ua]);
+      }
+      return agents;
+    },
+
+    onUaChange: function(r, e) {
+      const val = e.target.value;
+      if (val === '__custom__') {
+        const c = prompt('Enter custom user-agent:');
+        const trimmed = c ? c.trim() : '';
+        r.ua = trimmed || (r.ua && r.ua !== '__custom__' ? r.ua : '*');
+        this.$nextTick(() => { e.target.value = r.ua; });
+      } else {
+        r.ua = val;
+      }
+      this.gen();
+    },
+
+    setRules: function(data) {
+      this.rulesList = data.map(r => mkRule(r[0], r[1], r[2], r[3]));
+      this.gen();
+    },
+
+    applyPreset: function() {
+      const p = presetRules[this.preset];
+      if (p) this.setRules(p);
+    },
+
+    addRule: function() {
+      if (this.preset !== 'custom' && this.preset) this.preset = 'custom';
+      this.rulesList.push(mkRule('*', '', '', ''));
+      this.gen();
+    },
+
+    removeRule: function(id) {
+      this.rulesList = this.rulesList.filter(r => r.id !== id);
+      this.gen();
+    },
+
+    doReset: function() {
+      this.siteUrl = 'example.com';
+      this.sitemap = '';
+      this.comment = '';
+      this.preset = 'custom';
+      this.setRules([['*','/cgi-bin/','','']]);
+    },
+
+    gen: function() {
+      const site = this.siteUrl.trim();
+      this.errorMsg = '';
+      if (!site) {
+        this.output = '';
+        this.statRules = '0 rules';
+        this.statLines = '0 lines';
+        this.statSize = '0 B';
+        return;
+      }
+      const lines = [
+        '# robots.txt for ' + site,
+        ...(this.comment.trim() ? ['# ' + this.comment.trim()] : []),
+        '# Generated ' + (new Date().toISOString().slice(0, 10).replace(/-/g, '/')),
+        '# www.robotstxt.org',
+        ''
+      ];
+      let valid = 0;
+      this.rulesList.forEach(r => {
+        const ua = (r.ua || '').trim();
+        if (!ua) return;
+        valid++;
+        lines.push('User-agent: ' + ua);
+        if (r.dis) r.dis.split('\n').forEach(l => { const p = l.trim(); if (p) lines.push('Disallow: ' + p); });
+        if (r.allow) r.allow.split('\n').forEach(l => { const p = l.trim(); if (p) lines.push('Allow: ' + p); });
+        const dStr = String(r.delay || '').trim();
+        if (dStr) {
+          const cd = parseFloat(dStr);
+          if (!isNaN(cd) && cd >= 0) lines.push('Crawl-delay: ' + cd);
+        }
+        lines.push('');
+      });
+      while (lines.length && lines[lines.length - 1] === '') lines.pop();
+      if (this.sitemap.trim()) lines.push('', 'Sitemap: ' + this.sitemap.trim());
+      const txt = lines.join('\n');
+      this.output = txt;
+      this.statRules = valid + ' rule' + (valid !== 1 ? 's' : '');
+      this.statLines = txt.split('\n').length + ' lines';
+      this.statSize = this.sz(new Blob([txt]).size);
+    },
+
+    doCopy: function() {
+      if (!this.output) return;
+      const markCopied = () => {
+        this.copied = true;
+        clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => { this.copied = false; }, 2200);
+      };
+      if (window.sbr && typeof window.sbr.copyToClipboard === 'function') {
+        window.sbr.copyToClipboard(this.output).then(markCopied).catch(markCopied);
+        return;
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(this.output).then(markCopied).catch(() => markCopied());
+      } else {
+        markCopied();
+      }
+    },
+
+    doDl: function() {
+      if (!this.output) return;
+      const blob = new Blob([this.output], { type: 'text/plain' });
+      if (lastDlUrl) URL.revokeObjectURL(lastDlUrl);
+      lastDlUrl = URL.createObjectURL(blob);
+      const a = this.$refs.dlLink;
+      if (a) {
+        a.href = lastDlUrl;
+        a.click();
+      }
     }
   };
 };

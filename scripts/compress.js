@@ -84,8 +84,10 @@ const targets = [
   'static/js/jsqr.min.js',
   'static/js/vendor/apexcharts.min.js',
   'static/js/vendor/chart.min.js',
+  'static/js/vendor/htmx.min.js',
   'static/sw.js',
   'static/data/thesaurus.json',
+  'static/lucide-sprite.svg',
   'static/manifest.json',
   'static/sitemap.xsl',
 ];

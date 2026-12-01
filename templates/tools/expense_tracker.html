@@ -41,243 +41,348 @@
 {% block content %}
 {{ tool_hero_section("wallet", "Personal Finance Tracker", "EXPENSE", "TRACKER", seo_data.description if seo_data else "Track your money. Simple expense tracker that works in your browser — no sign-up, no data uploads.") }}
 <div x-data="expenseTracker()">
+<a x-ref="dlLink" style="display:none" aria-hidden="true"></a>
 <div class="flex gap-3 mb-5 reveal" style="animation-delay:0.15s">
-  <button type="button" class="et-tab on" data-tab="tx">Transactions</button>
-  <button type="button" class="et-tab" data-tab="analytics">Analytics</button>
+  <button type="button" class="et-tab" :class="{ 'on': tab === 'tx' }" @click="tab = 'tx'">Transactions</button>
+  <button type="button" class="et-tab" :class="{ 'on': tab === 'analytics' }" @click="tab = 'analytics'">Analytics</button>
 </div>
-<div id="tabTx">
+<div id="tabTx" x-show="tab === 'tx'">
   <div class="flex flex-col lg:flex-row gap-6 reveal" style="animation-delay:0.2s">
     <div class="lg:w-5/12">
       <div class="et-card">
         <h2 class="text-sm font-black uppercase tracking-widest mb-5 flex items-center gap-2">{{ lucide_icon("plus-circle","w-4 h-4", 16) | safe }} Add Transaction</h2>
-        <form id="txForm" class="space-y-4">
+        <form id="txForm" @submit.prevent="submitTx()" class="space-y-4">
           <div>
             <label class="text-[11px] uppercase tracking-wider font-bold text-base-content/60 block mb-1.5">Type</label>
             <div class="flex gap-2">
-              <label class="flex-1 cursor-pointer"><input aria-label="Input field" type="radio" name="txType" value="expense" checked hidden><span class="block text-center py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest" style="border:2px solid var(--color-error);background:var(--color-base-100);color:var(--color-error)">{{ lucide_icon("arrow-down","w-3 h-3", 12) | safe }} Expense</span></label>
-              <label class="flex-1 cursor-pointer"><input aria-label="Input field" type="radio" name="txType" value="income" hidden><span class="block text-center py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest" style="border:2px solid var(--color-base-300);background:var(--color-base-100);color:var(--color-base-content)">{{ lucide_icon("arrow-up","w-3 h-3", 12) | safe }} Income</span></label>
+              <label class="flex-1 cursor-pointer"><input aria-label="Expense type" type="radio" name="txType" value="expense" x-model="txType" @change="onTypeChange()" hidden><span class="block text-center py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest" :style="'border:2px solid ' + (txType === 'expense' ? 'var(--color-error)' : 'var(--color-base-300)') + ';background:var(--color-base-100);color:' + (txType === 'expense' ? 'var(--color-error)' : 'var(--color-base-content)')">{{ lucide_icon("arrow-down","w-3 h-3", 12) | safe }} Expense</span></label>
+              <label class="flex-1 cursor-pointer"><input aria-label="Income type" type="radio" name="txType" value="income" x-model="txType" @change="onTypeChange()" hidden><span class="block text-center py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest" :style="'border:2px solid ' + (txType === 'income' ? 'var(--color-success)' : 'var(--color-base-300)') + ';background:var(--color-base-100);color:' + (txType === 'income' ? 'var(--color-success)' : 'var(--color-base-content)')">{{ lucide_icon("arrow-up","w-3 h-3", 12) | safe }} Income</span></label>
             </div>
           </div>
           <div>
             <label class="text-[11px] uppercase tracking-wider font-bold text-base-content/60 block mb-1.5" for="txName">Description</label>
-            <input aria-label="Transaction Description" type="text" id="txName" class="et-inp" placeholder="e.g. Groceries, Salary" maxlength="60">
+            <input aria-label="Transaction Description" type="text" id="txName" x-ref="txName" x-model="txName" class="et-inp" placeholder="e.g. Groceries, Salary" maxlength="60">
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="text-[11px] uppercase tracking-wider font-bold text-base-content/60 block mb-1.5" for="txAmount">Amount ($)</label>
-              <input aria-label="Transaction Amount" type="number" id="txAmount" class="et-inp" placeholder="0" min="0.01" step="0.01">
+              <input aria-label="Transaction Amount" type="number" id="txAmount" x-model="txAmount" class="et-inp" placeholder="0" min="0.01" step="0.01">
             </div>
             <div>
               <label class="text-[11px] uppercase tracking-wider font-bold text-base-content/60 block mb-1.5" for="txDate">Date</label>
-              <input aria-label="Transaction Date" type="date" id="txDate" class="et-inp">
+              <input aria-label="Transaction Date" type="date" id="txDate" x-model="txDate" class="et-inp">
             </div>
           </div>
           <div>
             <label class="text-[11px] uppercase tracking-wider font-bold text-base-content/60 block mb-1.5" for="txCategory">Category</label>
-            <select aria-label="Transaction Category" id="txCategory" class="et-inp" style="appearance:auto"></select>
+            <select aria-label="Transaction Category" id="txCategory" x-model="txCategory" class="et-inp" style="appearance:auto">
+              <template x-for="c in currentCatOptions" :key="txType + '-' + c">
+                <option :value="c" :selected="c === txCategory" x-text="c"></option>
+              </template>
+            </select>
           </div>
-          <button type="submit" class="et-pri w-full" id="submitBtn">{{ lucide_icon("plus","w-4 h-4", 16) | safe }} <span id="submitLabel">Add Transaction</span></button>
-          <button type="button" id="cancelEdit" class="et-sec w-full hidden">Cancel</button>
+          <button type="submit" class="et-pri w-full" id="submitBtn">{{ lucide_icon("plus","w-4 h-4", 16) | safe }} <span id="submitLabel" x-text="editId ? 'Update' : 'Add Transaction'">Add Transaction</span></button>
+          <button type="button" id="cancelEdit" x-show="editId" @click="cancelEditMode()" class="et-sec w-full" style="display:none">Cancel</button>
         </form>
       </div>
     </div>
     <div class="lg:w-7/12">
       <div class="et-card">
         <div class="grid grid-cols-3 gap-3 mb-5">
-          <div class="et-stat" style="border-color:color-mix(in oklab,#27ae60 20%,transparent)"><div class="lbl" style="color:#27ae60">Income</div><div class="num" style="color:#27ae60" id="totInc">$0</div></div>
-          <div class="et-stat" style="border-color:color-mix(in oklab,#e74c3c 20%,transparent)"><div class="lbl" style="color:#e74c3c">Expenses</div><div class="num" style="color:#e74c3c" id="totExp">$0</div></div>
-          <div class="et-stat" id="balCard"><div class="lbl">Balance</div><div class="num" id="totBal">$0</div></div>
+          <div class="et-stat" style="border-color:color-mix(in oklab,#27ae60 20%,transparent)"><div class="lbl" style="color:#27ae60">Income</div><div class="num" style="color:#27ae60" id="totInc" x-text="'$' + fmt(totals.inc)">$0</div></div>
+          <div class="et-stat" style="border-color:color-mix(in oklab,#e74c3c 20%,transparent)"><div class="lbl" style="color:#e74c3c">Expenses</div><div class="num" style="color:#e74c3c" id="totExp" x-text="'$' + fmt(totals.exp)">$0</div></div>
+          <div class="et-stat" id="balCard" :style="'border-color:color-mix(in oklab,' + (totals.bal > 0 ? '#27ae60' : totals.bal < 0 ? '#e74c3c' : 'var(--color-base-300)') + ' 20%,transparent)'"><div class="lbl">Balance</div><div class="num" id="totBal" :style="totals.bal > 0 ? 'color:#27ae60' : totals.bal < 0 ? 'color:#e74c3c' : ''" x-text="(totals.bal < 0 ? '-$' : '$') + fmt(Math.abs(totals.bal))">$0</div></div>
         </div>
         <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
-          <div class="flex gap-1 flex-wrap" id="filterBar"><button type="button" class="et-fp on" data-m="all">All</button></div>
+          <div class="flex gap-1 flex-wrap" id="filterBar">
+            <button type="button" class="et-fp" :class="{ 'on': curFilter === 'all' }" @click="curFilter = 'all'">All</button>
+            <template x-for="m in monthFilters" :key="m.ym">
+              <button type="button" class="et-fp" :class="{ 'on': curFilter === m.ym }" @click="curFilter = m.ym" x-text="m.label"></button>
+            </template>
+          </div>
           <div class="flex gap-1">
-            <input aria-label="Search Transactions" type="text" id="etSearchInput" class="et-inp" placeholder="Search..." style="width:140px;padding:.45rem .8rem;font-size:12px">
-            <button type="button" id="exportBtn" class="et-sec" aria-label="Export CSV">{{ lucide_icon("download","w-3 h-3", 12) | safe }}</button>
+            <input aria-label="Search Transactions" type="text" id="etSearchInput" x-model="searchQuery" class="et-inp" placeholder="Search..." style="width:140px;padding:.45rem .8rem;font-size:12px">
+            <button type="button" id="exportBtn" @click="exportCsv()" class="et-sec" aria-label="Export CSV">{{ lucide_icon("download","w-3 h-3", 12) | safe }}</button>
           </div>
         </div>
-        <div id="emptyState" class="text-center py-10 text-base-content/30"><p class="text-sm font-bold">No transactions yet. Add your first one.</p></div>
-        <div id="txList" class="hidden" style="max-height:420px;overflow-y:auto"></div>
+        <div id="emptyState" x-show="!filteredTx.length" class="text-center py-10 text-base-content/30"><p class="text-sm font-bold">No transactions yet. Add your first one.</p></div>
+        <div id="txList" x-show="filteredTx.length > 0" style="display:none;max-height:420px;overflow-y:auto">
+          <template x-for="grp in groupedTx" :key="grp.date">
+            <div>
+              <div class="text-xs font-bold text-base-content/30 uppercase tracking-wider mb-1.5 mt-2.5" x-text="grp.label"></div>
+              <template x-for="t in grp.items" :key="t.id">
+                <div class="et-row">
+                  <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <span class="et-dot" :style="'background:' + catColor(t.category) + ';color:' + catColor(t.category)" aria-hidden="true"></span>
+                    <div class="min-w-0 flex-1">
+                      <div class="font-bold text-sm truncate" x-text="t.name"></div>
+                      <div class="text-xs font-bold" :style="'color:' + catColor(t.category)" x-text="t.category"></div>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <div class="et-amt" :style="'color:' + (t.type === 'income' ? '#27ae60' : '#e74c3c')" x-text="(t.type === 'income' ? '+' : '\u2212') + '$' + t.amount.toFixed(t.amount % 1 ? 2 : 0)"></div>
+                    <button type="button" class="et-edit" @click="startEdit(t)" aria-label="Edit">&#x270E;</button>
+                    <button type="button" class="et-del" @click="deleteTx(t.id)" aria-label="Delete">&#x2715;</button>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </template>
+        </div>
       </div>
     </div>
   </div>
 </div>
-<div id="tabAnalytics" class="hidden">
+<div id="tabAnalytics" x-show="tab === 'analytics'" style="display:none">
   <div class="grid grid-cols-1 md:grid-cols-2 gap-6 reveal" style="animation-delay:0.2s">
     <div class="et-card">
       <h3 class="text-sm font-black uppercase tracking-widest mb-4 flex items-center gap-2">{{ lucide_icon("pie-chart","w-4 h-4", 16) | safe }} Spending by Category</h3>
-      <div id="catEmpty" class="text-center py-8 text-base-content/30"><p class="text-sm font-bold">No expenses to show.</p></div>
-      <div id="catWrap" class="hidden space-y-1"></div>
+      <div id="catEmpty" x-show="!categoryBars.length" class="text-center py-8 text-base-content/30"><p class="text-sm font-bold">No expenses to show.</p></div>
+      <div id="catWrap" x-show="categoryBars.length > 0" class="space-y-1" style="display:none">
+        <template x-for="bar in categoryBars" :key="bar.cat">
+          <div class="et-cat-bar">
+            <span class="text-xs font-bold" style="width:60px;text-align:right;flex-shrink:0" x-text="bar.cat"></span>
+            <div class="et-cat-tt">
+              <div class="et-cat-fl" :style="'width:' + bar.barPct + '%;background:' + bar.color" role="progressbar" :aria-valuenow="bar.amount" :aria-valuemax="bar.total"></div>
+            </div>
+            <span class="text-xs font-bold" style="width:55px;text-align:right" x-text="'$' + bar.amount.toFixed(0)"></span>
+            <span class="text-xs font-bold text-base-content/40" style="width:32px;text-align:right" x-text="bar.sharePct + '%'"></span>
+          </div>
+        </template>
+      </div>
     </div>
     <div class="et-card">
       <h3 class="text-sm font-black uppercase tracking-widest mb-4 flex items-center gap-2">{{ lucide_icon("bar-chart-3","w-4 h-4", 16) | safe }} Monthly Overview</h3>
-      <div id="moEmpty" class="text-center py-8 text-base-content/30"><p class="text-sm font-bold">Not enough data.</p></div>
-      <div id="moWrap" class="hidden space-y-3"></div>
+      <div id="moEmpty" x-show="!monthlyBars.length" class="text-center py-8 text-base-content/30"><p class="text-sm font-bold">Not enough data.</p></div>
+      <div id="moWrap" x-show="monthlyBars.length > 0" class="space-y-3" style="display:none">
+        <template x-for="mo in monthlyBars" :key="mo.ym">
+          <div>
+            <div class="flex justify-between text-xs font-bold mb-1">
+              <span x-text="mo.label"></span>
+              <span :style="'color:' + (mo.bal >= 0 ? '#27ae60' : '#e74c3c')" x-text="(mo.bal >= 0 ? '+' : '\u2212') + '$' + fmt(Math.abs(mo.bal))"></span>
+            </div>
+            <div class="flex gap-1" style="height:24px">
+              <div :style="'width:' + mo.incPct + '%;background:#27ae60;border-radius:4px 0 0 4px;transition:width .5s;min-width:' + (mo.incPct > 0 ? '6px' : '0')" :title="'Income: $' + fmt(mo.inc)"></div>
+              <div :style="'width:' + mo.expPct + '%;background:#e74c3c;border-radius:0 4px 4px 0;transition:width .5s;min-width:' + (mo.expPct > 0 ? '6px' : '0')" :title="'Expenses: $' + fmt(mo.exp)"></div>
+            </div>
+          </div>
+        </template>
+      </div>
     </div>
   </div>
 </div>
-<div id="toast" class="et-toast" role="status" aria-live="polite"></div>
+<div id="toast" class="et-toast" :class="{ 'show': toastVisible }" role="status" aria-live="polite" x-text="toastMsg"></div>
 </div>
 {% include "components/ymyl_disclaimer.html" %}
 <script nonce="{{ nonce }}">
 window.expenseTracker = function() {
+  const STORAGE_KEY = "sb_expenses";
+  const EXP_CATS = ["Housing", "Food", "Transport", "Utilities", "Health", "Entertainment", "Shopping", "Other"];
+  const INC_CATS = ["Salary", "Freelance", "Business", "Investments", "Gift", "Other"];
+  const CAT_COLORS = {
+    Housing: "#8e44ad", Food: "#e67e22", Transport: "#3498db", Utilities: "#f1c40f",
+    Health: "#e74c3c", Entertainment: "#e91e63", Shopping: "#2ecc71", Other: "#95a5a6",
+    Salary: "#27ae60", Freelance: "#2980b9", Business: "#16a085", Investments: "#8e44ad", Gift: "#f39c12"
+  };
 
-var S='sb_expenses',tx=[],curFilter='all',editId=null;
-var txForm=document.getElementById('txForm'),txName=document.getElementById('txName'),txAmount=document.getElementById('txAmount'),txDate=document.getElementById('txDate'),txCategory=document.getElementById('txCategory');
-var submitBtn=document.getElementById('submitBtn'),submitLabel=document.getElementById('submitLabel'),cancelEdit=document.getElementById('cancelEdit');
-var totInc=document.getElementById('totInc'),totExp=document.getElementById('totExp'),totBal=document.getElementById('totBal'),balCard=document.getElementById('balCard');
-var txList=document.getElementById('txList'),emptyState=document.getElementById('emptyState'),filterBar=document.getElementById('filterBar'),etSearchInput=document.getElementById('etSearchInput'),exportBtn=document.getElementById('exportBtn');
-var catEmpty=document.getElementById('catEmpty'),catWrap=document.getElementById('catWrap'),moEmpty=document.getElementById('moEmpty'),moWrap=document.getElementById('moWrap');
-var toast=document.getElementById('toast'),toastTimer=null;
-var expCats=['Housing','Food','Transport','Utilities','Health','Entertainment','Shopping','Other'];
-var incCats=['Salary','Freelance','Business','Investments','Gift','Other'];
-var Cc={Housing:'#8e44ad',Food:'#e67e22',Transport:'#3498db',Utilities:'#f1c40f',Health:'#e74c3c',Entertainment:'#e91e63',Shopping:'#2ecc71',Other:'#95a5a6',Salary:'#27ae60',Freelance:'#2980b9',Business:'#16a085',Investments:'#8e44ad',Gift:'#f39c12'};
-
-function esc(s){
-  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-
-function showToast(m){if(toastTimer)clearTimeout(toastTimer);toast.textContent=m;toast.classList.add('show');toastTimer=setTimeout(function(){toast.classList.remove('show')},2200)}
-function popCats(t){var c=t==='income'?incCats:expCats;txCategory.innerHTML=c.map(function(c){return'<option value="'+esc(c)+'">'+esc(c)+'</option>'}).join('')}
-document.getElementsByName('txType').forEach(function(r){r.addEventListener('change',function(){
-  var v=document.querySelector('input[name="txType"]:checked').value;popCats(v);
-  document.querySelectorAll('[data-txlabel]').forEach(function(s){});
-  document.querySelectorAll('[data-txlabel]').forEach(function(s){var p=s.parentElement,i=p.querySelector('input');
-    s.style.borderColor=i.checked?(v==='expense'?'var(--color-error)':'var(--color-success)'):'var(--color-base-300)';
-    s.style.color=i.checked?(v==='expense'?'var(--color-error)':'var(--color-success)'):'var(--color-base-content)'});
-})});popCats('expense');
-
-document.querySelectorAll('.et-tab').forEach(function(t){t.addEventListener('click',function(){
-  document.querySelectorAll('.et-tab').forEach(function(x){x.classList.remove('on')});this.classList.add('on');
-  var tab=this.getAttribute('data-tab');
-  document.getElementById('tabTx').classList.toggle('hidden',tab!=='tx');
-  document.getElementById('tabAnalytics').classList.toggle('hidden',tab!=='analytics');
-  if(tab==='analytics')renderAnalytics();else render();
-})});
-
-txDate.value=new Date().toISOString().split('T')[0];
-function load(){var d=localStorage.getItem(S);tx=d?JSON.parse(d):[];render();renderFilters()}
-function save(){localStorage.setItem(S,JSON.stringify(tx));renderFilters()}
-function fmt(n){return Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}
-function render(){
-  var q=etSearchInput.value.toLowerCase().trim();
-  var f=curFilter==='all'?tx:tx.filter(function(t){return t.date.startsWith(curFilter)});
-  if(q)f=f.filter(function(t){return t.name.toLowerCase().includes(q)||t.category.toLowerCase().includes(q)});
-  var inc=0,exp=0;f.forEach(function(t){if(t.type==='income')inc+=t.amount;else exp+=t.amount});
-  var bal=inc-exp;
-  totInc.textContent='$'+fmt(inc);totExp.textContent='$'+fmt(exp);
-  totBal.textContent=(bal<0?'-$':'$')+fmt(Math.abs(bal));
-  balCard.style.borderColor='color-mix(in oklab,'+(bal>0?'#27ae60':bal<0?'#e74c3c':'var(--color-base-300)')+' 20%,transparent)';
-  totBal.style.color=bal>0?'#27ae60':bal<0?'#e74c3c':'';
-  renderList(f);
-}
-function renderList(f){
-  if(!f.length){emptyState.classList.remove('hidden');txList.classList.add('hidden');return}
-  emptyState.classList.add('hidden');txList.classList.remove('hidden');
-  var d={};f.forEach(function(t){var k=t.date;if(!d[k])d[k]=[];d[k].push(t)});
-  var h='';Object.keys(d).sort(function(a,b){return b.localeCompare(a)}).forEach(function(k){
-    h+='<div class="text-xs font-bold text-base-content/30 uppercase tracking-wider mb-1.5 mt-2.5">'+new Date(k+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'})+'</div>';
-    d[k].forEach(function(t){
-      var cc=Cc[t.category]||'#95a5a6';
-      h+='<div class="et-row"><div class="flex items-center gap-3 min-w-0 flex-1"><span class="et-dot" style="background:'+cc+';color:'+cc+'" aria-hidden="true"></span><div class="min-w-0 flex-1"><div class="font-bold text-sm truncate">'+esc(t.name)+'</div><div class="text-xs font-bold" style="color:'+cc+'">'+esc(t.category)+'</div></div></div><div class="flex items-center gap-1 shrink-0"><div class="et-amt" style="color:'+(t.type==='income'?'#27ae60':'#e74c3c')+'">'+(t.type==='income'?'+':'−')+'$'+t.amount.toFixed(t.amount%1?2:0)+'</div><button type="button" class="et-edit" data-act="ed" data-id="'+t.id+'" aria-label="Edit">✎</button><button type="button" class="et-del" data-act="del" data-id="'+t.id+'" aria-label="Delete">✕</button></div></div>'});
-  });
-
-  txList.innerHTML=h;
-}
-function renderAnalytics(){
-  var f=curFilter==='all'?tx:tx.filter(function(t){return t.date.startsWith(curFilter)});
-  renderCats(f);renderMonthly(f);
-}
-function renderCats(f){
-  var exps=f.filter(function(t){return t.type==='expense'});
-  if(!exps.length){catEmpty.classList.remove('hidden');catWrap.classList.add('hidden');return}
-  catEmpty.classList.add('hidden');catWrap.classList.remove('hidden');
-  var cats={};exps.forEach(function(t){cats[t.category]=(cats[t.category]||0)+t.amount});
-  var total=exps.reduce(function(s,t){return s+t.amount},0);
-  var sorted=Object.keys(cats).sort(function(a,b){return cats[b]-cats[a]});
-  var maxVal=cats[sorted[0]]||1;
-  catWrap.innerHTML=sorted.map(function(c){var p=total>0?Math.round(cats[c]/total*100):0;return'<div class="et-cat-bar"><span class="text-xs font-bold" style="width:60px;text-align:right;flex-shrink:0">'+c+'</span><div class="et-cat-tt"><div class="et-cat-fl" style="width:'+Math.round(cats[c]/maxVal*100)+'%;background:'+(Cc[c]||'#95a5a6')+'" role="progressbar" aria-valuenow="'+cats[c]+'" aria-valuemax="'+total+'"></div></div><span class="text-xs font-bold" style="width:55px;text-align:right">$'+cats[c].toFixed(0)+'</span><span class="text-xs font-bold text-base-content/40" style="width:32px;text-align:right">'+p+'%</span></div>'}).join('');
-}
-function renderMonthly(f){
-  var months={};f.forEach(function(t){var m=t.date.slice(0,7);if(!months[m])months[m]={inc:0,exp:0};if(t.type==='income')months[m].inc+=t.amount;else months[m].exp+=t.amount});
-  var keys=Object.keys(months).sort();if(keys.length<1){moEmpty.classList.remove('hidden');moWrap.classList.add('hidden');return}
-  moEmpty.classList.add('hidden');moWrap.classList.remove('hidden');
-  var maxV=Math.max.apply(null,keys.map(function(k){return Math.max(months[k].inc,months[k].exp)}))||1;
-  moWrap.innerHTML=keys.slice(-6).map(function(k){
-    var d=new Date(k+'-01T12:00:00'),m=d.toLocaleDateString('en-US',{month:'short',year:'2-digit'});
-    var iH=Math.round(months[k].inc/maxV*100),eH=Math.round(months[k].exp/maxV*100),bal=months[k].inc-months[k].exp;
-    return'<div><div class="flex justify-between text-xs font-bold mb-1"><span>'+m+'</span><span style="color:'+(bal>=0?'#27ae60':'#e74c3c')+'">'+(bal>=0?'+':'−')+'$'+fmt(Math.abs(bal))+'</span></div><div class="flex gap-1" style="height:24px"><div style="width:'+iH+'%;background:#27ae60;border-radius:4px 0 0 4px;transition:width .5s;min-width:'+(iH>0?'6px':'0')+'" title="Income: $'+fmt(months[k].inc)+'"></div><div style="width:'+eH+'%;background:#e74c3c;border-radius:0 4px 4px 0;transition:width .5s;min-width:'+(eH>0?'6px':'0')+'" title="Expenses: $'+fmt(months[k].exp)+'"></div></div></div>'} ).join('');
-}
-function renderFilters(){
-  var ms=new Set();tx.forEach(function(t){ms.add(t.date.substring(0,7))});
-  var cv=curFilter;
-  filterBar.innerHTML='<button type="button" class="et-fp on" data-m="all">All</button>';
-  Array.from(ms).sort().reverse().forEach(function(ym){
-    var d=new Date(ym+'-01T12:00:00'),b=document.createElement('button');
-    b.type='button';b.className='et-fp';b.setAttribute('data-m',ym);b.textContent=d.toLocaleDateString('en-US',{month:'short',year:'2-digit'});
-    if(ym===cv)b.classList.add('on');filterBar.appendChild(b);
-  });
-  if(!ms.has(cv))curFilter='all';
-  filterBar.querySelectorAll('.et-fp').forEach(function(b){b.addEventListener('click',function(){
-    filterBar.querySelectorAll('.et-fp').forEach(function(x){x.classList.remove('on')});
-    this.classList.add('on');curFilter=this.getAttribute('data-m');render();
-  })});
-}
-txForm.addEventListener('submit',function(e){
-  e.preventDefault();
-  var type=document.querySelector('input[name="txType"]:checked').value;
-  var name=txName.value.trim(),amount=parseFloat(txAmount.value),date=txDate.value,category=txCategory.value;
-  if(!name||!amount||!date)return;
-  if(editId){
-    tx.forEach(function(t,i){if(t.id===editId){tx[i]={id:editId,type:type,name:name,amount:amount,category:category,date:date}}});
-    editId=null;submitLabel.textContent='Add Transaction';submitBtn.innerHTML='{{ lucide_icon("plus","w-4 h-4", 16) | safe }} <span id="submitLabel">Add Transaction</span>';cancelEdit.classList.add('hidden');
-    showToast('Transaction updated ✓');
-  }else{
-    tx.unshift({id:Date.now().toString(),type:type,name:name,amount:amount,category:category,date:date});
-    showToast('Transaction added ✓');
-  }
-  tx.sort(function(a,b){return b.date.localeCompare(a.date)||(a.id>b.id?-1:1)});
-  save();render();
-  txName.value='';txAmount.value='';txName.focus();
-});
-cancelEdit.addEventListener('click',function(){
-  editId=null;submitLabel.textContent='Add Transaction';submitBtn.innerHTML='{{ lucide_icon("plus","w-4 h-4", 16) | safe }} <span id="submitLabel">Add Transaction</span>';cancelEdit.classList.add('hidden');
-  txName.value='';txAmount.value='';txName.focus();
-});
-txList.addEventListener('click',function(e){
-  var btn=e.target.closest('[data-act]');if(!btn)return;
-  var id=btn.getAttribute('data-id'),act=btn.getAttribute('data-act');
-  if(act==='del'){tx=tx.filter(function(t){return t.id!==id});save();render();showToast('Transaction deleted')}
-  if(act==='ed'){tx.forEach(function(t){if(t.id===id){
-    editId=id;txName.value=t.name;txAmount.value=t.amount;txDate.value=t.date;
-    document.querySelectorAll('input[name="txType"]').forEach(function(r){r.checked=r.value===t.type;r.dispatchEvent(new Event('change'))});
-    txCategory.value=t.category;submitLabel.textContent='Update';cancelEdit.classList.remove('hidden');txName.focus();
-  }})}
-});
-etSearchInput.addEventListener('input',function(){render()});
-exportBtn.addEventListener('click',function(){
-  if(!tx.length)return;
-  var csv='data:text/csv;charset=utf-8,Date,Type,Description,Category,Amount\n';
-  tx.forEach(function(t){csv+=t.date+','+t.type+','+t.name.replace(/,/g,'')+','+t.category+','+t.amount+'\n'});
-  var a=document.createElement('a');a.href=encodeURI(csv);a.download='expenses.csv';document.body.appendChild(a);a.click();document.body.removeChild(a);
-  showToast('CSV exported ✓');
-});
-load();
-
+  let toastTimer = null;
 
   return {
-    init: function() {
-      if (typeof calc === 'function') calc();
-      else if (typeof generate === 'function') generate();
-      else if (typeof gen === 'function') gen();
-      else if (typeof render === 'function') render();
-      else if (typeof update === 'function') update();
-      else if (typeof calculate === 'function') calculate();
-      else if (typeof build === 'function') build();
+    tab: "tx",
+    txType: "expense",
+    txName: "",
+    txAmount: "",
+    txDate: new Date().toISOString().split("T")[0],
+    txCategory: "Housing",
+    tx: [],
+    curFilter: "all",
+    searchQuery: "",
+    editId: null,
+    toastMsg: "",
+    toastVisible: false,
+
+    init() {
+      try {
+        const d = localStorage.getItem(STORAGE_KEY);
+        this.tx = d ? JSON.parse(d) : [];
+      } catch (e) {
+        this.tx = [];
+      }
+    },
+
+    get currentCatOptions() {
+      return this.txType === "income" ? INC_CATS : EXP_CATS;
+    },
+
+    onTypeChange() {
+      const opts = this.currentCatOptions;
+      if (!opts.includes(this.txCategory)) this.txCategory = opts[0];
+    },
+
+    catColor(c) {
+      return CAT_COLORS[c] || "#95a5a6";
+    },
+
+    fmt(n) {
+      return Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    },
+
+    showToast(m) {
+      this.toastMsg = m;
+      this.toastVisible = true;
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { this.toastVisible = false; }, 2200);
+    },
+
+    save() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.tx)); } catch (e) {}
+      const months = new Set(this.tx.map((t) => String(t.date || "").slice(0, 7)));
+      if (this.curFilter !== "all" && !months.has(this.curFilter)) this.curFilter = "all";
+    },
+
+    get monthFilters() {
+      const ms = Array.from(new Set(this.tx.map((t) => String(t.date || "").slice(0, 7)).filter(Boolean))).sort().reverse();
+      return ms.map((ym) => ({
+        ym,
+        label: new Date(ym + "-01T12:00:00").toLocaleDateString("en-US", { month: "short", year: "2-digit" })
+      }));
+    },
+
+    get filteredTx() {
+      const q = (this.searchQuery || "").toLowerCase().trim();
+      let f = this.curFilter === "all" ? this.tx : this.tx.filter((t) => String(t.date || "").startsWith(this.curFilter));
+      if (q) f = f.filter((t) => t.name.toLowerCase().includes(q) || t.category.toLowerCase().includes(q));
+      return f;
+    },
+
+    get totals() {
+      let inc = 0, exp = 0;
+      for (const t of this.filteredTx) {
+        if (t.type === "income") inc += Number(t.amount) || 0;
+        else exp += Number(t.amount) || 0;
+      }
+      return { inc, exp, bal: inc - exp };
+    },
+
+    get groupedTx() {
+      const d = {};
+      for (const t of this.filteredTx) {
+        if (!d[t.date]) d[t.date] = [];
+        d[t.date].push(t);
+      }
+      return Object.keys(d).sort((a, b) => b.localeCompare(a)).map((k) => ({
+        date: k,
+        label: new Date(k + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }),
+        items: d[k]
+      }));
+    },
+
+    get monthFilteredTx() {
+      return this.curFilter === "all" ? this.tx : this.tx.filter((t) => String(t.date || "").startsWith(this.curFilter));
+    },
+
+    get categoryBars() {
+      const exps = this.monthFilteredTx.filter((t) => t.type === "expense");
+      if (!exps.length) return [];
+      const cats = {};
+      let total = 0;
+      for (const t of exps) {
+        cats[t.category] = (cats[t.category] || 0) + t.amount;
+        total += t.amount;
+      }
+      const sorted = Object.keys(cats).sort((a, b) => cats[b] - cats[a]);
+      const maxVal = cats[sorted[0]] || 1;
+      return sorted.map((c) => ({
+        cat: c,
+        amount: cats[c],
+        total,
+        color: this.catColor(c),
+        barPct: Math.round((cats[c] / maxVal) * 100),
+        sharePct: total > 0 ? Math.round((cats[c] / total) * 100) : 0
+      }));
+    },
+
+    get monthlyBars() {
+      const months = {};
+      for (const t of this.monthFilteredTx) {
+        const m = String(t.date || "").slice(0, 7);
+        if (!m) continue;
+        if (!months[m]) months[m] = { inc: 0, exp: 0 };
+        if (t.type === "income") months[m].inc += t.amount;
+        else months[m].exp += t.amount;
+      }
+      const keys = Object.keys(months).sort();
+      if (!keys.length) return [];
+      const maxV = Math.max(...keys.map((k) => Math.max(months[k].inc, months[k].exp))) || 1;
+      return keys.slice(-6).map((k) => ({
+        ym: k,
+        label: new Date(k + "-01T12:00:00").toLocaleDateString("en-US", { month: "short", year: "2-digit" }),
+        inc: months[k].inc,
+        exp: months[k].exp,
+        bal: months[k].inc - months[k].exp,
+        incPct: Math.round((months[k].inc / maxV) * 100),
+        expPct: Math.round((months[k].exp / maxV) * 100)
+      }));
+    },
+
+    submitTx() {
+      const name = (this.txName || "").trim();
+      const amount = parseFloat(this.txAmount);
+      const date = this.txDate;
+      const category = this.txCategory;
+      if (!name || !amount || !date) return;
+      if (this.editId) {
+        this.tx = this.tx.map((t) => (t.id === this.editId ? { id: this.editId, type: this.txType, name, amount, category, date } : t));
+        this.editId = null;
+        this.showToast("Transaction updated \u2713");
+      } else {
+        this.tx.unshift({ id: Date.now().toString(), type: this.txType, name, amount, category, date });
+        this.showToast("Transaction added \u2713");
+      }
+      this.tx.sort((a, b) => b.date.localeCompare(a.date) || (a.id > b.id ? -1 : 1));
+      this.save();
+      this.txName = "";
+      this.txAmount = "";
+      if (this.$refs.txName) this.$refs.txName.focus();
+    },
+
+    startEdit(t) {
+      this.editId = t.id;
+      this.txType = t.type;
+      this.txName = t.name;
+      this.txAmount = t.amount;
+      this.txDate = t.date;
+      this.txCategory = t.category;
+      if (this.$refs.txName) this.$refs.txName.focus();
+    },
+
+    cancelEditMode() {
+      this.editId = null;
+      this.txName = "";
+      this.txAmount = "";
+      if (this.$refs.txName) this.$refs.txName.focus();
+    },
+
+    deleteTx(id) {
+      this.tx = this.tx.filter((t) => t.id !== id);
+      this.save();
+      this.showToast("Transaction deleted");
+    },
+
+    exportCsv() {
+      if (!this.tx.length || !this.$refs.dlLink) return;
+      let csv = "data:text/csv;charset=utf-8,Date,Type,Description,Category,Amount\n";
+      for (const t of this.tx) {
+        csv += t.date + "," + t.type + "," + String(t.name).replace(/,/g, "") + "," + t.category + "," + t.amount + "\n";
+      }
+      this.$refs.dlLink.href = encodeURI(csv);
+      this.$refs.dlLink.download = "expenses.csv";
+      this.$refs.dlLink.click();
+      this.showToast("CSV exported \u2713");
     }
   };
 };
 </script>
-
 
 {{ tool_section_end() }}
 {% endblock %}

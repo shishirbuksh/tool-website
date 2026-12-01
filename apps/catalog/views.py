@@ -14,6 +14,7 @@ from django.template import TemplateDoesNotExist
 from django.views.decorators.csrf import csrf_exempt
 from apps.catalog.services import CatalogService, SeoService, ToolDataLoader, tool_etag
 from apps.blog.services import BlogService
+from apps.core.cache import apply_public_html_cache_headers, make_page_etag, vary_on_hx_request
 from apps.core.constants import QUARANTINED_BLOG_POSTS, QUARANTINED_TOOLS
 
 _catalog_service = CatalogService()
@@ -92,16 +93,60 @@ def home(request):
     }
     ctx.update(base_ctx)
     response = render(request, "index.html", ctx)
-    response["Cache-Control"] = "public, max-age=0, must-revalidate"
+    tools_mtime = ToolDataLoader.get_mtime()
+    blog_mtime = _blog_service.get_mtime()
+    etag = make_page_etag("home", settings.APP_VERSION, f"{tools_mtime}:{blog_mtime}")
+    apply_public_html_cache_headers(response, etag, mtime=max(tools_mtime, blog_mtime))
     return response
+
+
+def _filter_categories(
+    categories: dict[str, list[dict[str, str]]],
+    q: str = "",
+    category_slug: str = "",
+) -> dict[str, list[dict[str, str]]]:
+    """Filter indexable categories by category slug and/or search query."""
+    q_norm = q.strip().lower()
+    cat_norm = category_slug.strip().lower()
+    out: dict[str, list[dict[str, str]]] = {}
+    for cat_name, items in categories.items():
+        slug = cat_name.lower().replace(" & ", "-").replace(" ", "-")
+        if cat_norm and cat_norm != "all" and slug != cat_norm:
+            continue
+        if q_norm:
+            matched = [
+                t for t in items
+                if q_norm in t.get("name", "").lower()
+                or q_norm in t.get("desc", "").lower()
+                or q_norm in cat_name.lower()
+            ]
+        else:
+            matched = items
+        if matched:
+            out[cat_name] = matched
+    return out
 
 
 def tools_page(request):
     categories, static_pages = _catalog_service.get_categorized_tools()
-    ctx = {"categories": _indexable_categories(categories), "static_pages": static_pages}
+    indexable = _indexable_categories(categories)
+    is_hx = request.headers.get("HX-Request") == "true"
+    q = (request.GET.get("q") or "").strip()
+    cat = (request.GET.get("category") or "").strip()
+
+    filtered = _filter_categories(indexable, q=q, category_slug=cat) if is_hx else indexable
+    ctx = {"categories": filtered, "static_pages": static_pages}
     ctx.update(_page_context(request, "/tools"))
-    response = render(request, "pages/tools.html", ctx)
-    response["Cache-Control"] = "public, max-age=0, must-revalidate"
+    if q:
+        ctx["robots_noindex"] = True
+
+    tpl = "partials/tools_grid.html" if is_hx else "pages/tools.html"
+    response = render(request, tpl, ctx)
+    tools_mtime = ToolDataLoader.get_mtime()
+    etag_key = f"tools:{cat}:{q}:hx" if is_hx else "tools"
+    etag = make_page_etag(etag_key, settings.APP_VERSION, tools_mtime)
+    apply_public_html_cache_headers(response, etag, mtime=tools_mtime)
+    vary_on_hx_request(response)
     return response
 
 
@@ -175,15 +220,12 @@ def tool_detail(request, tool_name: str):
     except TemplateDoesNotExist as e:
         raise Http404("Tool template not found") from e
 
-    response["Cache-Control"] = "public, max-age=0, must-revalidate"
-    response["ETag"] = etag
-    if dmod:
-        try:
-            dt = datetime.strptime(dmod.strip(), "%Y-%m-%d").replace(tzinfo=UTC)
-            response["Last-Modified"] = formatdate(dt.timestamp(), usegmt=True)
-        except Exception:
-            pass
-
+    apply_public_html_cache_headers(
+        response,
+        etag,
+        date_str=dmod,
+        mtime=ToolDataLoader.get_mtime(),
+    )
     return response
 
 
@@ -217,7 +259,9 @@ def hub_or_page(request, page_name: str):
         ctx.update(_page_context(request, f"/{page_name}"))
         tpl = f"pages/{page_name}.html" if os.path.isfile(os.path.join(settings.BASE_DIR, "templates", "pages", f"{page_name}.html")) else "hub.html"
         response = render(request, tpl, ctx)
-        response["Cache-Control"] = "public, max-age=0, must-revalidate"
+        tools_mtime = ToolDataLoader.get_mtime()
+        etag = make_page_etag(f"hub/{page_name}", settings.APP_VERSION, tools_mtime)
+        apply_public_html_cache_headers(response, etag, mtime=tools_mtime)
         return response
 
     _page_aliases = {
@@ -240,7 +284,9 @@ def hub_or_page(request, page_name: str):
         if page_name == "offline":
             ctx["robots_noindex"] = True
         response = render(request, f"pages/{canonical_name}.html", ctx)
-        response["Cache-Control"] = "public, max-age=0, must-revalidate"
+        tools_mtime = ToolDataLoader.get_mtime()
+        etag = make_page_etag(f"page/{canonical_name}", settings.APP_VERSION, tools_mtime)
+        apply_public_html_cache_headers(response, etag, mtime=tools_mtime)
         if page_name == "offline":
             response["X-Robots-Tag"] = "noindex, follow"
         return response
@@ -258,17 +304,30 @@ def legacy_locale_redirect(request, rest_path: str = ""):
 
 def tools_catalog_api(request):
     categories, _ = _catalog_service.get_categorized_tools()
+    indexable = _indexable_categories(categories)
+    q = (request.GET.get("q") or "").strip().lower()
     tools = []
-    for cat_name, cat_tools in categories.items():
+    for cat_name, cat_tools in indexable.items():
         for t in cat_tools:
+            if q and q not in t["name"].lower() and q not in cat_name.lower() and q not in t["desc"].lower():
+                continue
             tools.append({"name": t["name"], "url": t["url"], "desc": t["desc"], "category": cat_name})
+
+    if request.headers.get("HX-Request") == "true":
+        response = render(request, "partials/omni_search_results.html", {"tools": tools, "q": q})
+        response["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
+        vary_on_hx_request(response)
+        return response
+
     response = JsonResponse(tools, safe=False)
     response["Cache-Control"] = "public, max-age=300, stale-while-revalidate=3600"
+    vary_on_hx_request(response)
     return response
 
 
 @csrf_exempt
 def contact_submission(request):
+    is_hx = request.headers.get("HX-Request") == "true"
     if request.method != "POST":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
     import json
@@ -288,10 +347,26 @@ def contact_submission(request):
     honeypot = str(body.get("honeypot", "")).strip()
 
     if website or honeypot:
+        if is_hx:
+            resp = render(request, "partials/contact_feedback.html", {"success": True})
+            vary_on_hx_request(resp)
+            return resp
         return JsonResponse({"status": "ok"})
     if not name or not email or "@" not in email or not message:
+        if is_hx:
+            resp = render(
+                request,
+                "partials/contact_feedback.html",
+                {"success": False, "error_msg": "Please fill in your name, a valid email address, and a message."},
+            )
+            vary_on_hx_request(resp)
+            return resp
         return JsonResponse({"detail": "All fields are required"}, status=400)
 
     from apps.core.contact import save_and_notify_contact
     save_and_notify_contact(name, email, message)
+    if is_hx:
+        resp = render(request, "partials/contact_feedback.html", {"success": True})
+        vary_on_hx_request(resp)
+        return resp
     return JsonResponse({"status": "ok"})

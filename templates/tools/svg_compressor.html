@@ -49,47 +49,56 @@
 {% endblock %}
 {% block content %}
 {{ tool_hero_section("type", "Developer", "SVG", "COMPRESSOR", seo_data.description if seo_data else "Paste SVG or drop files. Strip metadata, trim precision, see live savings, preview, export SVG + PNG.") }}
-<div x-data="svgCompressor()" class="container-site px-4 pb-24">
+<div x-data="svgCompressor()">
+<div class="container-site px-4 pb-24">
   <div class="grid grid-cols-1 lg:grid-cols-5 gap-8">
     <div class="lg:col-span-2 space-y-6">
       <div class="svc-card">
         <label class="svc-label" for="svcInput">Paste SVG Code</label>
-        <textarea class="svc-input" id="svcInput" placeholder="&lt;svg xmlns=...&gt;...&lt;/svg&gt;" spellcheck="false" aria-label="Paste SVG code"></textarea>
+        <textarea x-model="svgInput" @input="refresh()" class="svc-input" id="svcInput" placeholder="&lt;svg xmlns=...&gt;...&lt;/svg&gt;" spellcheck="false" aria-label="Paste SVG code"></textarea>
         <p class="svc-hint">Paste markup above, drop a file below, or load the sample.</p>
         <div class="svc-row mt-2">
-          <button class="svc-btn svc-btn-ghost svc-btn-sm" data-action="sample" type="button">Load sample</button>
-          <button class="svc-btn svc-btn-ghost svc-btn-sm" data-action="clear" type="button">Clear</button>
+          <button type="button" @click="loadSample()" class="svc-btn svc-btn-ghost svc-btn-sm">Load sample</button>
+          <button type="button" @click="clearAll()" class="svc-btn svc-btn-ghost svc-btn-sm">Clear</button>
         </div>
       </div>
       <div class="svc-card">
         <span class="svc-label">Drop SVG Files (single + bulk)</span>
-        <div class="svc-drop" id="svcDrop" role="button" tabindex="0" aria-label="Drop SVG files here">
+        <div class="svc-drop" :class="dragOver ? 'over' : ''" role="button" tabindex="0" aria-label="Drop SVG files here" @click="$refs.fileInput.click()" @keydown.enter.prevent="$refs.fileInput.click()" @keydown.space.prevent="$refs.fileInput.click()" @dragenter.prevent="dragOver = true" @dragover.prevent="dragOver = true" @dragleave.prevent="dragOver = false" @drop.prevent="dragOver = false; handleFiles($event.dataTransfer && $event.dataTransfer.files)">
           <div>Drag &amp; drop .svg here or click to browse</div>
           <div style="font-size:10px;opacity:.5;margin-top:4px">Bulk list supported — pick a file to compress</div>
         </div>
-        <input type="file" id="svcFile" accept=".svg,image/svg+xml" multiple hidden>
-        <div class="svc-file-list" id="svcFileList" aria-live="polite"></div>
+        <input x-ref="fileInput" @change="handleFiles($event.target.files); $event.target.value = ''" type="file" id="svcFile" accept=".svg,image/svg+xml" multiple hidden>
+        <div class="svc-file-list" aria-live="polite">
+          <template x-for="(f, idx) in fileItems" :key="idx + '-' + f.name">
+            <div class="svc-file-item" :class="idx === activeIdx ? 'on' : ''">
+              <span class="nm" :title="f.name" x-text="f.name"></span>
+              <span class="sz" x-text="fmtBytes(f.size)"></span>
+              <button type="button" @click="loadFileAt(idx)">Load</button>
+            </div>
+          </template>
+        </div>
       </div>
       <div class="svc-card">
         <label class="svc-label" for="svcPrecision">Number Precision</label>
-        <select class="svc-select" id="svcPrecision" aria-label="Decimal precision">
+        <select x-model="precision" @change="refresh()" class="svc-select" id="svcPrecision" aria-label="Decimal precision">
           <option value="1">1 decimal — smallest</option>
-          <option value="2" selected>2 decimals — balanced</option>
+          <option value="2">2 decimals — balanced</option>
           <option value="3">3 decimals — safest</option>
         </select>
         <span class="svc-label mt-2">Optimizations</span>
         <div class="svc-row">
-          <label class="svc-toggle"><input type="checkbox" id="svcOptMeta" checked> Metadata</label>
-          <label class="svc-toggle"><input type="checkbox" id="svcOptComments" checked> Comments</label>
-          <label class="svc-toggle"><input type="checkbox" id="svcOptWhitespace" checked> Whitespace</label>
+          <label class="svc-toggle"><input type="checkbox" x-model="optMetadata" @change="refresh()"> Metadata</label>
+          <label class="svc-toggle"><input type="checkbox" x-model="optComments" @change="refresh()"> Comments</label>
+          <label class="svc-toggle"><input type="checkbox" x-model="optWhitespace" @change="refresh()"> Whitespace</label>
         </div>
         <p class="svc-hint">Metadata strips &lt;metadata&gt;, &lt;title&gt;, &lt;desc&gt;, editor namespaces. Comments removes &lt;!-- --&gt;. Whitespace collapses gaps.</p>
       </div>
       <div class="svc-card">
         <label class="svc-label" for="svcPngWidth">PNG Export Width (px)</label>
         <div class="svc-row">
-          <input type="number" class="svc-num" id="svcPngWidth" value="1024" min="16" max="4096" step="1" aria-label="PNG export width">
-          <button class="svc-btn svc-btn-ghost" data-action="png" type="button">Export PNG</button>
+          <input type="number" x-model.number="pngWidth" class="svc-num" id="svcPngWidth" min="16" max="4096" step="1" aria-label="PNG export width">
+          <button type="button" @click="exportPng()" class="svc-btn svc-btn-ghost">Export PNG</button>
         </div>
         <p class="svc-hint">Renders minified SVG via canvas Image + SVG blob, then downloads PNG.</p>
       </div>
@@ -98,258 +107,291 @@
       <div class="svc-card">
         <span class="svc-label">Live Savings</span>
         <div class="svc-stats">
-          <div class="svc-stat"><div class="v" id="svcOrigBytes">0 B</div><div class="l">Original</div></div>
-          <div class="svc-stat"><div class="v" id="svcMinBytes">0 B</div><div class="l">Minified</div></div>
-          <div class="svc-stat"><div class="v" id="svcGzipBytes">0 B</div><div class="l">Gzip est.</div></div>
-          <div class="svc-stat"><div class="v good" id="svcSavedPct">0%</div><div class="l">Saved</div></div>
+          <div class="svc-stat"><div class="v" x-text="origBytesText">0 B</div><div class="l">Original</div></div>
+          <div class="svc-stat"><div class="v" x-text="minBytesText">0 B</div><div class="l">Minified</div></div>
+          <div class="svc-stat"><div class="v" x-text="gzipBytesText">0 B</div><div class="l">Gzip est.</div></div>
+          <div class="svc-stat"><div class="v good" x-text="savedPct + '%'">0%</div><div class="l">Saved</div></div>
         </div>
-        <div class="svc-bar" aria-hidden="true"><div class="svc-bar-fill" id="svcBarFill"></div></div>
+        <div class="svc-bar" aria-hidden="true"><div class="svc-bar-fill" :style="'width:' + savedPct + '%'"></div></div>
       </div>
       <div class="svc-card">
         <span class="svc-label">Render Preview (minified)</span>
         <div class="svc-preview-wrap">
-          <iframe id="svcPreview" sandbox="allow-same-origin" title="SVG minified preview"></iframe>
+          <iframe :srcdoc="minifiedSvg ? minifiedSvg : null" sandbox="allow-same-origin" title="SVG minified preview"></iframe>
         </div>
-        <p class="svc-hint" id="svcDimHint">Preview updates live from the minified output.</p>
+        <p class="svc-hint" x-text="dimHintText">Preview updates live from the minified output.</p>
       </div>
       <div class="svc-card">
         <label class="svc-label" for="svcOutput">Minified SVG</label>
-        <textarea class="svc-output" id="svcOutput" readonly aria-label="Minified SVG output" placeholder="Minified SVG appears here..."></textarea>
+        <textarea x-ref="outputArea" x-model="minifiedSvg" class="svc-output" id="svcOutput" readonly aria-label="Minified SVG output" placeholder="Minified SVG appears here..."></textarea>
         <div class="svc-row mt-2">
-          <button class="svc-btn svc-btn-primary" data-action="copy" type="button">Copy SVG</button>
-          <button class="svc-btn svc-btn-ghost" data-action="download" type="button">Download .svg</button>
-          <button class="svc-btn svc-btn-ghost" data-action="open-preview" type="button">Open preview</button>
+          <button type="button" @click="copySvg()" class="svc-btn svc-btn-primary">Copy SVG</button>
+          <button type="button" @click="downloadSvg()" class="svc-btn svc-btn-ghost">Download .svg</button>
+          <button type="button" @click="openPreview()" class="svc-btn svc-btn-ghost">Open preview</button>
         </div>
       </div>
     </div>
   </div>
 </div>
-<div id="svcToast" class="svc-toast" role="status" aria-live="polite"></div>
+<canvas x-ref="exportCanvas" class="hidden"></canvas>
+<a x-ref="dlLink" class="hidden"></a>
+<div class="svc-toast" :class="toastShow ? 'show' : ''" role="status" aria-live="polite" x-text="toastMsg"></div>
+</div>
 {{ tool_section_end() }}
 {% endblock %}
 {% block scripts %}
 <script nonce="{{ nonce }}">
 window.svgCompressor = function() {
+  const SAMPLE = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200.000 200.000">\n  <!-- sample comment -->\n  <metadata>Created with Editor</metadata>\n  <title>Sample icon</title>\n  <desc>A demo circle</desc>\n  <circle cx="100.000" cy="100.000" r="80.12345" fill="#667eea" stroke="#764ba2" stroke-width="4.5678" />\n  <rect x="10.5555" y="10.5555" width="30.9999" height="30.9999" fill="#f093fb" />\n</svg>';
+  let rawFiles = [];
+  let toastTimer = null;
+  let lastDlUrl = '';
 
-var toastEl=document.getElementById('svcToast');
-function toast(m){toastEl.textContent=m;toastEl.classList.add('show');setTimeout(function(){toastEl.classList.remove('show')},2200)}
-var inputEl=document.getElementById('svcInput');
-var outputEl=document.getElementById('svcOutput');
-var previewEl=document.getElementById('svcPreview');
-var dropEl=document.getElementById('svcDrop');
-var fileEl=document.getElementById('svcFile');
-var listEl=document.getElementById('svcFileList');
-var precEl=document.getElementById('svcPrecision');
-var optMeta=document.getElementById('svcOptMeta');
-var optComments=document.getElementById('svcOptComments');
-var optWs=document.getElementById('svcOptWhitespace');
-var pngWidthEl=document.getElementById('svcPngWidth');
-var origEl=document.getElementById('svcOrigBytes');
-var minEl=document.getElementById('svcMinBytes');
-var gzipEl=document.getElementById('svcGzipBytes');
-var savedEl=document.getElementById('svcSavedPct');
-var barFill=document.getElementById('svcBarFill');
-var dimHint=document.getElementById('svcDimHint');
-var SAMPLE='<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200.000 200.000">\n  <!-- sample comment -->\n  <metadata>Created with Editor</metadata>\n  <title>Sample icon</title>\n  <desc>A demo circle</desc>\n  <circle cx="100.000" cy="100.000" r="80.12345" fill="#667eea" stroke="#764ba2" stroke-width="4.5678" />\n  <rect x="10.5555" y="10.5555" width="30.9999" height="30.9999" fill="#f093fb" />\n</svg>';
-var files=[];
-var activeIdx=-1;
-function byteLen(s){try{return new TextEncoder().encode(s).length}catch(e){return s.length}}
-function fmtBytes(n){if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(2)+' MB'}
-function estimateGzip(s){if(!s)return 0;var n=byteLen(s);return Math.round(28+n*0.34)}
-function roundNumbers(svg,prec){
-var f=parseInt(prec,10);if(isNaN(f))f=2;
-f=Math.max(1,Math.min(3,f));
-return svg.replace(/-?\d+\.\d+/g,function(m){
-var r=parseFloat(m).toFixed(f);
-r=r.replace(/\.?0+$/,'');
-if(r==='-0')r='0';
-return r});
-}
-function minifySvg(src,opts){
-var s=String(src||'');
-if(!s.trim())return'';
-if(opts.comments){s=s.replace(/<!--[\s\S]*?-->/g,'')}
-if(opts.metadata){
-s=s.replace(/<metadata[\s\S]*?<\/metadata>/gi,'');
-s=s.replace(/<(title|desc)[\s\S]*?<\/\1>/gi,'');
-s=s.replace(/\s+xmlns:(inkscape|sodipodi|adobe|sketch|figma)="[^"]*"/gi,'');
-s=s.replace(/\s+(inkscape|sodipodi|adobe):[a-zA-Z-]+="[^"]*"/gi,'');
-s=s.replace(/\s+id="[^"]*"/g,function(m){return m});
-}
-s=roundNumbers(s,opts.precision);
-if(opts.whitespace){
-s=s.replace(/>\s+</g,'><');
-s=s.replace(/\s{2,}/g,' ');
-s=s.replace(/\s*([=])\s*/g,'$1');
-s=s.replace(/"\s*>/g,'">');
-s=s.replace(/\s*\/>/g,'/>');
-s=s.replace(/>\s+/g,'>');
-s=s.replace(/\s+</g,'<');
-s=s.trim();
-}
-else{s=s.trim()}
-s=s.replace(/\s+xml:space="preserve"/g,'');
-s=s.replace(/fill="none" stroke="none"/g,'fill="none"');
-return s;
-}
-function currentOpts(){return{precision:precEl.value,metadata:optMeta.checked,comments:optComments.checked,whitespace:optWs.checked}}
-function refresh(){
-var src=inputEl.value||'';
-var min=minifySvg(src,currentOpts());
-outputEl.value=min;
-var ob=src?byteLen(src):0;
-var mb=min?byteLen(min):0;
-var gz=min?estimateGzip(min):0;
-var pct=ob>0?Math.max(0,Math.round((1-mb/ob)*100)):0;
-origEl.textContent=fmtBytes(ob);
-minEl.textContent=fmtBytes(mb);
-gzipEl.textContent=fmtBytes(gz);
-savedEl.textContent=pct+'%';
-barFill.style.width=pct+'%';
-if(min){previewEl.setAttribute('srcdoc',min)}
-else{previewEl.removeAttribute('srcdoc')}
-try{
-var dims=min.match(/viewBox="([^"]+)"/);
-dimHint.textContent=min?(mb+' bytes minified · gzip ~'+gz+' bytes · saved '+pct+'%'):'Preview updates live from the minified output.';
-}catch(e){dimHint.textContent='Preview updates live from the minified output.'}
-}
-function readFileAsText(f){
-return new Promise(function(res,rej){
-var r=new FileReader();
-r.onload=function(){res(String(r.result||''))};
-r.onerror=function(){rej(new Error('read failed'))};
-r.readAsText(f);
-});
-}
-function renderFileList(){
-if(!files.length){listEl.innerHTML='';return}
-var html='';
-for(var i=0;i<files.length;i++){
-var f=files[i];
-var on=i===activeIdx?' on':'';
-var safe=String(f.name).replace(/</g,'&lt;').replace(/"/g,'&quot;');
-html+='<div class="svc-file-item'+on+'"><span class="nm" title="'+safe+'">'+safe+'</span><span class="sz">'+fmtBytes(f.size)+'</span><button type="button" data-action="load-file" data-idx="'+i+'">Load</button></div>';
-}
-listEl.innerHTML=html;
-}
-function handleFiles(fl){
-if(!fl||!fl.length)return;
-files=[];
-for(var i=0;i<fl.length;i++){
-if(/svg/i.test(fl[i].type)||/\.svg$/i.test(fl[i].name)){files.push(fl[i])}
-}
-if(!files.length){toast('No .svg files found');return}
-activeIdx=0;
-renderFileList();
-loadActiveFile();
-toast(files.length+' file(s) added');
-}
-function loadActiveFile(){
-if(activeIdx<0||activeIdx>=files.length)return;
-var f=files[activeIdx];
-readFileAsText(f).then(function(t){inputEl.value=t;refresh()},function(){toast('Could not read file')});
-renderFileList();
-}
-function copyText(t,okMsg){
-if(!t){toast('Nothing to copy');return}
-if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(function(){toast(okMsg)},function(){fallbackCopy(t,okMsg)})}
-else{fallbackCopy(t,okMsg)}
-}
-function fallbackCopy(t,okMsg){outputEl.select();try{document.execCommand('copy')}catch(e){}toast(okMsg)}
-function downloadSvg(){
-var v=outputEl.value||inputEl.value;
-if(!v.trim()){toast('Nothing to download');return}
-var blob=new Blob([v],{type:'image/svg+xml'});
-var url=URL.createObjectURL(blob);
-var a=document.createElement('a');
-a.href=url;a.download='compressed.svg';
-document.body.appendChild(a);a.click();document.body.removeChild(a);
-setTimeout(function(){URL.revokeObjectURL(url)},500);
-toast('SVG downloaded!');
-}
-function exportPng(){
-var v=outputEl.value||inputEl.value;
-if(!v.trim()){toast('Nothing to export');return}
-var w=parseInt(pngWidthEl.value,10);
-if(isNaN(w)||w<16)w=1024;
-if(w>4096)w=4096;
-pngWidthEl.value=w;
-var blob=new Blob([v],{type:'image/svg+xml;charset=utf-8'});
-var url=URL.createObjectURL(blob);
-var img=new Image();
-img.onload=function(){
-var aspect=1;
-try{
-var m=v.match(/viewBox="([\d.\-\s]+)"/);
-if(m){var p=m[1].trim().split(/\s+/).map(Number);if(p.length===4&&p[2]>0&&p[3]>0){aspect=p[3]/p[2]}}
-else{var wm=v.match(/width="([\d.]+)"/);var hm=v.match(/height="([\d.]+)"/);if(wm&&hm){aspect=parseFloat(hm[1])/parseFloat(wm[1])}}
-}catch(e){}
-var h=Math.max(1,Math.round(w*aspect));
-var cv=document.createElement('canvas');
-cv.width=w;cv.height=h;
-var ctx=cv.getContext('2d');
-ctx.fillStyle='#ffffff';
-ctx.fillRect(0,0,w,h);
-ctx.drawImage(img,0,0,w,h);
-URL.revokeObjectURL(url);
-cv.toBlob(function(b){
-if(!b){toast('PNG export failed');return}
-var u2=URL.createObjectURL(b);
-var a=document.createElement('a');
-a.href=u2;a.download='compressed-'+w+'px.png';
-document.body.appendChild(a);a.click();document.body.removeChild(a);
-setTimeout(function(){URL.revokeObjectURL(u2)},500);
-toast('PNG downloaded!');
-},'image/png');
-};
-img.onerror=function(){URL.revokeObjectURL(url);toast('PNG export failed: invalid SVG')};
-img.src=url;
-}
-document.addEventListener('click',function(e){
-var btn=e.target.closest('[data-action]');
-if(!btn)return;
-var act=btn.dataset.action;
-if(act==='copy'){copyText(outputEl.value,'Minified SVG copied!')}
-else if(act==='download'){downloadSvg()}
-else if(act==='png'){exportPng()}
-else if(act==='clear'){inputEl.value='';files=[];activeIdx=-1;renderFileList();refresh();toast('Cleared')}
-else if(act==='sample'){inputEl.value=SAMPLE;refresh();toast('Sample loaded')}
-else if(act==='open-preview'){
-var v=outputEl.value||inputEl.value;
-if(!v.trim()){toast('Nothing to preview');return}
-var b=new Blob([v],{type:'image/svg+xml'});
-var u=URL.createObjectURL(b);
-window.open(u,'_blank');
-setTimeout(function(){URL.revokeObjectURL(u)},10000);
-}
-else if(act==='load-file'){
-var idx=parseInt(btn.dataset.idx,10);
-if(!isNaN(idx)){activeIdx=idx;loadActiveFile()}
-}
-});
-inputEl.addEventListener('input',refresh);
-precEl.addEventListener('change',refresh);
-optMeta.addEventListener('change',refresh);
-optComments.addEventListener('change',refresh);
-optWs.addEventListener('change',refresh);
-dropEl.addEventListener('click',function(){fileEl.click()});
-dropEl.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();fileEl.click()}});
-fileEl.addEventListener('change',function(){handleFiles(this.files);this.value=''});
-['dragenter','dragover'].forEach(function(ev){dropEl.addEventListener(ev,function(e){e.preventDefault();dropEl.classList.add('over')})});
-['dragleave','drop'].forEach(function(ev){dropEl.addEventListener(ev,function(e){e.preventDefault();dropEl.classList.remove('over')})});
-dropEl.addEventListener('drop',function(e){var dt=e.dataTransfer;if(dt&&dt.files){handleFiles(dt.files)}});
-refresh();
+  const byteLen = (s) => {
+    try { return new TextEncoder().encode(s).length; } catch (e) { return s.length; }
+  };
 
+  const fmtBytes = (n) => {
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1048576).toFixed(2) + ' MB';
+  };
+
+  const estimateGzip = (s) => {
+    if (!s) return 0;
+    return Math.round(28 + byteLen(s) * 0.34);
+  };
+
+  const roundNumbers = (svg, prec) => {
+    let f = parseInt(prec, 10);
+    if (isNaN(f)) f = 2;
+    f = Math.max(1, Math.min(3, f));
+    return svg.replace(/-?\d+\.\d+/g, (m) => {
+      let r = parseFloat(m).toFixed(f).replace(/\.?0+$/, '');
+      if (r === '-0') r = '0';
+      return r;
+    });
+  };
+
+  const minifySvg = (src, opts) => {
+    let s = String(src || '');
+    if (!s.trim()) return '';
+    if (opts.comments) s = s.replace(/<!--[\s\S]*?-->/g, '');
+    if (opts.metadata) {
+      s = s.replace(/<metadata[\s\S]*?<\/metadata>/gi, '');
+      s = s.replace(/<(title|desc)[\s\S]*?<\/\1>/gi, '');
+      s = s.replace(/\s+xmlns:(inkscape|sodipodi|adobe|sketch|figma)="[^"]*"/gi, '');
+      s = s.replace(/\s+(inkscape|sodipodi|adobe):[a-zA-Z-]+="[^"]*"/gi, '');
+    }
+    s = roundNumbers(s, opts.precision);
+    if (opts.whitespace) {
+      s = s.replace(/>\s+</g, '><');
+      s = s.replace(/\s{2,}/g, ' ');
+      s = s.replace(/\s*([=])\s*/g, '$1');
+      s = s.replace(/"\s*>/g, '">');
+      s = s.replace(/\s*\/>/g, '/>');
+      s = s.replace(/>\s+/g, '>');
+      s = s.replace(/\s+</g, '<');
+      s = s.trim();
+    } else {
+      s = s.trim();
+    }
+    s = s.replace(/\s+xml:space="preserve"/g, '');
+    s = s.replace(/fill="none" stroke="none"/g, 'fill="none"');
+    return s;
+  };
+
+  const readFileAsText = (f) => new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result || ''));
+    r.onerror = () => rej(new Error('read failed'));
+    r.readAsText(f);
+  });
 
   return {
+    svgInput: '',
+    minifiedSvg: '',
+    precision: '2',
+    optMetadata: true,
+    optComments: true,
+    optWhitespace: true,
+    pngWidth: 1024,
+    dragOver: false,
+    fileItems: [],
+    activeIdx: -1,
+    origBytesText: '0 B',
+    minBytesText: '0 B',
+    gzipBytesText: '0 B',
+    savedPct: 0,
+    dimHintText: 'Preview updates live from the minified output.',
+    toastShow: false,
+    toastMsg: '',
+
     init: function() {
-      if (typeof calc === 'function') calc();
-      else if (typeof generate === 'function') generate();
-      else if (typeof gen === 'function') gen();
-      else if (typeof render === 'function') render();
-      else if (typeof update === 'function') update();
-      else if (typeof calculate === 'function') calculate();
-      else if (typeof build === 'function') build();
+      this.refresh();
+    },
+
+    fmtBytes: fmtBytes,
+
+    toast: function(m) {
+      clearTimeout(toastTimer);
+      this.toastMsg = m;
+      this.toastShow = true;
+      toastTimer = setTimeout(() => { this.toastShow = false; }, 2200);
+    },
+
+    refresh: function() {
+      const src = this.svgInput || '';
+      const min = minifySvg(src, {
+        precision: this.precision,
+        metadata: this.optMetadata,
+        comments: this.optComments,
+        whitespace: this.optWhitespace
+      });
+      this.minifiedSvg = min;
+      const ob = src ? byteLen(src) : 0;
+      const mb = min ? byteLen(min) : 0;
+      const gz = min ? estimateGzip(min) : 0;
+      const pct = ob > 0 ? Math.max(0, Math.round((1 - mb / ob) * 100)) : 0;
+      this.origBytesText = fmtBytes(ob);
+      this.minBytesText = fmtBytes(mb);
+      this.gzipBytesText = fmtBytes(gz);
+      this.savedPct = pct;
+      this.dimHintText = min
+        ? (mb + ' bytes minified · gzip ~' + gz + ' bytes · saved ' + pct + '%')
+        : 'Preview updates live from the minified output.';
+    },
+
+    loadSample: function() {
+      this.svgInput = SAMPLE;
+      this.refresh();
+      this.toast('Sample loaded');
+    },
+
+    clearAll: function() {
+      this.svgInput = '';
+      rawFiles = [];
+      this.fileItems = [];
+      this.activeIdx = -1;
+      this.refresh();
+      this.toast('Cleared');
+    },
+
+    handleFiles: function(fl) {
+      if (!fl || !fl.length) return;
+      rawFiles = [];
+      for (let i = 0; i < fl.length; i++) {
+        if (/svg/i.test(fl[i].type) || /\.svg$/i.test(fl[i].name)) rawFiles.push(fl[i]);
+      }
+      if (!rawFiles.length) {
+        this.toast('No .svg files found');
+        return;
+      }
+      this.fileItems = rawFiles.map(f => ({ name: f.name, size: f.size }));
+      this.activeIdx = 0;
+      this.loadFileAt(0);
+      this.toast(rawFiles.length + ' file(s) added');
+    },
+
+    loadFileAt: function(idx) {
+      if (idx < 0 || idx >= rawFiles.length) return;
+      this.activeIdx = idx;
+      readFileAsText(rawFiles[idx]).then(
+        (t) => { this.svgInput = t; this.refresh(); },
+        () => { this.toast('Could not read file'); }
+      );
+    },
+
+    copySvg: function() {
+      const t = this.minifiedSvg;
+      if (!t) { this.toast('Nothing to copy'); return; }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(t).then(
+          () => this.toast('Minified SVG copied!'),
+          () => this.fallbackCopy()
+        );
+      } else {
+        this.fallbackCopy();
+      }
+    },
+
+    fallbackCopy: function() {
+      if (this.$refs.outputArea) {
+        this.$refs.outputArea.select();
+        try { document.execCommand('copy'); } catch (e) {}
+      }
+      this.toast('Minified SVG copied!');
+    },
+
+    triggerDownload: function(blob, filename, msg) {
+      if (lastDlUrl) URL.revokeObjectURL(lastDlUrl);
+      lastDlUrl = URL.createObjectURL(blob);
+      const a = this.$refs.dlLink;
+      if (a) {
+        a.href = lastDlUrl;
+        a.download = filename;
+        a.click();
+      }
+      this.toast(msg);
+    },
+
+    downloadSvg: function() {
+      const v = this.minifiedSvg || this.svgInput;
+      if (!v.trim()) { this.toast('Nothing to download'); return; }
+      this.triggerDownload(new Blob([v], { type: 'image/svg+xml' }), 'compressed.svg', 'SVG downloaded!');
+    },
+
+    openPreview: function() {
+      const v = this.minifiedSvg || this.svgInput;
+      if (!v.trim()) { this.toast('Nothing to preview'); return; }
+      const u = URL.createObjectURL(new Blob([v], { type: 'image/svg+xml' }));
+      window.open(u, '_blank');
+      setTimeout(() => URL.revokeObjectURL(u), 10000);
+    },
+
+    exportPng: function() {
+      const v = this.minifiedSvg || this.svgInput;
+      if (!v.trim()) { this.toast('Nothing to export'); return; }
+      let w = parseInt(this.pngWidth, 10);
+      if (isNaN(w) || w < 16) w = 1024;
+      if (w > 4096) w = 4096;
+      this.pngWidth = w;
+      const blob = new Blob([v], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        let aspect = 1;
+        try {
+          const m = v.match(/viewBox="([\d.\-\s]+)"/);
+          if (m) {
+            const p = m[1].trim().split(/\s+/).map(Number);
+            if (p.length === 4 && p[2] > 0 && p[3] > 0) aspect = p[3] / p[2];
+          } else {
+            const wm = v.match(/width="([\d.]+)"/);
+            const hm = v.match(/height="([\d.]+)"/);
+            if (wm && hm) aspect = parseFloat(hm[1]) / parseFloat(wm[1]);
+          }
+        } catch (e) {}
+        const h = Math.max(1, Math.round(w * aspect));
+        const cv = this.$refs.exportCanvas;
+        if (!cv) { URL.revokeObjectURL(url); return; }
+        cv.width = w;
+        cv.height = h;
+        const ctx = cv.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        cv.toBlob((b) => {
+          if (!b) { this.toast('PNG export failed'); return; }
+          this.triggerDownload(b, 'compressed-' + w + 'px.png', 'PNG downloaded!');
+        }, 'image/png');
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        this.toast('PNG export failed: invalid SVG');
+      };
+      img.src = url;
     }
   };
 };

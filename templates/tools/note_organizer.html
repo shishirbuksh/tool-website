@@ -55,49 +55,59 @@
 {% endblock %}
 {% block content %}
 {{ tool_hero_section("sticky-note", "Browser Notes Vault", "NOTE", "ORGANIZER", seo_data.description if seo_data else "Write, save, pin, tag, and organize notes in your browser. Everything stays local — no sign-up, no uploads.") }}
-<div x-data="noteOrganizer()" class="flex flex-col lg:flex-row gap-6 reveal" style="animation-delay:0.2s">
+<div x-data="noteOrganizer()" @keydown.escape.window="modalOpen = false">
+<div class="flex flex-col lg:flex-row gap-6 reveal" style="animation-delay:0.2s">
   <div class="lg:w-5/12">
     <div class="nc">
-      <h2 class="text-sm font-black uppercase tracking-widest mb-4 flex items-center gap-2">{{ lucide_icon("plus-circle","w-4 h-4", 16) | safe }} <span id="nft">New Note</span></h2>
-      <form id="nf" class="space-y-3" aria-label="Add or edit note">
+      <h2 class="text-sm font-black uppercase tracking-widest mb-4 flex items-center gap-2">{{ lucide_icon("plus-circle","w-4 h-4", 16) | safe }} <span x-text="eid ? 'Edit Note' : 'New Note'">New Note</span></h2>
+      <form @submit.prevent="submitNote()" class="space-y-3" aria-label="Add or edit note">
         <div>
           <label class="text-[11px] uppercase tracking-wider font-bold text-base-content/60 block mb-1.5" for="ntt">Title</label>
-          <input aria-label="Note Title" type="text" id="ntt" class="ni" placeholder="Note title" maxlength="100">
+          <input x-ref="titleInput" x-model="title" aria-label="Note Title" type="text" id="ntt" class="ni" placeholder="Note title" maxlength="100">
         </div>
         <div>
           <label class="text-[11px] uppercase tracking-wider font-bold text-base-content/60 block mb-1.5" for="ntb">Note</label>
-          <textarea aria-label="Note Content" id="ntb" class="nta" placeholder="Write your note here..." maxlength="5000"></textarea>
-          <div class="ncn text-right mt-1"><span id="ncc">0</span>/5000 <span id="nwc" style="margin-left:8px"></span></div>
+          <textarea x-model="body" aria-label="Note Content" id="ntb" class="nta" placeholder="Write your note here..." maxlength="5000"></textarea>
+          <div class="ncn text-right mt-1"><span x-text="body.length">0</span>/5000 <span style="margin-left:8px" x-text="bodyWordLabel"></span></div>
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="text-[11px] uppercase tracking-wider font-bold text-base-content/60 block mb-1.5">Color</label>
-            <div class="ncp" id="npk">
-              <button type="button" style="background:#ffffff;border-color:var(--color-base-300)" data-c="#ffffff" aria-label="White" class="on"></button>
-              <button type="button" style="background:#fef9c3;border-color:var(--color-base-300)" data-c="#fef9c3" aria-label="Yellow"></button>
-              <button type="button" style="background:#dbeafe;border-color:var(--color-base-300)" data-c="#dbeafe" aria-label="Blue"></button>
-              <button type="button" style="background:#d1fae5;border-color:var(--color-base-300)" data-c="#d1fae5" aria-label="Green"></button>
-              <button type="button" style="background:#fce7f3;border-color:var(--color-base-300)" data-c="#fce7f3" aria-label="Pink"></button>
-              <button type="button" style="background:#ede9fe;border-color:var(--color-base-300)" data-c="#ede9fe" aria-label="Purple"></button>
+            <div class="ncp">
+              <template x-for="c in colors" :key="c">
+                <button type="button" :style="'background:' + c + ';border-color:var(--color-base-300)'" :class="sel === c ? 'on' : ''" :aria-label="colorLabels[c]" @click="sel = c"></button>
+              </template>
             </div>
           </div>
           <div>
             <label class="text-[11px] uppercase tracking-wider font-bold text-base-content/60 block mb-1.5" for="ntag">Tags (comma)</label>
-            <input aria-label="Note Tags" type="text" id="ntag" class="ni" placeholder="work, ideas" maxlength="80">
+            <input x-model="tagsInput" aria-label="Note Tags" type="text" id="ntag" class="ni" placeholder="work, ideas" maxlength="80">
           </div>
         </div>
-        <button type="submit" class="np w-full" id="sfb">{{ lucide_icon("plus","w-4 h-4", 16) | safe }} <span id="sfl">Add Note</span></button>
-        <button type="button" id="ceb" class="ns w-full hidden">Cancel</button>
+        <button type="submit" class="np w-full">{{ lucide_icon("plus","w-4 h-4", 16) | safe }} <span x-text="eid ? 'Update' : 'Add Note'">Add Note</span></button>
+        <button type="button" x-show="eid" x-cloak @click="cancelEdit()" class="ns w-full">Cancel</button>
       </form>
     </div>
     <div class="nc mt-4">
-      <h3 class="text-sm font-black uppercase tracking-widest mb-3">{{ lucide_icon("archive","w-4 h-4", 16) | safe }} Archived <span id="aec" class="text-xs font-bold text-base-content/40"></span></h3>
-      <div id="aep" class="text-center py-3 text-base-content/30"><p class="text-xs font-bold">Nothing archived.</p></div>
-      <div id="ael" class="hidden space-y-1"></div>
+      <h3 class="text-sm font-black uppercase tracking-widest mb-3">{{ lucide_icon("archive","w-4 h-4", 16) | safe }} Archived <span class="text-xs font-bold text-base-content/40" x-text="ar.length ? '(' + ar.length + ')' : ''"></span></h3>
+      <div x-show="!ar.length" class="text-center py-3 text-base-content/30"><p class="text-xs font-bold">Nothing archived.</p></div>
+      <div x-show="ar.length" x-cloak class="space-y-1">
+        <template x-for="n in ar" :key="n.id">
+          <div class="note" role="listitem" :style="cardStyle(n, true)">
+            <div class="ttl" x-text="n.t"></div>
+            <div class="ftr"><span></span><div><button type="button" class="nbt nbt-rr" style="opacity:.7" @click="restoreNote(n.id)">Restore</button><button type="button" class="nbt nbt-dl" style="opacity:.7" @click="deleteForever(n.id)">✕</button></div></div>
+          </div>
+        </template>
+      </div>
     </div>
     <div class="nc mt-4">
       <h3 class="text-sm font-black uppercase tracking-widest mb-3">{{ lucide_icon("download","w-4 h-4", 16) | safe }} Backup</h3>
-      <div class="flex gap-2"><button type="button" id="beb" class="np flex-1" style="font-size:11px">Export .json</button><button type="button" id="bim" class="ns flex-1" style="font-size:11px">Import</button><input aria-label="Browse Habits Filter" type="file" id="bif" accept=".json" class="hidden"></div>
+      <div class="flex gap-2">
+        <button type="button" @click="exportNotes()" class="np flex-1" style="font-size:11px">Export .json</button>
+        <button type="button" @click="$refs.importFile.click()" class="ns flex-1" style="font-size:11px">Import</button>
+        <input x-ref="importFile" @change="importNotes($event)" aria-label="Import notes backup JSON" type="file" accept=".json" class="hidden">
+        <a x-ref="dlLink" class="hidden" download="notes_backup.json"></a>
+      </div>
     </div>
   </div>
   <div class="lg:w-7/12">
@@ -105,178 +115,306 @@
       <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
         <div class="text-sm font-bold">Notes</div>
         <div class="flex gap-2" role="status" aria-live="polite">
-          <div style="padding:.4rem .6rem;border-radius:1rem;text-align:center;background:var(--color-base-100);border:1px solid var(--color-base-300);flex:1"><div class="text-[11px] font-bold uppercase tracking-widest opacity-45">Total</div><div class="font-black text-base leading-tight" id="nto">0</div></div>
-          <div style="padding:.4rem .6rem;border-radius:1rem;text-align:center;background:var(--color-base-100);border:1px solid var(--color-base-300);flex:1"><div class="text-[11px] font-bold uppercase tracking-widest opacity-45">Chars</div><div class="font-black text-base leading-tight" id="ntc">0</div></div>
-          <div style="padding:.4rem .6rem;border-radius:1rem;text-align:center;background:var(--color-base-100);border:1px solid var(--color-base-300);flex:1"><div class="text-[11px] font-bold uppercase tracking-widest opacity-45">Words</div><div class="font-black text-base leading-tight" id="ntw">0</div></div>
+          <div style="padding:.4rem .6rem;border-radius:1rem;text-align:center;background:var(--color-base-100);border:1px solid var(--color-base-300);flex:1"><div class="text-[11px] font-bold uppercase tracking-widest opacity-45">Total</div><div class="font-black text-base leading-tight" x-text="ns.length">0</div></div>
+          <div style="padding:.4rem .6rem;border-radius:1rem;text-align:center;background:var(--color-base-100);border:1px solid var(--color-base-300);flex:1"><div class="text-[11px] font-bold uppercase tracking-widest opacity-45">Chars</div><div class="font-black text-base leading-tight" x-text="totalChars">0</div></div>
+          <div style="padding:.4rem .6rem;border-radius:1rem;text-align:center;background:var(--color-base-100);border:1px solid var(--color-base-300);flex:1"><div class="text-[11px] font-bold uppercase tracking-widest opacity-45">Words</div><div class="font-black text-base leading-tight" x-text="totalWords">0</div></div>
         </div>
       </div>
       <div class="flex gap-2 mb-2 flex-wrap items-center">
-        <input type="text" id="nsr" class="nsrch" placeholder="Search notes..." aria-label="Search notes by title or body" style="flex:1">
-        <select id="nso" class="nso" aria-label="Sort notes"><option value="new">Newest</option><option value="old">Oldest</option><option value="title">Title A-Z</option></select>
+        <input x-model="sq" type="text" class="nsrch" placeholder="Search notes..." aria-label="Search notes by title or body" style="flex:1">
+        <select x-model="so" class="nso" aria-label="Sort notes"><option value="new">Newest</option><option value="old">Oldest</option><option value="title">Title A-Z</option></select>
       </div>
-      <div class="ntgf" id="tgf" role="tablist" aria-label="Filter by tag"></div>
-      <div id="nep" class="text-center py-8 text-base-content/30"><p class="text-sm font-bold">No notes yet. Create one above.</p></div>
-      <div id="nl" class="hidden space-y-2" role="list" aria-label="Your notes"></div>
+      <div class="ntgf" role="tablist" aria-label="Filter by tag">
+        <button type="button" :class="tf === '' ? 'on' : ''" role="tab" :aria-selected="tf === '' ? 'true' : 'false'" @click="tf = ''">All</button>
+        <template x-for="item in tagCounts" :key="item.tag">
+          <button type="button" :class="tf === item.tag ? 'on' : ''" role="tab" :aria-selected="tf === item.tag ? 'true' : 'false'" @click="tf = item.tag" x-text="item.tag + ' (' + item.count + ')'"></button>
+        </template>
+      </div>
+      <div x-show="!filteredNotes.length && !ns.length" class="text-center py-8 text-base-content/30"><p class="text-sm font-bold">No notes yet. Create one above.</p></div>
+      <div x-show="filteredNotes.length" x-cloak class="space-y-2" role="list" aria-label="Your notes">
+        <template x-for="n in filteredNotes" :key="n.id">
+          <div class="note" role="listitem" :style="cardStyle(n, false)" @click="openModal(n)">
+            <div class="ttl"><span x-show="n.pn" style="font-size:10px;opacity:.5">📌</span><span x-text="n.t"></span></div>
+            <div x-show="n.b" class="bdy mt-1" style="white-space:pre-line" x-text="truncateBody(n.b)"></div>
+            <div x-show="n.tg && n.tg.length" class="ntg" style="margin-top:3px">
+              <template x-for="(t, ti) in (n.tg || [])" :key="ti"><span x-text="t"></span></template>
+            </div>
+            <div class="ftr">
+              <span class="meta" x-text="noteMeta(n)"></span>
+              <div @click.stop>
+                <button type="button" class="nbt nbt-pn" :aria-label="n.pn ? 'Unpin' : 'Pin'" @click="togglePin(n.id)">📌</button>
+                <button type="button" class="nbt nbt-dp" aria-label="Duplicate" @click="duplicateNote(n.id)">⧉</button>
+                <button type="button" class="nbt nbt-ed" aria-label="Edit" @click="editNote(n)">✎</button>
+                <button type="button" class="nbt nbt-ar" aria-label="Archive" @click="archiveNote(n.id)">📦</button>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
     </div>
   </div>
 </div>
-<div id="nmd" class="nmd" role="dialog" aria-modal="true" aria-label="Note preview">
-  <div class="nmd-box"><button type="button" class="cl" id="nmc" aria-label="Close">✕</button><div class="font-black text-lg" id="nmt"></div><div class="b" id="nmb"></div></div>
+<div class="nmd" :class="modalOpen ? 'open' : ''" role="dialog" aria-modal="true" aria-label="Note preview" @click.self="modalOpen = false">
+  <div class="nmd-box"><button type="button" class="cl" aria-label="Close" @click="modalOpen = false">✕</button><div class="font-black text-lg" x-text="modalTitle"></div><div class="b" style="white-space:pre-line" x-text="modalBody"></div></div>
 </div>
-<div id="ntst" class="ntst" role="status" aria-live="polite"></div>
+<div class="ntst" :class="toastShow ? 'show' : ''" role="status" aria-live="polite"><span x-text="toastMsg"></span><button type="button" x-show="canUndo" class="undo" @click="runUndo()">Undo</button></div>
+</div>
 <script nonce="{{ nonce }}">
 window.noteOrganizer = function() {
-
-var K='sb_no3',sel='#ffffff',eid=null,sq='',so='new',tf='',ud=null,um=null;
-var nf=document.getElementById('nf'),ntt=document.getElementById('ntt'),ntb=document.getElementById('ntb');
-var ncc=document.getElementById('ncc'),nwc=document.getElementById('nwc'),ntag=document.getElementById('ntag');
-var sfl=document.getElementById('sfl'),ceb=document.getElementById('ceb'),nft=document.getElementById('nft');
-var nl=document.getElementById('nl'),nep=document.getElementById('nep'),nsr=document.getElementById('nsr'),nso=document.getElementById('nso');
-var nto=document.getElementById('nto'),ntc=document.getElementById('ntc'),ntw=document.getElementById('ntw');
-var beb=document.getElementById('beb'),bim=document.getElementById('bim'),bif=document.getElementById('bif');
-var ntst=document.getElementById('ntst'),tgf=document.getElementById('tgf'),nmd=document.getElementById('nmd');
-var nmt=document.getElementById('nmt'),nmb=document.getElementById('nmb'),nmc=document.getElementById('nmc');
-var aep=document.getElementById('aep'),ael=document.getElementById('ael'),aec=document.getElementById('aec');
-var ns=[],ar=[];
-var tt=null;
-
-function tx(m,u){if(tt)clearTimeout(tt);ntst.innerHTML=m+(u?' <button type="button" class="undo" data-u="'+u+'">Undo</button>':'');ntst.classList.add('show');tt=setTimeout(function(){ntst.classList.remove('show')},2500)}
-function ld(){try{var d=localStorage.getItem(K);if(d){var o=JSON.parse(d);ns=o.n||[];ar=o.a||[]}}catch(e){}rd();utf()}
-function sv(){try{localStorage.setItem(K,JSON.stringify({n:ns,a:ar}))}catch(e){}}
-
-ntb.addEventListener('input',function(){ncc.textContent=this.value.length;nwc.textContent=this.value.trim()?this.value.trim().split(/\s+/).length+' words':''});
-
-document.querySelectorAll('#npk button').forEach(function(b){b.addEventListener('click',function(){
-  document.querySelectorAll('#npk button').forEach(function(x){x.classList.remove('on')});
-  this.classList.add('on');sel=this.getAttribute('data-c');
-})});
-
-function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
-function now(){return new Date().toISOString()}
-function ago(d){
-  var df=Math.floor((Date.now()-new Date(d).getTime())/1e3);
-  if(df<60)return 'just now';if(df<3600)return Math.floor(df/60)+'m ago';if(df<86400)return Math.floor(df/3600)+'h ago';
-  var days=Math.floor(df/86400);if(days<7)return days+'d ago';
-  var m=Math.floor(days/30);if(m<12)return m+'mo ago';return Math.floor(m/12)+'y ago';
-}
-function parseTags(s){return s.split(',').map(function(t){return t.trim()}).filter(function(t){return t})}
-function getAllTags(){var o={};ns.forEach(function(n){if(n.tg)n.tg.forEach(function(t){o[t]=(o[t]||0)+1})});return o}
-function getDate(n){return n.up||n.ts||n.id}
-
-function rd(){
-  var f=[].concat(ns);
-  if(sq){var q=sq.toLowerCase();f=f.filter(function(n){return n.t.toLowerCase().indexOf(q)>-1||(n.b||'').toLowerCase().indexOf(q)>-1})}
-  if(tf){f=f.filter(function(n){return n.tg&&n.tg.indexOf(tf)>-1})}
-  if(so==='new'){f.sort(function(a,b){return getDate(b).localeCompare(getDate(a))})}
-  else if(so==='old'){f.sort(function(a,b){return getDate(a).localeCompare(getDate(b))})}
-  else if(so==='title'){f.sort(function(a,b){return a.t.localeCompare(b.t)})}
-  f.sort(function(a,b){return(a.pn?0:1)-(b.pn?0:1)});
-  if(!f.length&&!ns.length){nep.classList.remove('hidden');nl.classList.add('hidden');renderStats();renderArchived();return}
-  nep.classList.add('hidden');nl.classList.remove('hidden');
-  renderStats();
-  var h='';f.forEach(function(n){
-    var bd=n.b||'',tr=bd;if(tr.length>150)tr=tr.slice(0,150)+'...';
-    var tags='';if(n.tg&&n.tg.length)tags='<div class="ntg" style="margin-top:3px">'+n.tg.map(function(t){return'<span>'+esc(t)+'</span>'}).join('')+'</div>';
-    h+='<div class="note" role="listitem" data-id="'+n.id+'" style="background:'+n.co+';border-color:color-mix(in oklab,'+(n.co==='#ffffff'?'var(--color-base-300)':n.co)+' 70%,transparent)"><div class="ttl">'+(n.pn?'<span style="font-size:10px;opacity:.5">📌</span>':'')+esc(n.t)+'</div>'+(bd?'<div class="bdy mt-1">'+esc(tr).replace(/\n/g,'<br>')+'</div>':'')+tags+'<div class="ftr"><span class="meta">'+ago(getDate(n))+(bd?' · '+bd.trim().split(/\s+/).length+'w · '+bd.length+'c':'')+'</span><div>'+(n.pn?'<button type="button" class="nbt nbt-pn" data-a="un" data-id="'+n.id+'" aria-label="Unpin">📌</button>':'<button type="button" class="nbt nbt-pn" data-a="pn" data-id="'+n.id+'" aria-label="Pin">📌</button>')+'<button type="button" class="nbt nbt-dp" data-a="dp" data-id="'+n.id+'" aria-label="Duplicate">⧉</button><button type="button" class="nbt nbt-ed" data-a="ed" data-id="'+n.id+'" aria-label="Edit">✎</button><button type="button" class="nbt nbt-ar" data-a="ar" data-id="'+n.id+'" aria-label="Archive">📦</button></div></div></div>';
-  });
-  nl.innerHTML=h;renderArchived();utf();
-}
-
-function renderStats(){
-  nto.textContent=ns.length;
-  ntc.textContent=ns.reduce(function(s,n){return s+(n.b||'').length},0);
-  ntw.textContent=ns.reduce(function(s,n){return s+((n.b||'').trim()?n.b.trim().split(/\s+/).length:0)},0);
-}
-
-function renderArchived(){
-  aec.textContent=ar.length?'('+ar.length+')':'';
-  if(!ar.length){aep.classList.remove('hidden');ael.classList.add('hidden');return}
-  aep.classList.add('hidden');ael.classList.remove('hidden');
-  ael.innerHTML=ar.map(function(n){return'<div class="note" role="listitem" style="opacity:.55;background:'+n.co+';border-color:color-mix(in oklab,'+(n.co==='#ffffff'?'var(--color-base-300)':n.co)+' 70%,transparent)"><div class="ttl">'+esc(n.t)+'</div><div class="ftr"><span></span><div><button type="button" class="nbt nbt-rr" data-a="rs" data-id="'+n.id+'" style="opacity:.7">Restore</button><button type="button" class="nbt nbt-dl" data-a="df" data-id="'+n.id+'" style="opacity:.7">✕</button></div></div></div>'}).join('');
-}
-
-function utf(){
-  var tags=getAllTags(),keys=Object.keys(tags);
-  tgf.innerHTML='<button type="button" class="on" role="tab" aria-selected="true" data-t="">All</button>';
-  if(keys.length){tgf.innerHTML+=keys.sort().map(function(k){return'<button type="button" role="tab" data-t="'+esc(k)+'">'+esc(k)+' ('+tags[k]+')</button>'}).join('')}
-
-  tgf.querySelectorAll('button').forEach(function(b){b.addEventListener('click',function(){
-    tgf.querySelectorAll('button').forEach(function(x){x.classList.remove('on');x.setAttribute('aria-selected','false')});
-    this.classList.add('on');this.setAttribute('aria-selected','true');
-    tf=this.getAttribute('data-t');rd();
-  })});
-}
-
-nf.addEventListener('submit',function(e){
-  e.preventDefault();
-  var t=ntt.value.trim(),b=ntb.value.trim(),tg=parseTags(ntag.value);
-  if(!t&&!b)return;
-  if(eid){ns.forEach(function(n,i){if(n.id===eid){ns[i]={id:eid,t:t||'Untitled',b:b,co:sel,tg:tg,pn:n.pn||false,ts:n.ts,up:now()};eid=null;tx('Updated')}})}
-  else{ns.push({id:Date.now().toString(),t:t||'Untitled',b:b,co:sel,tg:tg,pn:false,ts:now()});tx('Note added')}
-  sv();rd();ntt.value='';ntb.value='';ntag.value='';ncc.textContent='0';nwc.textContent='';sel='#ffffff';
-  document.querySelectorAll('#npk button').forEach(function(x){x.classList.remove('on')});
-  var def=document.querySelector('#npk button[data-c="#ffffff"]');if(def)def.classList.add('on');
-  sfl.textContent='Add Note';nft.textContent='New Note';ceb.classList.add('hidden');ntt.focus();
-});
-
-ceb.addEventListener('click',function(){eid=null;nft.textContent='New Note';sfl.textContent='Add Note';ceb.classList.add('hidden');ntt.value='';ntb.value='';ntag.value='';ncc.textContent='0';nwc.textContent='';sel='#ffffff';
-  document.querySelectorAll('#npk button').forEach(function(x){x.classList.remove('on')});
-  var def=document.querySelector('#npk button[data-c="#ffffff"]');if(def)def.classList.add('on');ntt.focus()});
-
-nl.addEventListener('click',function(e){
-  var btn=e.target.closest('[data-a]');if(!btn){var card=e.target.closest('.note');if(card&&!e.target.closest('button')){var id=card.getAttribute('data-id');ns.forEach(function(n){if(n.id===id){nmt.textContent=n.t;nmb.innerHTML=esc(n.b||'(empty)').replace(/\n/g,'<br>');nmd.classList.add('open')}})}}if(!btn)return;
-  var id=btn.getAttribute('data-id'),a=btn.getAttribute('data-a');
-  if(a==='pn'){ns.forEach(function(n,i){if(n.id===id){ns[i].pn=true;sv();rd()}})}
-  if(a==='un'){ns.forEach(function(n,i){if(n.id===id){ns[i].pn=false;sv();rd()}})}
-  if(a==='dp'){ns.forEach(function(n){if(n.id===id){ns.push({id:Date.now().toString(),t:n.t+' (copy)',b:n.b,co:n.co,tg:n.tg?[].concat(n.tg):[],pn:false,ts:now()});sv();rd();utf();tx('Duplicated')}})}
-  if(a==='ar'){ns.forEach(function(n,i){if(n.id===id){ar.push(ns[i]);ns.splice(i,1);sv();rd();utf();tx('Archived')}})}
-  if(a==='ed'){ns.forEach(function(n){if(n.id===id){eid=id;ntt.value=n.t;ntb.value=n.b||'';ntag.value=(n.tg||[]).join(', ');ncc.textContent=(n.b||'').length;nwc.textContent=(n.b||'').trim()?(n.b).trim().split(/\s+/).length+' words':'';sel=n.co;
-    document.querySelectorAll('#npk button').forEach(function(x){x.classList.remove('on')});
-    var pk=document.querySelector('#npk button[data-c="'+n.co+'"]');if(pk)pk.classList.add('on');
-    nft.textContent='Edit Note';sfl.textContent='Update';ceb.classList.remove('hidden');ntt.focus()}})}
-});
-
-ael.addEventListener('click',function(e){
-  var btn=e.target.closest('[data-a]');if(!btn)return;
-  var id=btn.getAttribute('data-id'),a=btn.getAttribute('data-a');
-  if(a==='rs'){ar.forEach(function(n,i){if(n.id===id){ns.push(n);ar.splice(i,1);sv();rd();utf();tx('Restored')}})}
-  if(a==='df'){ar=ar.filter(function(n){return n.id!==id});sv();rd();tx('Deleted permanently')}
-});
-
-ntst.addEventListener('click',function(e){
-  var btn=e.target.closest('[data-u]');if(!btn)return;
-  var u=btn.getAttribute('data-u');
-  if(u&&um){um();ntst.classList.remove('show')}
-});
-
-nsr.addEventListener('input',function(){sq=this.value.trim();rd()});
-nso.addEventListener('change',function(){so=this.value;rd()});
-
-nmc.addEventListener('click',function(){nmd.classList.remove('open')});
-nmd.addEventListener('click',function(e){if(e.target===nmd)nmd.classList.remove('open')});
-document.addEventListener('keydown',function(e){if(e.key==='Escape')nmd.classList.remove('open')});
-
-beb.addEventListener('click',function(){
-  var blob=new Blob([JSON.stringify({n:ns,a:ar})],{type:'application/json'});
-  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='notes_backup.json';document.body.appendChild(a);a.click();document.body.removeChild(a);tx('Exported');
-});
-bim.addEventListener('click',function(){bif.click()});
-bif.addEventListener('change',function(e){
-  var file=e.target.files[0];if(!file)return;
-  var r=new FileReader();r.onload=function(ev){try{var d=JSON.parse(ev.target.result);if(d.n){ns=d.n;ar=d.a||[];sv();rd();utf();tx('Restored')}else if(Array.isArray(d)){ns=d;ar=[];sv();rd();utf();tx('Restored')}}catch(ex){tx('Invalid file')}};r.readAsText(file);bif.value='';
-});
-ld();
-
+  const K = 'sb_no3';
+  let tt = null;
+  let lastDlUrl = '';
 
   return {
+    colors: ['#ffffff', '#fef9c3', '#dbeafe', '#d1fae5', '#fce7f3', '#ede9fe'],
+    colorLabels: {'#ffffff':'White','#fef9c3':'Yellow','#dbeafe':'Blue','#d1fae5':'Green','#fce7f3':'Pink','#ede9fe':'Purple'},
+    sel: '#ffffff',
+    eid: null,
+    title: '',
+    body: '',
+    tagsInput: '',
+    sq: '',
+    so: 'new',
+    tf: '',
+    ns: [],
+    ar: [],
+    toastShow: false,
+    toastMsg: '',
+    canUndo: false,
+    modalOpen: false,
+    modalTitle: '',
+    modalBody: '',
+    undoFn: null,
+
     init: function() {
-      if (typeof calc === 'function') calc();
-      else if (typeof generate === 'function') generate();
-      else if (typeof gen === 'function') gen();
-      else if (typeof render === 'function') render();
-      else if (typeof update === 'function') update();
-      else if (typeof calculate === 'function') calculate();
-      else if (typeof build === 'function') build();
+      try {
+        const d = localStorage.getItem(K);
+        if (d) {
+          const o = JSON.parse(d);
+          this.ns = o.n || [];
+          this.ar = o.a || [];
+        }
+      } catch (e) {}
+    },
+
+    sv: function() {
+      try { localStorage.setItem(K, JSON.stringify({ n: this.ns, a: this.ar })); } catch (e) {}
+    },
+
+    tx: function(m, fn) {
+      if (tt) clearTimeout(tt);
+      this.toastMsg = m;
+      this.undoFn = fn || null;
+      this.canUndo = !!fn;
+      this.toastShow = true;
+      tt = setTimeout(() => { this.toastShow = false; }, 2500);
+    },
+
+    runUndo: function() {
+      if (this.undoFn) {
+        this.undoFn();
+        this.toastShow = false;
+      }
+    },
+
+    get bodyWordLabel() {
+      const t = this.body.trim();
+      return t ? t.split(/\s+/).length + ' words' : '';
+    },
+
+    get totalChars() {
+      return this.ns.reduce((s, n) => s + (n.b || '').length, 0);
+    },
+
+    get totalWords() {
+      return this.ns.reduce((s, n) => s + ((n.b || '').trim() ? n.b.trim().split(/\s+/).length : 0), 0);
+    },
+
+    get tagCounts() {
+      const o = {};
+      this.ns.forEach(n => {
+        if (n.tg) n.tg.forEach(t => { o[t] = (o[t] || 0) + 1; });
+      });
+      return Object.keys(o).sort().map(tag => ({ tag: tag, count: o[tag] }));
+    },
+
+    getDate: function(n) { return n.up || n.ts || n.id; },
+
+    get filteredNotes() {
+      let f = this.ns.slice();
+      if (this.sq.trim()) {
+        const q = this.sq.trim().toLowerCase();
+        f = f.filter(n => n.t.toLowerCase().indexOf(q) > -1 || (n.b || '').toLowerCase().indexOf(q) > -1);
+      }
+      if (this.tf) {
+        f = f.filter(n => n.tg && n.tg.indexOf(this.tf) > -1);
+      }
+      if (this.so === 'new') f.sort((a, b) => this.getDate(b).localeCompare(this.getDate(a)));
+      else if (this.so === 'old') f.sort((a, b) => this.getDate(a).localeCompare(this.getDate(b)));
+      else if (this.so === 'title') f.sort((a, b) => a.t.localeCompare(b.t));
+      f.sort((a, b) => (a.pn ? 0 : 1) - (b.pn ? 0 : 1));
+      return f;
+    },
+
+    cardStyle: function(n, isArchived) {
+      const col = n.co || '#ffffff';
+      const borderCol = col === '#ffffff' ? 'var(--color-base-300)' : col;
+      return (isArchived ? 'opacity:.55;' : '') + 'background:' + col + ';border-color:color-mix(in oklab,' + borderCol + ' 70%,transparent)';
+    },
+
+    truncateBody: function(b) {
+      if (!b) return '';
+      return b.length > 150 ? b.slice(0, 150) + '...' : b;
+    },
+
+    ago: function(d) {
+      const df = Math.floor((Date.now() - new Date(d).getTime()) / 1e3);
+      if (df < 60) return 'just now';
+      if (df < 3600) return Math.floor(df / 60) + 'm ago';
+      if (df < 86400) return Math.floor(df / 3600) + 'h ago';
+      const days = Math.floor(df / 86400);
+      if (days < 7) return days + 'd ago';
+      const m = Math.floor(days / 30);
+      if (m < 12) return m + 'mo ago';
+      return Math.floor(m / 12) + 'y ago';
+    },
+
+    noteMeta: function(n) {
+      const bd = n.b || '';
+      return this.ago(this.getDate(n)) + (bd.trim() ? ' · ' + bd.trim().split(/\s+/).length + 'w · ' + bd.length + 'c' : '');
+    },
+
+    parseTags: function(s) {
+      return s.split(',').map(t => t.trim()).filter(Boolean);
+    },
+
+    resetForm: function() {
+      this.eid = null;
+      this.title = '';
+      this.body = '';
+      this.tagsInput = '';
+      this.sel = '#ffffff';
+    },
+
+    submitNote: function() {
+      const t = this.title.trim();
+      const b = this.body.trim();
+      const tg = this.parseTags(this.tagsInput);
+      if (!t && !b) return;
+      const now = new Date().toISOString();
+      if (this.eid) {
+        const idx = this.ns.findIndex(n => n.id === this.eid);
+        if (idx > -1) {
+          const prev = this.ns[idx];
+          this.ns[idx] = { id: this.eid, t: t || 'Untitled', b: b, co: this.sel, tg: tg, pn: prev.pn || false, ts: prev.ts, up: now };
+        }
+        this.tx('Updated');
+      } else {
+        this.ns.push({ id: Date.now().toString(), t: t || 'Untitled', b: b, co: this.sel, tg: tg, pn: false, ts: now });
+        this.tx('Note added');
+      }
+      this.sv();
+      this.resetForm();
+      this.$nextTick(() => { if (this.$refs.titleInput) this.$refs.titleInput.focus(); });
+    },
+
+    cancelEdit: function() {
+      this.resetForm();
+      this.$nextTick(() => { if (this.$refs.titleInput) this.$refs.titleInput.focus(); });
+    },
+
+    openModal: function(n) {
+      this.modalTitle = n.t;
+      this.modalBody = n.b || '(empty)';
+      this.modalOpen = true;
+    },
+
+    togglePin: function(id) {
+      const n = this.ns.find(x => x.id === id);
+      if (!n) return;
+      n.pn = !n.pn;
+      this.sv();
+    },
+
+    duplicateNote: function(id) {
+      const n = this.ns.find(x => x.id === id);
+      if (!n) return;
+      this.ns.push({ id: Date.now().toString(), t: n.t + ' (copy)', b: n.b, co: n.co, tg: n.tg ? n.tg.slice() : [], pn: false, ts: new Date().toISOString() });
+      this.sv();
+      this.tx('Duplicated');
+    },
+
+    editNote: function(n) {
+      this.eid = n.id;
+      this.title = n.t;
+      this.body = n.b || '';
+      this.tagsInput = (n.tg || []).join(', ');
+      this.sel = n.co || '#ffffff';
+      this.$nextTick(() => { if (this.$refs.titleInput) this.$refs.titleInput.focus(); });
+    },
+
+    archiveNote: function(id) {
+      const idx = this.ns.findIndex(x => x.id === id);
+      if (idx === -1) return;
+      const item = this.ns[idx];
+      this.ar.push(item);
+      this.ns.splice(idx, 1);
+      if (this.tf && !this.ns.some(n => n.tg && n.tg.indexOf(this.tf) > -1)) this.tf = '';
+      this.sv();
+      this.tx('Archived');
+    },
+
+    restoreNote: function(id) {
+      const idx = this.ar.findIndex(x => x.id === id);
+      if (idx === -1) return;
+      this.ns.push(this.ar[idx]);
+      this.ar.splice(idx, 1);
+      this.sv();
+      this.tx('Restored');
+    },
+
+    deleteForever: function(id) {
+      this.ar = this.ar.filter(n => n.id !== id);
+      this.sv();
+      this.tx('Deleted permanently');
+    },
+
+    exportNotes: function() {
+      const blob = new Blob([JSON.stringify({ n: this.ns, a: this.ar })], { type: 'application/json' });
+      if (lastDlUrl) URL.revokeObjectURL(lastDlUrl);
+      lastDlUrl = URL.createObjectURL(blob);
+      const a = this.$refs.dlLink;
+      if (a) {
+        a.href = lastDlUrl;
+        a.click();
+      }
+      this.tx('Exported');
+    },
+
+    importNotes: function(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const r = new FileReader();
+      r.onload = (ev) => {
+        try {
+          const d = JSON.parse(ev.target.result);
+          if (d.n) {
+            this.ns = d.n;
+            this.ar = d.a || [];
+            this.sv();
+            this.tx('Restored');
+          } else if (Array.isArray(d)) {
+            this.ns = d;
+            this.ar = [];
+            this.sv();
+            this.tx('Restored');
+          }
+        } catch (ex) {
+          this.tx('Invalid file');
+        }
+      };
+      r.readAsText(file);
+      e.target.value = '';
     }
   };
 };

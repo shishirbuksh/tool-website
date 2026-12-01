@@ -4,31 +4,109 @@
 {% from "components/tool_layout.html" import tool_hero_section, tool_section_end with context %}
 
 {% block head %}
-<!-- ROUND-2 perf: apexcharts lazy-loaded on user action (was blocking vendor defer) -->
+<script src="/static/js/vendor/apexcharts.min.js" defer nonce="{{ nonce }}"></script>
 <script nonce="{{ nonce }}">
 window.cryptoPricePrediction = function() {
-async function loadChart(){ if(window._chartLoaded) return; const s=document.createElement('script'); s.src='/static/js/vendor/apexcharts.min.js'; s.defer=true; document.body.appendChild(s); await new Promise(r=>s.onload=r); window._chartLoaded=true; }
-function _initChartLazy(){
-  var btn = document.getElementById('predictBtn');
-  if (btn) { btn.addEventListener('click', function(){ loadChart(); }, {once:true}); }
-  var c = document.getElementById('chartContainer');
-  if (c && 'IntersectionObserver' in window) { var io = new IntersectionObserver(function(entries){ if(entries[0].isIntersecting){ loadChart(); io.disconnect(); } }); io.observe(c); }
-}
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', _initChartLazy);
-} else {
-  _initChartLazy();
-}
+  let predictionChart = null;
+  function formatMoney(v) {
+    return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(v);
+  }
 
   return {
-    init: function() {
-      if (typeof calc === 'function') calc();
-      else if (typeof generate === 'function') generate();
-      else if (typeof gen === 'function') gen();
-      else if (typeof render === 'function') render();
-      else if (typeof update === 'function') update();
-      else if (typeof calculate === 'function') calculate();
-      else if (typeof build === 'function') build();
+    symbol: "BTC-USD",
+    mlpWeight: 50,
+    loading: false,
+    historyData: [],
+    predictionData: [],
+    currentAssetPrice: 96450,
+    currentPriceText: "$96,450.00",
+    targetPriceText: "$98,820.00",
+    isUptrend: true,
+    deltaPctText: "+2.46%",
+
+    get prophetPct() {
+      return 100 - this.mlpWeight;
+    },
+
+    get mlpPct() {
+      return this.mlpWeight;
+    },
+
+    async runPrediction() {
+      this.loading = true;
+      try {
+        const r = await fetch("/api/predict-crypto?symbol=" + encodeURIComponent(this.symbol));
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.detail || "Prediction failed");
+        this.historyData = d.history || [];
+        this.predictionData = d.predictions || [];
+        if (this.historyData.length) {
+          this.currentAssetPrice = this.historyData[this.historyData.length - 1].price;
+          this.currentPriceText = formatMoney(this.currentAssetPrice);
+        }
+        this.mlpWeight = 50;
+        this.handleSliderChange(true);
+      } catch (e) {
+        alert("Error: " + e.message);
+      } finally {
+        this.loading = false;
+      }
+    },
+
+    handleSliderChange(rebuild) {
+      if (!this.predictionData || !this.predictionData.length || !this.historyData.length) return;
+      const rw = this.mlpWeight / 100;
+      const pw = 1 - rw;
+      const blended = this.predictionData.map((i) => ({
+        date: i.date,
+        price: (i.prophet_price * pw) + (i.rust_price * rw)
+      }));
+      const fp = blended[blended.length - 1].price;
+      const dp = ((fp - this.currentAssetPrice) / this.currentAssetPrice) * 100;
+      this.targetPriceText = formatMoney(fp);
+      this.isUptrend = fp > this.currentAssetPrice;
+      this.deltaPctText = (this.isUptrend ? "+" : "") + dp.toFixed(2) + "%";
+
+      const hs = this.historyData.slice(-60).map((i) => ({ x: i.date, y: parseFloat(i.price.toFixed(2)) }));
+      const ps = [
+        { x: hs[hs.length - 1].x, y: hs[hs.length - 1].y },
+        ...blended.map((i) => ({ x: i.date, y: parseFloat(i.price.toFixed(2)) }))
+      ];
+      if (rebuild || !predictionChart) {
+        this.renderChart(hs, ps);
+      } else {
+        predictionChart.updateSeries([
+          { name: "Historical", data: hs },
+          { name: "Projection", data: ps }
+        ]);
+      }
+    },
+
+    renderChart(h, p) {
+      if (typeof ApexCharts === "undefined" || !this.$refs.chartContainer) return;
+      if (predictionChart) {
+        try { predictionChart.destroy(); } catch (e) {}
+        predictionChart = null;
+      }
+      const isNight = document.documentElement.getAttribute("data-theme") === "night";
+      const tc = isNight ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.5)";
+      const gc = isNight ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.08)";
+      const mainColor = isNight ? "#ffffff" : "#111111";
+      const opts = {
+        series: [{ name: "Historical", data: h }, { name: "Projection", data: p }],
+        chart: { type: "area", height: 350, background: "transparent", toolbar: { show: false }, animations: { speed: 400 } },
+        colors: [mainColor, "#10b981"],
+        fill: { type: "gradient", gradient: { shadeIntensity: 1, opacityFrom: 0.18, opacityTo: 0.01, stops: [0, 100] } },
+        dataLabels: { enabled: false },
+        stroke: { curve: "smooth", width: [2, 2.5], dashArray: [0, 5] },
+        xaxis: { type: "datetime", labels: { style: { colors: tc, fontWeight: 500 } }, axisBorder: { show: false }, axisTicks: { show: false } },
+        yaxis: { labels: { style: { colors: tc, fontWeight: 500 }, formatter: (v) => "$" + v.toLocaleString() } },
+        grid: { borderColor: gc, strokeDashArray: 4 },
+        legend: { position: "top", horizontalAlign: "right", labels: { colors: tc } }
+      };
+      this.$refs.chartContainer.replaceChildren();
+      predictionChart = new ApexCharts(this.$refs.chartContainer, opts);
+      predictionChart.render();
     }
   };
 };
@@ -51,7 +129,7 @@ if (document.readyState === 'loading') {
 
         <div class="mb-5">
           <label class="text-xs font-semibold text-base-content/70 mb-2 block" for="cryptoSelector">Asset</label>
-          <select aria-label="Select Cryptocurrency" id="cryptoSelector" class="cal-input w-full font-mono text-sm">
+          <select aria-label="Select Cryptocurrency" id="cryptoSelector" x-model="symbol" @change="runPrediction()" class="cal-input w-full font-mono text-sm">
             <option value="BTC-USD">BTC / USD</option>
             <option value="ETH-USD">ETH / USD</option>
             <option value="SOL-USD">SOL / USD</option>
@@ -63,10 +141,10 @@ if (document.readyState === 'loading') {
         <div class="mb-5 p-4 rounded-xl border border-base-300 bg-base-200/50">
           <div class="flex justify-between items-center mb-3">
             <span class="text-xs font-semibold text-base-content/80 uppercase tracking-wider">Prophet</span>
-            <span id="sliderValueText" class="badge-pill font-mono">50 / 50</span>
+            <span id="sliderValueText" class="badge-pill font-mono" x-text="prophetPct + ' / ' + mlpPct">50 / 50</span>
             <span class="text-xs font-semibold text-emerald-600 uppercase tracking-wider">MLP</span>
           </div>
-          <input type="range" id="weightSlider" min="0" max="100" value="50" class="range range-sm range-neutral w-full" aria-label="Ensemble weight">
+          <input type="range" id="weightSlider" min="0" max="100" x-model.number="mlpWeight" :disabled="loading" @input="handleSliderChange(false)" class="range range-sm range-neutral w-full" aria-label="Ensemble weight">
           <p class="text-[11px] text-base-content/50 text-center font-medium mt-2">Adjust Ensemble Weights</p>
         </div>
 
@@ -78,7 +156,7 @@ if (document.readyState === 'loading') {
           <p class="text-xs text-base-content/60 leading-relaxed">Blends an additive trend curve (Prophet) with a non-linear neural sequence model (MLP) fit to recent daily closes. Historical curve fitting cannot anticipate news shocks or guarantee future returns.</p>
         </div>
 
-        <button type="button" id="predictBtn" class="btn-cal-primary w-full mt-5 h-11 text-xs font-semibold uppercase tracking-wider">
+        <button type="button" id="predictBtn" :disabled="loading" @click="runPrediction()" class="btn-cal-primary w-full mt-5 h-11 text-xs font-semibold uppercase tracking-wider">
           {{ lucide_icon("sparkles","w-4 h-4", 16) | safe }} Run Simulation
         </button>
       </div>
@@ -86,7 +164,7 @@ if (document.readyState === 'loading') {
 
     <div class="lg:w-2/3">
       <div class="feature-card p-6 md:p-8 relative overflow-hidden" style="min-height:500px">
-        <div id="aiLoader" class="loader-overlay hidden">
+        <div id="aiLoader" class="loader-overlay" x-show="loading" style="display:none">
           <div class="mb-3">
             <span class="loading loading-spinner loading-md text-base-content"></span>
           </div>
@@ -98,17 +176,23 @@ if (document.readyState === 'loading') {
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
           <div class="feature-icon-card p-4 rounded-xl border border-base-300 bg-base-100 shadow-2xs border-l-2 border-l-base-content">
             <span class="text-xs font-semibold text-base-content/70 block mb-1">Live Market (BTC/USD)</span>
-            <div id="currentPrice" class="font-semibold font-mono text-lg text-base-content">$96,450.00</div>
+            <div id="currentPrice" class="font-semibold font-mono text-lg text-base-content" x-text="currentPriceText">$96,450.00</div>
           </div>
           <div class="feature-icon-card p-4 rounded-xl border border-base-300 bg-base-100 shadow-2xs border-l-2 border-l-emerald-500">
             <span class="text-xs font-semibold text-base-content/70 block mb-1">7D Scenario Target</span>
-            <div id="targetPrice" class="font-semibold font-mono text-lg text-emerald-600 dark:text-emerald-400">$98,820.00</div>
+            <div id="targetPrice" class="font-semibold font-mono text-lg text-emerald-600 dark:text-emerald-400" x-text="targetPriceText">$98,820.00</div>
           </div>
           <div class="feature-icon-card p-4 rounded-xl border border-base-300 bg-base-100 shadow-2xs border-l-2 border-l-blue-500 flex items-center gap-3">
-            <div id="trendIcon" class="shrink-0 w-10 h-10 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 flex items-center justify-center border border-emerald-300 dark:border-emerald-800 text-emerald-600">
-              {{ lucide_icon("rocket","w-4 h-4", 16) | safe }}
+            <div id="trendIcon"
+                 :class="isUptrend ? 'shrink-0 w-10 h-10 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 flex items-center justify-center border border-emerald-300 dark:border-emerald-800 text-emerald-600' : 'shrink-0 w-10 h-10 rounded-lg bg-red-50 dark:bg-red-950/30 flex items-center justify-center border border-red-300 dark:border-red-800 text-red-600'"
+                 class="shrink-0 w-10 h-10 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 flex items-center justify-center border border-emerald-300 dark:border-emerald-800 text-emerald-600">
+              <span x-show="isUptrend">{{ lucide_icon("rocket","w-4 h-4", 16) | safe }}</span>
+              <span x-show="!isUptrend" style="display:none">{{ lucide_icon("trending-down","w-4 h-4", 16) | safe }}</span>
             </div>
-            <div id="trendText" class="text-xs font-semibold uppercase tracking-wider text-base-content/80">Uptrend <span class="text-emerald-600 font-bold">+2.46%</span></div>
+            <div id="trendText" class="text-xs font-semibold uppercase tracking-wider text-base-content/80">
+              <span x-text="isUptrend ? 'Uptrend' : 'Risk'">Uptrend</span>
+              <span :class="isUptrend ? 'text-emerald-600 font-bold' : 'text-red-600 font-bold'" x-text="' ' + deltaPctText"> +2.46%</span>
+            </div>
           </div>
         </div>
 
@@ -117,7 +201,7 @@ if (document.readyState === 'loading') {
             <span class="w-2 h-2 bg-emerald-500 rounded-full"></span>
             <span class="text-xs font-semibold text-base-content/70 mb-0">Forecast Visualizer (Simulated Trajectory)</span>
           </div>
-          <div id="chartContainer" style="min-height:350px">
+          <div id="chartContainer" x-ref="chartContainer" style="min-height:350px">
             <svg class="w-full h-80 overflow-visible" viewBox="0 0 600 280" xmlns="http://www.w3.org/2000/svg">
               <defs>
                 <linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1">
@@ -150,19 +234,6 @@ if (document.readyState === 'loading') {
       </div>
     </div>
   </div>
-</div>
-
-<script nonce="{{ nonce }}">
-let predictionChart=null;let globalHistoryData=[];let globalPredictionData=[];let currentAssetPrice=0;
-async function runPrediction(){const s=document.getElementById('cryptoSelector').value;const ld=document.getElementById('aiLoader');const btn=document.getElementById('predictBtn');const sl=document.getElementById('weightSlider');ld.classList.remove('hidden');btn.disabled=true;sl.disabled=true;try{const r=await fetch('/api/predict-crypto?symbol='+s);const d=await r.json();if(!r.ok)throw new Error(d.detail||'Prediction failed');globalHistoryData=d.history;globalPredictionData=d.predictions;currentAssetPrice=globalHistoryData[globalHistoryData.length-1].price;document.getElementById('currentPrice').innerText=formatMoney(currentAssetPrice);sl.value=50;sl.disabled=false;handleSliderChange(true);document.getElementById('chartEmpty').classList.add('hidden')}catch(e){alert('Error: '+e.message)}finally{ld.classList.add('hidden');btn.disabled=false}}
-function formatMoney(v){return new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(v)}
-function handleSliderChange(n){if(!globalPredictionData?.length)return;const v=parseInt(document.getElementById('weightSlider').value);const rw=v/100,pw=1-rw;document.getElementById('sliderValueText').innerText=Math.round(pw*100)+'/'+Math.round(rw*100);const b=globalPredictionData.map(i=>({date:i.date,price:(i.prophet_price*pw)+(i.rust_price*rw)}));const fp=b[b.length-1].price;const dp=((fp-currentAssetPrice)/currentAssetPrice)*100;document.getElementById('targetPrice').innerText=formatMoney(fp);const ti=document.getElementById('trendIcon'),tt=document.getElementById('trendText');if(fp>currentAssetPrice){ti.className='shrink-0 w-10 h-10 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 flex items-center justify-center border border-emerald-300 dark:border-emerald-800 text-emerald-600';ti.innerHTML='{{ lucide_icon("rocket","w-4 h-4",16)|safe }}';tt.innerHTML='Uptrend <span class="text-emerald-600 font-bold">+'+dp.toFixed(2)+'%</span>'}else{ti.className='shrink-0 w-10 h-10 rounded-lg bg-red-50 dark:bg-red-950/30 flex items-center justify-center border border-red-300 dark:border-red-800 text-red-600';ti.innerHTML='{{ lucide_icon("trending-down","w-4 h-4",16)|safe }}';tt.innerHTML='Risk <span class="text-red-600 font-bold">'+dp.toFixed(2)+'%</span>'}
-const hs=globalHistoryData.slice(-60).map(i=>({x:i.date,y:parseFloat(i.price.toFixed(2))}));const ps=[{x:hs[hs.length-1].x,y:hs[hs.length-1].y},...b.map(i=>({x:i.date,y:parseFloat(i.price.toFixed(2))}))];if(n||!predictionChart)renderChart(hs,ps);else predictionChart.updateSeries([{name:'Historical',data:hs},{name:'Projection',data:ps}])}
-function renderChart(h,p){const isNight=document.documentElement.getAttribute('data-theme')==='night';const tc=isNight?'rgba(255,255,255,0.4)':'rgba(0,0,0,0.5)';const gc=isNight?'rgba(255,255,255,0.05)':'rgba(0,0,0,0.08)';const mainColor=isNight?'#ffffff':'#111111';const opts={series:[{name:'Historical',data:h},{name:'Projection',data:p}],chart:{type:'area',height:350,background:'transparent',toolbar:{show:false},animations:{speed:400}},colors:[mainColor,'#10b981'],fill:{type:'gradient',gradient:{shadeIntensity:1,opacityFrom:0.18,opacityTo:0.01,stops:[0,100]}},dataLabels:{enabled:false},stroke:{curve:'smooth',width:[2,2.5],dashArray:[0,5]},xaxis:{type:'datetime',labels:{style:{colors:tc,fontWeight:500}},axisBorder:{show:false},axisTicks:{show:false}},yaxis:{labels:{style:{colors:tc,fontWeight:500},formatter:v=>'$'+v.toLocaleString()}},grid:{borderColor:gc,strokeDashArray:4},legend:{position:'top',horizontalAlign:'right',labels:{colors:tc}}};predictionChart=new ApexCharts(document.querySelector('#chartContainer'),opts);predictionChart.render()}
-document.getElementById('predictBtn').addEventListener('click',runPrediction);
-document.getElementById('weightSlider').addEventListener('input',()=>handleSliderChange());
-document.getElementById('cryptoSelector').addEventListener('change',runPrediction);
-</script>
 
 {{ tool_section_end() }}
 {% endblock %}

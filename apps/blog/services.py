@@ -79,23 +79,43 @@ class Pillar(str):
 
 class BlogService:
     CACHE_TTL = 300
+    _STAT_INTERVAL = 30.0
     _lock = threading.Lock()
     _cache: tuple[float, dict[str, BlogPost], list[BlogPost]] | None = None
+    _file_mtime: float = 0.0
+    _stat_ts: float = 0.0
 
     def __init__(self, settings=None) -> None:
         self.settings = settings
 
+    def get_mtime(self) -> float:
+        self._load()
+        return type(self)._file_mtime
+
     def _load(self) -> tuple[dict[str, BlogPost], list[BlogPost]]:
+        cls = type(self)
         now = time.time()
-        if self._cache is not None and now - self._cache[0] < self.CACHE_TTL:
-            return self._cache[1], self._cache[2]
+        path = os.path.join(settings.BASE_DIR, "data", "blog.yaml")
+        if cls._cache is not None and self.CACHE_TTL > 0:
+            if now - cls._stat_ts < cls._STAT_INTERVAL:
+                return cls._cache[1], cls._cache[2]
+            try:
+                if os.path.getmtime(path) == cls._file_mtime:
+                    cls._stat_ts = now
+                    return cls._cache[1], cls._cache[2]
+            except OSError:
+                return cls._cache[1], cls._cache[2]
 
-        with self._lock:
+        with cls._lock:
             now = time.time()
-            if self._cache is not None and now - self._cache[0] < self.CACHE_TTL:
-                return self._cache[1], self._cache[2]
+            try:
+                mtime = os.path.getmtime(path)
+            except OSError:
+                mtime = 0.0
+            if cls._cache is not None and self.CACHE_TTL > 0 and mtime == cls._file_mtime:
+                cls._stat_ts = now
+                return cls._cache[1], cls._cache[2]
 
-            path = os.path.join(settings.BASE_DIR, "data", "blog.yaml")
             try:
                 with open(path, "rb") as f:
                     raw = yaml.load(f, Loader=_YAML_LOADER)
@@ -133,7 +153,9 @@ class BlogService:
                 post_map[slug] = bp
                 post_list.append(bp)
 
-            self._cache = (now, post_map, post_list)
+            cls._cache = (now, post_map, post_list)
+            cls._file_mtime = mtime
+            cls._stat_ts = now
             return post_map, post_list
 
     def get_all(self) -> list[BlogPost]:

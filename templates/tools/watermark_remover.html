@@ -17,8 +17,11 @@
 <div x-data="watermarkRemover()" class="flex flex-col lg:flex-row gap-6 reveal" style="animation-delay:0.2s">
   <div class="lg:w-5/12">
     <div class="wm-card">
-      <div id="uploadZone" class="preview-box mb-4" tabindex="0" role="button" aria-label="Upload an image" style="cursor:pointer;min-height:120px;border:2px dashed var(--color-base-300);transition:border-color .2s">
-        <input type="file" id="fileInput" class="absolute top-0 left-0 w-full h-full opacity-0" style="cursor:pointer;z-index:10" accept="image/jpeg,image/png,image/webp" aria-label="Choose image file">
+      <div id="uploadZone" class="preview-box mb-4" tabindex="0" role="button" aria-label="Upload an image" style="cursor:pointer;min-height:120px;border:2px dashed var(--color-base-300);transition:border-color .2s"
+           @click="if ($event.target !== $refs.fileInput) $refs.fileInput.click()"
+           @keydown.enter.prevent="$refs.fileInput.click()"
+           @keydown.space.prevent="$refs.fileInput.click()">
+        <input type="file" id="fileInput" x-ref="fileInput" @change="onFileChange($event)" class="absolute top-0 left-0 w-full h-full opacity-0" style="cursor:pointer;z-index:10" accept="image/jpeg,image/png,image/webp" aria-label="Choose image file">
         <div class="text-center" aria-hidden="true">
           <div class="mx-auto mb-2 rounded-full bg-primary/10 flex items-center justify-center" style="width:48px;height:48px">{{ lucide_icon("eraser","w-5 h-5", 20) | safe }}</div>
           <p class="font-bold text-sm">Drop image here or click</p>
@@ -30,17 +33,17 @@
       </div>
       <p class="text-xs font-bold text-base-content/60 mb-3 flex items-center gap-2">{{ lucide_icon("info","w-3.5 h-3.5", 14) | safe }} Drag on the image to select the small mark or timestamp area, then click Clean Selection.</p>
       <div class="space-y-3">
-        <button type="button" id="removeBtn" class="w-full py-3 rounded-xl font-bold text-sm uppercase tracking-widest cursor-pointer transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2" style="background:var(--color-primary);color:#fff;border:none;box-shadow:0 4px 12px color-mix(in oklab,var(--color-primary) 35%,transparent)" disabled>
-          {{ lucide_icon("wand-2","w-4 h-4", 16) | safe }} <span id="removeLabel">REMOVE</span>
+        <button type="button" id="removeBtn" :disabled="!canRemove || processing" @click="removeWM()" class="w-full py-3 rounded-xl font-bold text-sm uppercase tracking-widest cursor-pointer transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2" style="background:var(--color-primary);color:#fff;border:none;box-shadow:0 4px 12px color-mix(in oklab,var(--color-primary) 35%,transparent)">
+          {{ lucide_icon("wand-2","w-4 h-4", 16) | safe }} <span id="removeLabel" x-text="processing ? 'REMOVING...' : 'REMOVE'">REMOVE</span>
         </button>
-        <div id="progressWrap" class="hidden">
-          <div style="background:var(--color-base-100);border-radius:0.5rem;height:6px;overflow:hidden"><div id="progressBar" style="width:0%;height:100%;background:var(--color-primary);border-radius:0.5rem;transition:width .1s"></div></div>
-          <span id="progressText" class="text-xs text-base-content/30 mt-1 block">Processing...</span>
+        <div id="progressWrap" x-show="processing" style="display:none">
+          <div style="background:var(--color-base-100);border-radius:0.5rem;height:6px;overflow:hidden"><div id="progressBar" :style="'width:' + progressPct + '%;height:100%;background:var(--color-primary);border-radius:0.5rem;transition:width .1s'"></div></div>
+          <span id="progressText" class="text-xs text-base-content/30 mt-1 block" x-text="progressText">Processing...</span>
         </div>
-        <button type="button" id="undoBtn" class="w-full py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest cursor-pointer transition-all" style="background:var(--color-base-100);border:2px solid var(--color-base-300);color:var(--color-base-content);display:none">
+        <button type="button" id="undoBtn" x-show="hasUndo" @click="undo()" class="w-full py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest cursor-pointer transition-all" style="background:var(--color-base-100);border:2px solid var(--color-base-300);color:var(--color-base-content);display:none">
           {{ lucide_icon("rotate-ccw","w-4 h-4", 16) | safe }} UNDO
         </button>
-        <button type="button" id="resetBtn" class="w-full py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest cursor-pointer transition-all" style="background:var(--color-base-100);border:2px solid var(--color-base-300);color:var(--color-base-content)">
+        <button type="button" id="resetBtn" @click="resetAll()" class="w-full py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest cursor-pointer transition-all" style="background:var(--color-base-100);border:2px solid var(--color-base-300);color:var(--color-base-content)">
           {{ lucide_icon("rotate-ccw","w-4 h-4", 16) | safe }} Reset
         </button>
       </div>
@@ -48,184 +51,279 @@
   </div>
   <div class="lg:w-7/12">
     <div class="wm-card" style="min-height:300px">
-      <div id="placeholder" class="flex items-center justify-center" style="min-height:280px">
+      <div id="placeholder" x-show="!hasImage" class="flex items-center justify-center" style="min-height:280px">
         <p class="text-sm text-base-content/30 font-bold">Upload an image to get started</p>
       </div>
-      <div id="resultContent" class="hidden space-y-4">
+      <div id="resultContent" x-show="hasImage" class="space-y-4" style="display:none">
         <div class="flex items-center justify-between gap-3 pb-3 border-b" style="border-color:var(--color-base-300)">
           <div class="flex items-center gap-3 text-xs">
-            <span class="font-mono font-bold" style="color:var(--color-success)" id="fileSizeLabel">0 KB</span>
-            <span class="font-mono text-base-content/40" id="selInfoLabel"></span>
+            <span class="font-mono font-bold" style="color:var(--color-success)" id="fileSizeLabel" x-text="fileSizeLabel">0 KB</span>
+            <span class="font-mono text-base-content/40" id="selInfoLabel" x-text="selInfoLabel"></span>
           </div>
-          <span class="text-xs font-mono text-base-content/40" id="dimsLabel"></span>
+          <span class="text-xs font-mono text-base-content/40" id="dimsLabel" x-text="dimsLabel"></span>
         </div>
         <div class="preview-box" style="aspect-ratio:auto;padding:0.25rem">
           <div style="position:relative;display:inline-block">
-            <canvas id="workCanvas" role="img" aria-label="Image with selection"></canvas>
-            <canvas id="selCanvas" style="position:absolute;inset:0;z-index:5;pointer-events:none" width="0" height="0" aria-hidden="true"></canvas>
+            <canvas id="workCanvas" x-ref="workCanvas" role="img" aria-label="Image with selection"
+                    @mousedown="startSel($event)"
+                    @mousemove="moveSel($event)"
+                    @mouseup="endSel()"
+                    @touchstart.prevent="startSel($event)"
+                    @touchmove.prevent="moveSel($event)"
+                    @touchend="endSel()"></canvas>
+            <canvas id="selCanvas" x-ref="selCanvas" style="position:absolute;inset:0;z-index:5;pointer-events:none" width="0" height="0" aria-hidden="true"></canvas>
           </div>
         </div>
         <div class="flex justify-end">
-          <a id="downloadBtn" download="watermark_removed.png" class="text-xs px-4 py-2 rounded-lg font-bold uppercase tracking-wider no-underline transition-all inline-flex items-center gap-1.5" style="background:var(--color-success);color:#fff;border:none;display:none">{{ lucide_icon("download","w-3.5 h-3.5", 14) | safe }} Download</a>
+          <a id="downloadBtn" x-show="hasDownload" :href="downloadUrl" download="watermark_removed.png" class="text-xs px-4 py-2 rounded-lg font-bold uppercase tracking-wider no-underline transition-all inline-flex items-center gap-1.5" style="background:var(--color-success);color:#fff;border:none;display:none">{{ lucide_icon("download","w-3.5 h-3.5", 14) | safe }} Download</a>
         </div>
       </div>
     </div>
   </div>
 </div>
-</div>
 <script nonce="{{ nonce }}">
 window.watermarkRemover = function() {
+  let img = null;
+  let bu = null;
+  let origData = null;
+  let sel = { x: 0, y: 0, w: 0, h: 0 };
+  let drag = false;
+  let sx2 = 0;
+  let sy2 = 0;
 
-var fi=document.getElementById('fileInput'),dz=document.getElementById('uploadZone');
-var ph=document.getElementById('placeholder'),rc=document.getElementById('resultContent');
-var ca=document.getElementById('workCanvas'),cx=ca.getContext('2d');
-var sc=document.getElementById('selCanvas'),sx=sc.getContext('2d');
-var dl=document.getElementById('dimsLabel'),fl=document.getElementById('fileSizeLabel');
-var sl=document.getElementById('selInfoLabel');
-var db=document.getElementById('downloadBtn'),rb=document.getElementById('resetBtn');
-var rm=document.getElementById('removeBtn'),rl=document.getElementById('removeLabel');
-var ub=document.getElementById('undoBtn');
-var pb=document.getElementById('progressBar'),pw=document.getElementById('progressWrap');
-var pt=document.getElementById('progressText');
-var img=null,bu=null,origData=null,processed=null;
-var sel={x:0,y:0,w:0,h:0},drag=false,sx2=0,sy2=0;
-
-function selDraw(){
-  sc.width=ca.width;sc.height=ca.height;
-  sx.clearRect(0,0,sc.width,sc.height);
-  if(sel.w<3||sel.h<3)return;
-  sx.fillStyle='rgba(0,0,0,0.35)';
-  sx.fillRect(0,0,sc.width,sc.height);
-  sx.clearRect(sel.x,sel.y,sel.w,sel.h);
-  sx.strokeStyle='#fff';sx.lineWidth=2.5;
-  sx.strokeRect(sel.x,sel.y,sel.w,sel.h);
-}
-
-function loadImg(file){
-  var r=new FileReader();
-  r.onload=function(ev){
-    var im=new Image();
-    im.onload=function(){
-      img=im;rc.classList.remove('hidden');ph.classList.add('hidden');
-      var s=Math.min(600/im.naturalWidth,500/im.naturalHeight,1);
-      ca.width=Math.round(im.naturalWidth*s);ca.height=Math.round(im.naturalHeight*s);
-      sel={x:0,y:0,w:0,h:0};
-      cx.drawImage(im,0,0,ca.width,ca.height);
-      origData=cx.getImageData(0,0,ca.width,ca.height);processed=null;
-      fl.textContent=window.sbr.formatFileSize(file.size);
-      dl.textContent=ca.width+'\u00D7'+ca.height;
-      sl.textContent='';rm.disabled=true;db.style.display='none';ub.style.display='none';
-      selDraw();
-    };im.src=ev.target.result;
-  };r.readAsDataURL(file);
-}
-
-function pos(e){
-  var r=ca.getBoundingClientRect();
-  var p=e.touches?e.touches[0]:e;
-  return{x:(p.clientX-r.left)/r.width*ca.width,y:(p.clientY-r.top)/r.height*ca.height};
-}
-
-ca.addEventListener('mousedown',function(e){if(!img)return;var p=pos(e);drag=true;sx2=p.x;sy2=p.y;sel={x:0,y:0,w:0,h:0}});
-ca.addEventListener('mousemove',function(e){if(!drag||!img)return;var p=pos(e);
-  var x=Math.min(sx2,p.x),y=Math.min(sy2,p.y);
-  sel={x:Math.max(0,Math.round(x)),y:Math.max(0,Math.round(y)),w:Math.min(ca.width-x,Math.round(Math.abs(p.x-sx2))),h:Math.min(ca.height-y,Math.round(Math.abs(p.y-sy2)))};
-  selDraw();
-});
-ca.addEventListener('mouseup',function(){if(!drag)return;drag=false;
-  var ok=sel.w>4&&sel.h>4;rm.disabled=!ok;
-  if(!ok){sel={x:0,y:0,w:0,h:0};selDraw()}
-});
-ca.addEventListener('touchstart',function(e){e.preventDefault();if(!img)return;var p=pos(e);drag=true;sx2=p.x;sy2=p.y;sel={x:0,y:0,w:0,h:0}},{passive:false});
-ca.addEventListener('touchmove',function(e){e.preventDefault();if(!drag||!img)return;var p=pos(e);var x=Math.min(sx2,p.x),y=Math.min(sy2,p.y);sel={x:Math.max(0,Math.round(x)),y:Math.max(0,Math.round(y)),w:Math.min(ca.width-x,Math.round(Math.abs(p.x-sx2))),h:Math.min(ca.height-y,Math.round(Math.abs(p.y-sy2)))};selDraw()},{passive:false});
-ca.addEventListener('touchend',function(){if(!drag)return;drag=false;var ok=sel.w>4&&sel.h>4;rm.disabled=!ok;if(!ok){sel={x:0,y:0,w:0,h:0};selDraw()}});
-
-function sample(d,w,px,py){if(px<0||px>=ca.width||py<0||py>=ca.height)return null;var i=(py*w+px)*4;return{r:d[i],g:d[i+1],b:d[i+2]}}
-
-function removeWM(){
-  if(sel.w<3||sel.h<3||!img)return;
-  var id=cx.getImageData(0,0,ca.width,ca.height);
-  var d=id.data,w=ca.width,h=ca.height;
-  var orig=new Uint8ClampedArray(d);
-  var sx=sel.x,sy=sel.y,sw=sel.w,sh=sel.h;
-  var tot=sw*sh,bw=2;
-  pw.classList.remove('hidden');rm.disabled=true;rl.textContent='REMOVING...';
-  pt.textContent='Sampling border...';
-  // Collect border pixels (2px outside selection, sample every other pixel)
-  var bp=[];
-  for(var by=sy-bw;by<sy+sh+bw;by++){
-    for(var bx=sx-bw;bx<sx+sw+bw;bx++){
-      if(bx%2!==0||by%2!==0)continue;
-      if(bx>=0&&bx<w&&by>=0&&by<h){
-        if(bx>=sx&&bx<sx+sw&&by>=sy&&by<sy+sh)continue;
-        var p=sample(d,w,bx,by);if(p)bp.push({r:p.r,g:p.g,b:p.b,x:bx,y:by});
-      }
-    }
+  function sample(d, caWidth, caHeight, px, py) {
+    if (px < 0 || px >= caWidth || py < 0 || py >= caHeight) return null;
+    const i = (py * caWidth + px) * 4;
+    return { r: d[i], g: d[i + 1], b: d[i + 2] };
   }
-  pt.textContent='Filling...';
-  var idx=0;
-  for(var py=sy;py<sy+sh;py++){
-    for(var px=sx;px<sx+sw;px++){
-      var r=0,g=0,b=0,tw=0;
-      for(var bi=0;bi<bp.length;bi++){
-        var dx=px-bp[bi].x,dy=py-bp[bi].y;
-        var wgt=1/(dx*dx+dy*dy+1);
-        r+=bp[bi].r*wgt;g+=bp[bi].g*wgt;b+=bp[bi].b*wgt;tw+=wgt;
-      }
-      idx=(py*w+px)*4;
-      if(tw>0){d[idx]=Math.round(r/tw);d[idx+1]=Math.round(g/tw);d[idx+2]=Math.round(b/tw)}
-    }
-  }
-  // Edge feather
-  var f=6;
-  for(var py=sy;py<sy+sh;py++){
-    for(var px=sx;px<sx+sw;px++){
-      var dist=Math.min(px-sx,sx+sw-1-px,py-sy,sy+sh-1-py);
-      if(dist<f){var t=dist/f;idx=(py*w+px)*4;
-        d[idx]=Math.round(d[idx]*t+orig[idx]*(1-t));
-        d[idx+1]=Math.round(d[idx+1]*t+orig[idx+1]*(1-t));
-        d[idx+2]=Math.round(d[idx+2]*t+orig[idx+2]*(1-t))}
-    }
-  }
-  pw.classList.add('hidden');pb.style.width='0%';pt.textContent='Processing...';
-  cx.putImageData(id,0,0);
-  rm.disabled=false;rl.textContent='REMOVE';ub.style.display='block';
-  sel={x:0,y:0,w:0,h:0};selDraw();
-  processed=cx.getImageData(0,0,w,h);
-  sl.textContent='Done!';
-  ca.toBlob(function(blob){
-    if(bu)URL.revokeObjectURL(bu);
-    bu=URL.createObjectURL(blob);
-    db.href=bu;db.download='watermark_removed.png';db.style.display='inline-flex';
-    fl.textContent=window.sbr.formatFileSize(blob.size);
-  },'image/png');
-}
-
-rm.addEventListener('click',removeWM);
-ub.addEventListener('click',function(){if(origData){cx.putImageData(origData,0,0);ub.style.display='none';db.style.display='none';processed=null;sl.textContent=''}});
-dz.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();fi.click()}});
-dz.addEventListener('click',function(){fi.click()});
-fi.addEventListener('change',function(e){var f=e.target.files[0];if(f)loadImg(f)});
-rb.addEventListener('click',function(){
-  if(bu){URL.revokeObjectURL(bu);bu=null}
-  img=null;fi.value='';rc.classList.add('hidden');ph.classList.remove('hidden');
-  ca.width=0;ca.height=0;sc.width=0;sc.height=0;
-  sel={x:0,y:0,w:0,h:0};processed=null;origData=null;
-  db.style.display='none';ub.style.display='none';rm.disabled=true;
-  pw.classList.add('hidden');pb.style.width='0%';pt.textContent='Processing...';rl.textContent='REMOVE';sl.textContent='';
-  selDraw();
-});
-
 
   return {
-    init: function() {
-      if (typeof calc === 'function') calc();
-      else if (typeof generate === 'function') generate();
-      else if (typeof gen === 'function') gen();
-      else if (typeof render === 'function') render();
-      else if (typeof update === 'function') update();
-      else if (typeof calculate === 'function') calculate();
-      else if (typeof build === 'function') build();
+    hasImage: false,
+    canRemove: false,
+    processing: false,
+    hasUndo: false,
+    hasDownload: false,
+    downloadUrl: "",
+    fileSizeLabel: "0 KB",
+    selInfoLabel: "",
+    dimsLabel: "",
+    progressText: "Processing...",
+    progressPct: 0,
+
+    selDraw() {
+      const ca = this.$refs.workCanvas;
+      const sc = this.$refs.selCanvas;
+      if (!ca || !sc) return;
+      sc.width = ca.width;
+      sc.height = ca.height;
+      const sx = sc.getContext("2d");
+      sx.clearRect(0, 0, sc.width, sc.height);
+      if (sel.w < 3 || sel.h < 3) return;
+      sx.fillStyle = "rgba(0,0,0,0.35)";
+      sx.fillRect(0, 0, sc.width, sc.height);
+      sx.clearRect(sel.x, sel.y, sel.w, sel.h);
+      sx.strokeStyle = "#fff";
+      sx.lineWidth = 2.5;
+      sx.strokeRect(sel.x, sel.y, sel.w, sel.h);
+    },
+
+    onFileChange(e) {
+      const f = e.target && e.target.files && e.target.files[0];
+      if (f) this.loadImg(f);
+    },
+
+    loadImg(file) {
+      const r = new FileReader();
+      r.onload = (ev) => {
+        const im = new Image();
+        im.onload = () => {
+          img = im;
+          this.hasImage = true;
+          this.$nextTick(() => {
+            const ca = this.$refs.workCanvas;
+            const cx = ca.getContext("2d");
+            const s = Math.min(600 / im.naturalWidth, 500 / im.naturalHeight, 1);
+            ca.width = Math.round(im.naturalWidth * s);
+            ca.height = Math.round(im.naturalHeight * s);
+            sel = { x: 0, y: 0, w: 0, h: 0 };
+            cx.drawImage(im, 0, 0, ca.width, ca.height);
+            origData = cx.getImageData(0, 0, ca.width, ca.height);
+            this.fileSizeLabel = window.sbr ? window.sbr.formatFileSize(file.size) : Math.round(file.size / 1024) + " KB";
+            this.dimsLabel = ca.width + "\u00D7" + ca.height;
+            this.selInfoLabel = "";
+            this.canRemove = false;
+            this.hasDownload = false;
+            this.hasUndo = false;
+            this.selDraw();
+          });
+        };
+        im.src = ev.target.result;
+      };
+      r.readAsDataURL(file);
+    },
+
+    pos(e) {
+      const ca = this.$refs.workCanvas;
+      const r = ca.getBoundingClientRect();
+      const p = e.touches && e.touches[0] ? e.touches[0] : e;
+      return {
+        x: (p.clientX - r.left) / r.width * ca.width,
+        y: (p.clientY - r.top) / r.height * ca.height
+      };
+    },
+
+    startSel(e) {
+      if (!img) return;
+      const p = this.pos(e);
+      drag = true;
+      sx2 = p.x;
+      sy2 = p.y;
+      sel = { x: 0, y: 0, w: 0, h: 0 };
+    },
+
+    moveSel(e) {
+      if (!drag || !img) return;
+      const ca = this.$refs.workCanvas;
+      const p = this.pos(e);
+      const x = Math.min(sx2, p.x);
+      const y = Math.min(sy2, p.y);
+      sel = {
+        x: Math.max(0, Math.round(x)),
+        y: Math.max(0, Math.round(y)),
+        w: Math.min(ca.width - x, Math.round(Math.abs(p.x - sx2))),
+        h: Math.min(ca.height - y, Math.round(Math.abs(p.y - sy2)))
+      };
+      this.selDraw();
+    },
+
+    endSel() {
+      if (!drag) return;
+      drag = false;
+      const ok = sel.w > 4 && sel.h > 4;
+      this.canRemove = ok;
+      if (!ok) {
+        sel = { x: 0, y: 0, w: 0, h: 0 };
+        this.selDraw();
+      }
+    },
+
+    removeWM() {
+      const ca = this.$refs.workCanvas;
+      if (!ca || sel.w < 3 || sel.h < 3 || !img) return;
+      const cx = ca.getContext("2d");
+      const id = cx.getImageData(0, 0, ca.width, ca.height);
+      const d = id.data;
+      const w = ca.width;
+      const h = ca.height;
+      const orig = new Uint8ClampedArray(d);
+      const sx = sel.x;
+      const sy = sel.y;
+      const sw = sel.w;
+      const sh = sel.h;
+      const bw = 2;
+      this.processing = true;
+      this.progressText = "Sampling border...";
+      const bp = [];
+      for (let by = sy - bw; by < sy + sh + bw; by++) {
+        for (let bx = sx - bw; bx < sx + sw + bw; bx++) {
+          if (bx % 2 !== 0 || by % 2 !== 0) continue;
+          if (bx >= 0 && bx < w && by >= 0 && by < h) {
+            if (bx >= sx && bx < sx + sw && by >= sy && by < sy + sh) continue;
+            const p = sample(d, w, h, bx, by);
+            if (p) bp.push({ r: p.r, g: p.g, b: p.b, x: bx, y: by });
+          }
+        }
+      }
+      this.progressText = "Filling...";
+      let idx = 0;
+      for (let py = sy; py < sy + sh; py++) {
+        for (let px = sx; px < sx + sw; px++) {
+          let r = 0, g = 0, b = 0, tw = 0;
+          for (let bi = 0; bi < bp.length; bi++) {
+            const dx = px - bp[bi].x;
+            const dy = py - bp[bi].y;
+            const wgt = 1 / (dx * dx + dy * dy + 1);
+            r += bp[bi].r * wgt;
+            g += bp[bi].g * wgt;
+            b += bp[bi].b * wgt;
+            tw += wgt;
+          }
+          idx = (py * w + px) * 4;
+          if (tw > 0) {
+            d[idx] = Math.round(r / tw);
+            d[idx + 1] = Math.round(g / tw);
+            d[idx + 2] = Math.round(b / tw);
+          }
+        }
+      }
+      const f = 6;
+      for (let py = sy; py < sy + sh; py++) {
+        for (let px = sx; px < sx + sw; px++) {
+          const dist = Math.min(px - sx, sx + sw - 1 - px, py - sy, sy + sh - 1 - py);
+          if (dist < f) {
+            const t = dist / f;
+            idx = (py * w + px) * 4;
+            d[idx] = Math.round(d[idx] * t + orig[idx] * (1 - t));
+            d[idx + 1] = Math.round(d[idx + 1] * t + orig[idx + 1] * (1 - t));
+            d[idx + 2] = Math.round(d[idx + 2] * t + orig[idx + 2] * (1 - t));
+          }
+        }
+      }
+      this.processing = false;
+      this.progressPct = 0;
+      this.progressText = "Processing...";
+      cx.putImageData(id, 0, 0);
+      this.hasUndo = true;
+      this.canRemove = false;
+      sel = { x: 0, y: 0, w: 0, h: 0 };
+      this.selDraw();
+      this.selInfoLabel = "Done!";
+      ca.toBlob((blob) => {
+        if (!blob) return;
+        if (bu) URL.revokeObjectURL(bu);
+        bu = URL.createObjectURL(blob);
+        this.downloadUrl = bu;
+        this.hasDownload = true;
+        this.fileSizeLabel = window.sbr ? window.sbr.formatFileSize(blob.size) : Math.round(blob.size / 1024) + " KB";
+      }, "image/png");
+    },
+
+    undo() {
+      const ca = this.$refs.workCanvas;
+      if (origData && ca) {
+        ca.getContext("2d").putImageData(origData, 0, 0);
+        this.hasUndo = false;
+        this.hasDownload = false;
+        this.selInfoLabel = "";
+      }
+    },
+
+    resetAll() {
+      if (bu) { URL.revokeObjectURL(bu); bu = null; }
+      img = null;
+      origData = null;
+      sel = { x: 0, y: 0, w: 0, h: 0 };
+      if (this.$refs.fileInput) this.$refs.fileInput.value = "";
+      if (this.$refs.workCanvas) {
+        this.$refs.workCanvas.width = 0;
+        this.$refs.workCanvas.height = 0;
+      }
+      if (this.$refs.selCanvas) {
+        this.$refs.selCanvas.width = 0;
+        this.$refs.selCanvas.height = 0;
+      }
+      this.hasImage = false;
+      this.hasDownload = false;
+      this.downloadUrl = "";
+      this.hasUndo = false;
+      this.canRemove = false;
+      this.processing = false;
+      this.progressPct = 0;
+      this.progressText = "Processing...";
+      this.selInfoLabel = "";
+      this.dimsLabel = "";
+      this.fileSizeLabel = "0 KB";
+      this.selDraw();
     }
   };
 };

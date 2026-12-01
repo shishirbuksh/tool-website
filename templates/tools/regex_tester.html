@@ -69,33 +69,33 @@
         <label class="rxt-label" for="rxtPattern">Regular Expression</label>
         <div class="rxt-pattern-wrap">
           <span class="rxt-slash" aria-hidden="true">/</span>
-          <input type="text" class="rxt-input" id="rxtPattern" value="(\w+)@(\w+\.\w+)" maxlength="500" aria-label="Regex pattern" placeholder="Enter pattern..." spellcheck="false" autocomplete="off">
+          <input type="text" class="rxt-input" id="rxtPattern" x-model="pattern" @input="scheduleHash()" maxlength="500" aria-label="Regex pattern" placeholder="Enter pattern..." spellcheck="false" autocomplete="off">
           <span class="rxt-slash" aria-hidden="true">/</span>
-          <span class="rxt-slash" id="rxtFlagsEcho" aria-hidden="true" style="opacity:.6;font-size:11px">gm</span>
+          <span class="rxt-slash" id="rxtFlagsEcho" aria-hidden="true" style="opacity:.6;font-size:11px" x-text="flagsStr || '(none)'">gm</span>
         </div>
       </div>
       <div class="rxt-card">
         <span class="rxt-label" id="rxtFlagsLabel">Flags</span>
         <div class="rxt-flag-wrap" role="group" aria-labelledby="rxtFlagsLabel" id="rxtFlagsWrap">
-          <label class="rxt-flag on" data-flag-label="g"><input type="checkbox" data-flag="g" checked aria-label="Global flag">g</label>
-          <label class="rxt-flag" data-flag-label="i"><input type="checkbox" data-flag="i" aria-label="Case insensitive flag">i</label>
-          <label class="rxt-flag on" data-flag-label="m"><input type="checkbox" data-flag="m" checked aria-label="Multiline flag">m</label>
-          <label class="rxt-flag" data-flag-label="s"><input type="checkbox" data-flag="s" aria-label="Dotall flag">s</label>
-          <label class="rxt-flag" data-flag-label="u"><input type="checkbox" data-flag="u" aria-label="Unicode flag">u</label>
+          <label class="rxt-flag" :class="{ 'on': flags.g }"><input type="checkbox" x-model="flags.g" aria-label="Global flag">g</label>
+          <label class="rxt-flag" :class="{ 'on': flags.i }"><input type="checkbox" x-model="flags.i" aria-label="Case insensitive flag">i</label>
+          <label class="rxt-flag" :class="{ 'on': flags.m }"><input type="checkbox" x-model="flags.m" aria-label="Multiline flag">m</label>
+          <label class="rxt-flag" :class="{ 'on': flags.s }"><input type="checkbox" x-model="flags.s" aria-label="Dotall flag">s</label>
+          <label class="rxt-flag" :class="{ 'on': flags.u }"><input type="checkbox" x-model="flags.u" aria-label="Unicode flag">u</label>
         </div>
         <p class="rxt-flag-hint"><b>g</b> global &middot; <b>i</b> ignore case &middot; <b>m</b> multiline &middot; <b>s</b> dotall &middot; <b>u</b> unicode</p>
       </div>
       <div class="rxt-card">
         <span class="rxt-label">Presets</span>
         <div class="space-y-1.5" id="rxtPresetsList">
-          <button class="rxt-preset-btn" type="button" data-action="rxt-preset" data-preset="email"><span>Email address</span><code>[a-z0-9._%+-]+@[a-z0-9.-]+</code></button>
-          <button class="rxt-preset-btn" type="button" data-action="rxt-preset" data-preset="url"><span>URL</span><code>https?://[^\s/$.?#].[^\s]*</code></button>
-          <button class="rxt-preset-btn" type="button" data-action="rxt-preset" data-preset="phone"><span>Phone number</span><code>\+?[\d\s\-().]{7,}</code></button>
-          <button class="rxt-preset-btn" type="button" data-action="rxt-preset" data-preset="date"><span>Date YYYY-MM-DD</span><code>\d{4}-\d{2}-\d{2}</code></button>
+          <button class="rxt-preset-btn" type="button" @click="applyPreset('email')"><span>Email address</span><code>[a-z0-9._%+-]+@[a-z0-9.-]+</code></button>
+          <button class="rxt-preset-btn" type="button" @click="applyPreset('url')"><span>URL</span><code>https?://[^\s/$.?#].[^\s]*</code></button>
+          <button class="rxt-preset-btn" type="button" @click="applyPreset('phone')"><span>Phone number</span><code>\+?[\d\s\-().]{7,}</code></button>
+          <button class="rxt-preset-btn" type="button" @click="applyPreset('date')"><span>Date YYYY-MM-DD</span><code>\d{4}-\d{2}-\d{2}</code></button>
         </div>
         <div class="flex gap-2 mt-2" style="flex-wrap:wrap">
-          <button class="rxt-btn rxt-btn-ghost rxt-btn-sm" type="button" data-action="rxt-sample">Load sample text</button>
-          <button class="rxt-btn rxt-btn-ghost rxt-btn-sm" type="button" data-action="rxt-clear">Clear text</button>
+          <button class="rxt-btn rxt-btn-ghost rxt-btn-sm" type="button" @click="loadSample()">Load sample text</button>
+          <button class="rxt-btn rxt-btn-ghost rxt-btn-sm" type="button" @click="clearTest()">Clear text</button>
         </div>
       </div>
       <div class="rxt-card">
@@ -120,8 +120,8 @@
       <div class="rxt-card">
         <span class="rxt-label">Share</span>
         <div class="flex gap-2" style="flex-wrap:wrap">
-          <button class="rxt-btn rxt-btn-primary" type="button" data-action="rxt-share">Copy Share Link</button>
-          <button class="rxt-btn rxt-btn-ghost" type="button" data-action="rxt-copy-pattern">Copy Pattern</button>
+          <button class="rxt-btn rxt-btn-primary" type="button" @click="shareLink()">Copy Share Link</button>
+          <button class="rxt-btn rxt-btn-ghost" type="button" @click="copyPattern()">Copy Pattern</button>
         </div>
         <p class="rxt-flag-hint">Share link encodes pattern + flags + test string in the URL hash.</p>
       </div>
@@ -130,251 +130,277 @@
       <div class="rxt-card">
         <div class="flex items-center justify-between mb-2">
           <label class="rxt-label" for="rxtTest" style="margin:0">Test String</label>
-          <span style="font-size:10px;font-weight:700;font-family:monospace;opacity:.4" id="rxtLineCount">4 lines</span>
+          <span style="font-size:10px;font-weight:700;font-family:monospace;opacity:.4" id="rxtLineCount" x-text="lineCount + (lineCount === 1 ? ' line' : ' lines')">4 lines</span>
         </div>
         <div class="rxt-editor-wrap">
-          <div class="rxt-gutter" id="rxtGutter" aria-hidden="true">1&#10;2&#10;3&#10;4</div>
-          <textarea class="rxt-area" id="rxtTest" rows="7" aria-label="Test string" spellcheck="false">contact us at hello@example.com or support@storybrainai.com
-visit https://www.storybrainai.com/tool/regex-tester for docs
-call +1 (555) 123-4567, backup 555-987-6543
-release date 2026-03-14, deadline 2026-09-25</textarea>
+          <div class="rxt-gutter" id="rxtGutter" x-ref="gutter" aria-hidden="true" x-text="gutterText">1&#10;2&#10;3&#10;4</div>
+          <textarea class="rxt-area" id="rxtTest" x-model="testText" @input="scheduleHash()" @scroll="if($refs.gutter) $refs.gutter.scrollTop = $event.target.scrollTop" rows="7" aria-label="Test string" spellcheck="false"></textarea>
         </div>
       </div>
       <div class="rxt-card">
         <span class="rxt-label">Live Highlight</span>
-        <div class="rxt-highlight" id="rxtHighlight" aria-live="polite"></div>
+        <div class="rxt-highlight" id="rxtHighlight" aria-live="polite" x-html="evalResult.html"></div>
         <div class="rxt-info-grid mt-2">
-          <div><div class="iv" id="rxtInfoMatches">0</div><div class="il">Matches</div></div>
-          <div><div class="iv" id="rxtInfoGroups">0</div><div class="il">Groups</div></div>
-          <div><div class="iv" id="rxtInfoTime">0ms</div><div class="il">Exec time</div></div>
-          <div><div class="iv" id="rxtInfoLen">0</div><div class="il">Test chars</div></div>
+          <div><div class="iv" id="rxtInfoMatches" x-text="evalResult.matches.length">0</div><div class="il">Matches</div></div>
+          <div><div class="iv" id="rxtInfoGroups" x-text="evalResult.groupCount">0</div><div class="il">Groups</div></div>
+          <div><div class="iv" id="rxtInfoTime" x-text="evalResult.timeStr">0ms</div><div class="il">Exec time</div></div>
+          <div><div class="iv" id="rxtInfoLen" x-text="testText.length">0</div><div class="il">Test chars</div></div>
         </div>
-        <div class="rxt-error mt-2" id="rxtError" role="alert"></div>
-        <div class="rxt-ok mt-2" id="rxtOk">Valid pattern — no errors.</div>
+        <div class="rxt-error mt-2" :class="{ 'show': !!evalResult.errorMsg }" id="rxtError" role="alert">
+          <span x-text="'Error: ' + evalResult.errorMsg"></span>
+          <template x-if="evalResult.errorPos >= 0"><span class="rxt-error-pos" x-text="' at position ' + evalResult.errorPos"></span></template>
+        </div>
+        <div class="rxt-ok mt-2" :class="{ 'show': !evalResult.errorMsg }" id="rxtOk">Valid pattern — no errors.</div>
       </div>
       <div class="rxt-card">
         <div class="flex items-center justify-between mb-2">
           <span class="rxt-label" style="margin:0">Match Groups</span>
-          <button class="rxt-btn rxt-btn-ghost rxt-btn-sm" type="button" data-action="rxt-copy-all">Copy all matches</button>
+          <button class="rxt-btn rxt-btn-ghost rxt-btn-sm" type="button" @click="copyAllMatches()">Copy all matches</button>
         </div>
         <div class="rxt-table-wrap">
           <table class="rxt-table" aria-label="Regex match groups">
             <thead><tr><th>#</th><th>Match</th><th>Index</th><th>Groups</th><th></th></tr></thead>
             <tbody id="rxtGroupsBody">
-            <tr><td>1</td><td>hello@example.com</td><td>14..31</td><td>hello | example.com</td></tr>
-            <tr><td>2</td><td>support@storybrainai.com</td><td>35..60</td><td>support | storybrainai.com</td></tr>
-          </tbody>
+              <template x-if="!mounted">
+                <tr><td>1</td><td>hello@example.com</td><td>14..31</td><td>hello | example.com</td><td></td></tr>
+              </template>
+              <template x-for="(mt, idx) in evalResult.matches" :key="idx">
+                <tr>
+                  <td x-text="idx + 1"></td>
+                  <td x-text="mt.full === '' ? '\u2205' : mt.full"></td>
+                  <td x-text="mt.index"></td>
+                  <td>
+                    <template x-if="mt.groupsText"><span x-text="mt.groupsText"></span></template>
+                    <template x-if="!mt.groupsText"><span style="opacity:.35">&mdash;</span></template>
+                  </td>
+                  <td style="white-space:nowrap"><button class="rxt-btn rxt-btn-ghost rxt-btn-sm" type="button" @click="copyMatch(idx)">Copy</button></td>
+                </tr>
+              </template>
+            </tbody>
           </table>
-          <div class="rxt-empty" id="rxtGroupsEmpty" style="display:none">No matches yet — adjust the pattern or test string.</div>
+          <div class="rxt-empty" id="rxtGroupsEmpty" x-show="mounted && evalResult.matches.length === 0">No matches yet — adjust the pattern or test string.</div>
         </div>
       </div>
     </div>
   </div>
+  <div id="rxtToast" class="rxt-toast" :class="{ 'show': toastVisible }" role="status" aria-live="polite" x-text="toastMsg"></div>
 </div>
-<div id="rxtToast" class="rxt-toast" role="status" aria-live="polite"></div>
 {{ tool_section_end() }}
 {% endblock %}
 {% block scripts %}
 <script nonce="{{ nonce }}">
 window.regexTester = function() {
+  'use strict';
+  const PRESETS = {
+    email: { pattern: '[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}', flags: 'gm' },
+    url: { pattern: 'https?://[^\\s/$.?#].[^\\s]*', flags: 'gm' },
+    phone: { pattern: '\\+?[\\d\\s\\-().]{7,}', flags: 'gm' },
+    date: { pattern: '\\d{4}-\\d{2}-\\d{2}', flags: 'gm' }
+  };
+  const SAMPLE = 'contact us at hello@example.com or support@storybrainai.com\nvisit https://www.storybrainai.com/tool/regex-tester for docs\ncall +1 (555) 123-4567, backup 555-987-6543\nrelease date 2026-03-14, deadline 2026-09-25';
 
-var toastEl=document.getElementById('rxtToast');
-function toast(m){toastEl.textContent=m;toastEl.classList.add('show');setTimeout(function(){toastEl.classList.remove('show')},2200)}
-function $(id){return document.getElementById(id)}
-var patternEl=$('rxtPattern'),testEl=$('rxtTest'),gutterEl=$('rxtGutter');
-var highlightEl=$('rxtHighlight'),errorEl=$('rxtError'),okEl=$('rxtOk');
-var groupsBody=$('rxtGroupsBody'),groupsEmpty=$('rxtGroupsEmpty');
-var flagsEcho=$('rxtFlagsEcho');
-var PRESETS={
-email:{pattern:'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}',flags:'gm'},
-url:{pattern:'https?://[^\\s/$.?#].[^\\s]*',flags:'gm'},
-phone:{pattern:'\\+?[\\d\\s\\-().]{7,}',flags:'gm'},
-date:{pattern:'\\d{4}-\\d{2}-\\d{2}',flags:'gm'}
-};
-var SAMPLE='contact us at hello@example.com or support@storybrainai.com\nvisit https://www.storybrainai.com/tool/regex-tester for docs\ncall +1 (555) 123-4567, backup 555-987-6543\nrelease date 2026-03-14, deadline 2026-09-25';
-function getFlags(){
-var out='';
-var boxes=document.querySelectorAll('#rxtFlagsWrap input[data-flag]');
-for(var i=0;i<boxes.length;i++){if(boxes[i].checked)out+=boxes[i].getAttribute('data-flag')}
-return out}
-function setFlags(f){
-var boxes=document.querySelectorAll('#rxtFlagsWrap input[data-flag]');
-for(var i=0;i<boxes.length;i++){
-var fl=boxes[i].getAttribute('data-flag');
-boxes[i].checked=f.indexOf(fl)>-1;
-var lab=boxes[i].closest('.rxt-flag');
-if(lab)lab.classList.toggle('on',boxes[i].checked)}
-flagsEcho.textContent=f||'(none)'}
-function escapeHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
-function compileRe(){
-var p=patternEl.value,fl=getFlags();
-return new RegExp(p,fl)}
-function updateGutter(){
-var lines=testEl.value.split('\n').length;
-var html='';
-for(var i=1;i<=lines;i++){html+=i+(i<lines?'\n':'')}
-gutterEl.textContent=html;
-$('rxtLineCount').textContent=lines+(lines===1?' line':' lines')}
-function renderError(msg,pos){
-if(!msg){errorEl.classList.remove('show');errorEl.innerHTML='';okEl.classList.add('show');return}
-okEl.classList.remove('show');
-var safe=escapeHtml(msg);
-if(typeof pos==='number'&&pos>=0){safe+=' <span class="rxt-error-pos">at position '+pos+'</span>'}
-errorEl.innerHTML='Error: '+safe;
-errorEl.classList.add('show')}
-function runTest(){
-var t0=performance.now();
-updateGutter();
-var text=testEl.value;
-$('rxtInfoLen').textContent=text.length;
-var flags=getFlags();
-flagsEcho.textContent=flags||'(none)';
-if(patternEl.value===''){
-highlightEl.textContent=text;
-groupsBody.innerHTML='';
-groupsEmpty.style.display='';
-$('rxtInfoMatches').textContent='0';
-$('rxtInfoGroups').textContent='0';
-$('rxtInfoTime').textContent='0ms';
-renderError('',-1);
-return}
-var re;
-try{re=compileRe()}
-catch(e){
-highlightEl.textContent=text;
-groupsBody.innerHTML='';
-groupsEmpty.style.display='';
-$('rxtInfoMatches').textContent='0';
-$('rxtInfoGroups').textContent='0';
-var em=e.message||String(e);
-var col=-1;
-var m=/position\s+(\d+)/i.exec(em);
-if(m)col=parseInt(m[1],10);
-renderError(em,col);
-return}
-renderError('',-1);
-var global=flags.indexOf('g')>-1;
-var matches=[];
-var html='';
-var lastIdx=0;
-var count=0;
-if(global){
-re.lastIndex=0;
-var mt;
-var guard=0;
-while((mt=re.exec(text))!==null){
-guard++;
-if(guard>2000)break;
-matches.push(mt);
-count++;
-html+=escapeHtml(text.slice(lastIdx,mt.index));
-var cls=(count%2===0)?' class="rxt-alt"':'';
-html+='<mark'+cls+'>'+escapeHtml(mt[0]||'')+'</mark>';
-lastIdx=mt.index+(mt[0].length||0);
-if(mt[0]===''){re.lastIndex++}
-if(mt.index===text.length)break}
-html+=escapeHtml(text.slice(lastIdx))}
-else{
-var single=re.exec(text);
-if(single){
-matches.push(single);
-count=1;
-html+=escapeHtml(text.slice(0,single.index));
-html+='<mark>'+escapeHtml(single[0]||'')+'</mark>';
-html+=escapeHtml(text.slice(single.index+single[0].length))}
-else{html=escapeHtml(text)}}
-highlightEl.innerHTML=html===''?'&nbsp;':html;
-var dt=Math.max(0,performance.now()-t0);
-$('rxtInfoMatches').textContent=matches.length;
-var gcount=matches.length?matches[0].length-1:0;
-$('rxtInfoGroups').textContent=gcount;
-$('rxtInfoTime').textContent=(dt<1?dt.toFixed(2):Math.round(dt))+'ms';
-renderGroups(matches)}
-function renderGroups(matches){
-if(!matches.length){groupsBody.innerHTML='';groupsEmpty.style.display='';return}
-groupsEmpty.style.display='none';
-var html='';
-for(var i=0;i<matches.length;i++){
-var mt=matches[i];
-var gs=[];
-for(var g=1;g<mt.length;g++){gs.push(mt[g]===undefined?'(undefined)':String(mt[g]))}
-var gtxt=gs.length?escapeHtml(gs.join(' | ')):'<span style="opacity:.35">—</span>';
-html+='<tr><td>'+(i+1)+'</td><td>'+escapeHtml(mt[0]===''?'&empty;':mt[0])+'</td><td>'+mt.index+'</td><td>'+gtxt+'</td>';
-html+='<td style="white-space:nowrap"><button class="rxt-btn rxt-btn-ghost rxt-btn-sm" type="button" data-action="rxt-copy-match" data-index="'+i+'">Copy</button></td></tr>'}
-groupsBody.innerHTML=html;
-groupsBody._cache=matches.map(function(mt){return{full:mt[0],index:mt.index,groups:Array.prototype.slice.call(mt,1)}})}
-function copyText(v,msg){
-if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(v).then(function(){toast(msg)},function(){fallbackCopy(v,msg)})}
-else{fallbackCopy(v,msg)}}
-function fallbackCopy(v,msg){
-var ta=document.createElement('textarea');ta.value=v;document.body.appendChild(ta);ta.select();
-try{document.execCommand('copy');toast(msg)}catch(e){toast('Copy failed')}
-document.body.removeChild(ta)}
-function applyPreset(name){
-var p=PRESETS[name];if(!p)return;
-patternEl.value=p.pattern;
-setFlags(p.flags);
-runTest();updateHash();
-toast('Preset applied: '+name)}
-function encodeState(){
-var payload={p:patternEl.value,f:getFlags(),t:testEl.value};
-return btoa(unescape(encodeURIComponent(JSON.stringify(payload))))}
-function decodeState(hash){
-try{
-var json=decodeURIComponent(escape(atob(hash)));
-var o=JSON.parse(json);
-if(typeof o.p!=='string'||typeof o.f!=='string'||typeof o.t!=='string')return null;
-return o}catch(e){return null}}
-function updateHash(){try{window.location.hash=encodeState()}catch(e){}}
-function restoreFromHash(){
-var h=window.location.hash.slice(1);
-if(!h)return false;
-var d=decodeState(h);if(!d)return false;
-patternEl.value=d.p.slice(0,500);
-testEl.value=d.t.slice(0,20000);
-setFlags(d.f.replace(/[^gimsu]/g,''));
-runTest();return true}
-document.addEventListener('click',function(e){
-var el=e.target.closest?e.target.closest('[data-action]'):null;
-if(!el)return;
-var a=el.getAttribute('data-action');
-if(a==='rxt-preset'){applyPreset(el.getAttribute('data-preset'))}
-else if(a==='rxt-sample'){testEl.value=SAMPLE;runTest();updateHash();toast('Sample loaded')}
-else if(a==='rxt-clear'){testEl.value='';runTest();updateHash();toast('Cleared')}
-else if(a==='rxt-share'){updateHash();var url=window.location.href.split('#')[0]+'#'+encodeState();copyText(url,'Share link copied!')}
-else if(a==='rxt-copy-pattern'){copyText(patternEl.value||'','Pattern copied!')}
-else if(a==='rxt-copy-all'){
-var rows=groupsBody._cache||[];
-if(!rows.length){toast('No matches to copy');return}
-copyText(rows.map(function(r){return r.full}).join('\n'),'All matches copied!')}
-else if(a==='rxt-copy-match'){
-var rows2=groupsBody._cache||[];
-var idx=parseInt(el.getAttribute('data-index'),10);
-if(isNaN(idx)||idx<0||idx>=rows2.length){toast('Nothing to copy');return}
-copyText(rows2[idx].full,'Match '+(idx+1)+' copied!')}});
-patternEl.addEventListener('input',function(){runTest()});
-testEl.addEventListener('input',function(){runTest()});
-testEl.addEventListener('scroll',function(){gutterEl.scrollTop=testEl.scrollTop});
-document.getElementById('rxtFlagsWrap').addEventListener('change',function(e){
-var box=e.target.closest?e.target.closest('input[data-flag]'):null;
-if(box){var lab=box.closest('.rxt-flag');if(lab)lab.classList.toggle('on',box.checked)}
-runTest()});
-var hashT=null;
-patternEl.addEventListener('input',function(){clearTimeout(hashT);hashT=setTimeout(updateHash,800)});
-testEl.addEventListener('input',function(){clearTimeout(hashT);hashT=setTimeout(updateHash,800)});
-function init(){if(!restoreFromHash()){setFlags(getFlags());runTest()}}
-init();
-
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
 
   return {
-    init: function() {
-      if (typeof calc === 'function') calc();
-      else if (typeof generate === 'function') generate();
-      else if (typeof gen === 'function') gen();
-      else if (typeof render === 'function') render();
-      else if (typeof update === 'function') update();
-      else if (typeof calculate === 'function') calculate();
-      else if (typeof build === 'function') build();
+    mounted: false,
+    pattern: '(\\w+)@(\\w+\\.\\w+)',
+    testText: SAMPLE,
+    flags: { g: true, i: false, m: true, s: false, u: false },
+    toastMsg: '',
+    toastVisible: false,
+    toastTimer: null,
+    hashTimer: null,
+
+    get flagsStr() {
+      return ['g', 'i', 'm', 's', 'u'].filter(f => this.flags[f]).join('');
+    },
+
+    get lineCount() {
+      return String(this.testText || '').split('\n').length;
+    },
+
+    get gutterText() {
+      const n = this.lineCount;
+      const arr = [];
+      for (let i = 1; i <= n; i++) arr.push(i);
+      return arr.join('\n');
+    },
+
+    get evalResult() {
+      const t0 = performance.now();
+      const text = String(this.testText || '');
+      const pat = String(this.pattern || '');
+      const flags = this.flagsStr;
+
+      if (pat === '') {
+        return { html: escapeHtml(text) || '&nbsp;', matches: [], groupCount: 0, timeStr: '0ms', errorMsg: '', errorPos: -1 };
+      }
+
+      let re;
+      try {
+        re = new RegExp(pat, flags);
+      } catch (e) {
+        const em = e.message || String(e);
+        const m = /position\s+(\d+)/i.exec(em);
+        const col = m ? parseInt(m[1], 10) : -1;
+        return { html: escapeHtml(text) || '&nbsp;', matches: [], groupCount: 0, timeStr: '0ms', errorMsg: em, errorPos: col };
+      }
+
+      const global = flags.indexOf('g') > -1;
+      const matches = [];
+      let html = '';
+      let lastIdx = 0;
+      let count = 0;
+
+      if (global) {
+        re.lastIndex = 0;
+        let mt;
+        let guard = 0;
+        while ((mt = re.exec(text)) !== null) {
+          guard++;
+          if (guard > 2000) break;
+          const groups = Array.prototype.slice.call(mt, 1).map(g => (g === undefined ? '(undefined)' : String(g)));
+          matches.push({ full: mt[0], index: mt.index, groups, groupsText: groups.length ? groups.join(' | ') : '' });
+          count++;
+          html += escapeHtml(text.slice(lastIdx, mt.index));
+          const cls = (count % 2 === 0) ? ' class="rxt-alt"' : '';
+          html += '<mark' + cls + '>' + escapeHtml(mt[0] || '') + '</mark>';
+          lastIdx = mt.index + (mt[0].length || 0);
+          if (mt[0] === '') re.lastIndex++;
+          if (mt.index === text.length) break;
+        }
+        html += escapeHtml(text.slice(lastIdx));
+      } else {
+        const single = re.exec(text);
+        if (single) {
+          const groups = Array.prototype.slice.call(single, 1).map(g => (g === undefined ? '(undefined)' : String(g)));
+          matches.push({ full: single[0], index: single.index, groups, groupsText: groups.length ? groups.join(' | ') : '' });
+          html += escapeHtml(text.slice(0, single.index));
+          html += '<mark>' + escapeHtml(single[0] || '') + '</mark>';
+          html += escapeHtml(text.slice(single.index + single[0].length));
+        } else {
+          html = escapeHtml(text);
+        }
+      }
+
+      const dt = Math.max(0, performance.now() - t0);
+      return {
+        html: html === '' ? '&nbsp;' : html,
+        matches,
+        groupCount: matches.length ? matches[0].groups.length : 0,
+        timeStr: (dt < 1 ? dt.toFixed(2) : Math.round(dt)) + 'ms',
+        errorMsg: '',
+        errorPos: -1
+      };
+    },
+
+    toast(m) {
+      this.toastMsg = m;
+      this.toastVisible = true;
+      if (this.toastTimer) clearTimeout(this.toastTimer);
+      this.toastTimer = setTimeout(() => { this.toastVisible = false; }, 2200);
+    },
+
+    setFlags(f) {
+      const clean = String(f || '').replace(/[^gimsu]/g, '');
+      this.flags = {
+        g: clean.indexOf('g') > -1,
+        i: clean.indexOf('i') > -1,
+        m: clean.indexOf('m') > -1,
+        s: clean.indexOf('s') > -1,
+        u: clean.indexOf('u') > -1
+      };
+    },
+
+    copyText(v, msg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(v).then(
+          () => { this.toast(msg); },
+          () => { this.toast('Copy failed'); }
+        );
+      } else {
+        this.toast('Copy failed');
+      }
+    },
+
+    applyPreset(name) {
+      const p = PRESETS[name];
+      if (!p) return;
+      this.pattern = p.pattern;
+      this.setFlags(p.flags);
+      this.updateHash();
+      this.toast('Preset applied: ' + name);
+    },
+
+    loadSample() {
+      this.testText = SAMPLE;
+      this.updateHash();
+      this.toast('Sample loaded');
+    },
+
+    clearTest() {
+      this.testText = '';
+      this.updateHash();
+      this.toast('Cleared');
+    },
+
+    copyPattern() {
+      this.copyText(this.pattern || '', 'Pattern copied!');
+    },
+
+    copyAllMatches() {
+      const rows = this.evalResult.matches;
+      if (!rows.length) { this.toast('No matches to copy'); return; }
+      this.copyText(rows.map(r => r.full).join('\n'), 'All matches copied!');
+    },
+
+    copyMatch(idx) {
+      const rows = this.evalResult.matches;
+      if (idx < 0 || idx >= rows.length) { this.toast('Nothing to copy'); return; }
+      this.copyText(rows[idx].full, 'Match ' + (idx + 1) + ' copied!');
+    },
+
+    encodeState() {
+      const payload = { p: this.pattern, f: this.flagsStr, t: this.testText };
+      return btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+    },
+
+    updateHash() {
+      try { window.location.hash = this.encodeState(); } catch (e) {}
+    },
+
+    scheduleHash() {
+      if (this.hashTimer) clearTimeout(this.hashTimer);
+      this.hashTimer = setTimeout(() => { this.updateHash(); }, 800);
+    },
+
+    shareLink() {
+      this.updateHash();
+      const url = window.location.href.split('#')[0] + '#' + this.encodeState();
+      this.copyText(url, 'Share link copied!');
+    },
+
+    restoreFromHash() {
+      const h = window.location.hash.slice(1);
+      if (!h) return false;
+      try {
+        const json = decodeURIComponent(escape(atob(h)));
+        const o = JSON.parse(json);
+        if (typeof o.p !== 'string' || typeof o.f !== 'string' || typeof o.t !== 'string') return false;
+        this.pattern = o.p.slice(0, 500);
+        this.testText = o.t.slice(0, 20000);
+        this.setFlags(o.f);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    },
+
+    init() {
+      this.mounted = true;
+      this.restoreFromHash();
     }
   };
 };

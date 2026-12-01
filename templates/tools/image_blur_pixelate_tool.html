@@ -3,27 +3,29 @@
 
 {% block content %}
 {{ tool_hero_section("eye-off", "Privacy Editor", "IMAGE BLUR", "& PIXELATE", seo_data.description if seo_data else "Blur or pixelate faces, license plates, emails, and sensitive details in photos locally before sharing online.") }}
-<div x-data="imageBlurPixelateTool()" class="flex flex-col lg:flex-row gap-6 reveal" style="animation-delay:0.2s">
+<div x-data="imageBlurPixelateTool()" @mouseup.window="onMouseUp($event)" class="flex flex-col lg:flex-row gap-6 reveal" style="animation-delay:0.2s">
+  <canvas x-ref="tmpCanvas" class="hidden" aria-hidden="true"></canvas>
+  <a x-ref="dlLink" style="display:none" aria-hidden="true"></a>
   <div class="lg:w-4/12">
     <div class="feature-card p-6 md:p-8">
       <h2 class="text-xl font-black mb-6 tracking-tight flex items-center gap-3">{{ lucide_icon("sliders-horizontal","w-5 h-5",20) | safe }} Tools</h2>
       <div class="flex flex-col gap-5">
-        <div><label class="text-xs font-semibold text-base-content/70" for="imgFile">Photo</label><input type="file" id="imgFile" accept="image/*" class="file-input w-full file-input-bordered rounded-xl" aria-label="Upload photo"></div>
+        <div><label class="text-xs font-semibold text-base-content/70" for="imgFile">Photo</label><input type="file" id="imgFile" x-ref="imgFile" @change="onFileChange($event)" accept="image/*" class="file-input w-full file-input-bordered rounded-xl" aria-label="Upload photo"></div>
         <div>
           <span class="text-xs font-semibold text-base-content/70">Mode</span>
           <div class="flex gap-2" role="group" aria-label="Redaction mode">
-            <button type="button" id="modeBlur" class="btn btn-cal-primary btn-sm flex-1 py-2 text-xs font-bold uppercase rounded-xl">Blur</button>
-            <button type="button" id="modePixel" class="btn btn-ghost btn-sm flex-1 py-2 text-xs font-bold uppercase rounded-xl">Pixelate</button>
-            <button type="button" id="modeBox" class="btn btn-ghost btn-sm flex-1 py-2 text-xs font-bold uppercase rounded-xl">Box</button>
+            <button type="button" id="modeBlur" class="btn btn-sm flex-1 py-2 text-xs font-bold uppercase rounded-xl" :class="mode === 'blur' ? 'btn-cal-primary' : 'btn-ghost'" @click="mode = 'blur'">Blur</button>
+            <button type="button" id="modePixel" class="btn btn-sm flex-1 py-2 text-xs font-bold uppercase rounded-xl" :class="mode === 'pixel' ? 'btn-cal-primary' : 'btn-ghost'" @click="mode = 'pixel'">Pixelate</button>
+            <button type="button" id="modeBox" class="btn btn-sm flex-1 py-2 text-xs font-bold uppercase rounded-xl" :class="mode === 'box' ? 'btn-cal-primary' : 'btn-ghost'" @click="mode = 'box'">Box</button>
           </div>
         </div>
-        <div><label class="text-xs font-semibold text-base-content/70" for="brushSize">Brush size: <output id="brushVal" for="brushSize">60px</output></label><input aria-label="Brush size" type="range" id="brushSize" class="range range range-sm range-neutral w-full" min="10" max="200" value="60"></div>
-        <div><label class="text-xs font-semibold text-base-content/70" for="strength">Strength: <output id="strengthVal" for="strength">12</output></label><input aria-label="Blur strength" type="range" id="strength" class="range range range-sm range-neutral w-full" min="2" max="40" value="12"></div>
+        <div><label class="text-xs font-semibold text-base-content/70" for="brushSize">Brush size: <output id="brushVal" for="brushSize" x-text="brushSize + 'px'">60px</output></label><input aria-label="Brush size" type="range" id="brushSize" x-model.number="brushSize" class="range range range-sm range-neutral w-full" min="10" max="200"></div>
+        <div><label class="text-xs font-semibold text-base-content/70" for="strength">Strength: <output id="strengthVal" for="strength" x-text="strength">12</output></label><input aria-label="Blur strength" type="range" id="strength" x-model.number="strength" class="range range range-sm range-neutral w-full" min="2" max="40"></div>
         <div class="flex gap-2">
-          <button type="button" id="undoBtn" class="btn btn-ghost btn-sm flex-1 py-2 text-xs font-bold uppercase rounded-xl">UNDO</button>
-          <button type="button" id="resetBtn" class="btn btn-ghost btn-sm flex-1 py-2 text-xs font-bold uppercase rounded-xl">RESET</button>
+          <button type="button" id="undoBtn" @click="undo()" class="btn btn-ghost btn-sm flex-1 py-2 text-xs font-bold uppercase rounded-xl">UNDO</button>
+          <button type="button" id="resetBtn" @click="resetCanvas()" class="btn btn-ghost btn-sm flex-1 py-2 text-xs font-bold uppercase rounded-xl">RESET</button>
         </div>
-        <button type="button" id="dlBtn" class="btn btn-cal-primary w-full py-3 font-bold tracking-widest uppercase text-sm rounded-xl">{{ lucide_icon("download","w-5 h-5",20) | safe }} DOWNLOAD PNG</button>
+        <button type="button" id="dlBtn" @click="download()" class="btn btn-cal-primary w-full py-3 font-bold tracking-widest uppercase text-sm rounded-xl">{{ lucide_icon("download","w-5 h-5",20) | safe }} DOWNLOAD PNG</button>
         <p class="text-xs opacity-60">Paint over faces, plates or text. Box mode: drag a rectangle. Everything stays on your device.</p>
       </div>
     </div>
@@ -31,152 +33,208 @@
   <div class="lg:w-8/12">
     <div class="feature-card p-6 md:p-8">
       <h3 class="text-xl font-black mb-4 tracking-tight flex items-center gap-3">{{ lucide_icon("image","w-5 h-5",20) | safe }} Canvas</h3>
-      <div id="emptyCanvas" class="text-center opacity-60 py-16 text-sm font-semibold">Upload a photo to start redacting.</div>
-      <canvas id="cv" class="hidden w-full rounded-xl border border-base-300" style="touch-action:none;cursor:crosshair"></canvas>
+      <div id="emptyCanvas" x-show="!loaded" class="text-center opacity-60 py-16 text-sm font-semibold">Upload a photo to start redacting.</div>
+      <canvas id="cv" x-ref="cv" x-show="loaded" class="w-full rounded-xl border border-base-300" style="display:none;touch-action:none;cursor:crosshair"
+              @mousedown="onMouseDown($event)"
+              @mousemove="onMove($event)"
+              @touchstart.prevent="onTouchStart($event)"
+              @touchmove.prevent="onMove($event)"
+              @touchend="onTouchEnd()"></canvas>
     </div>
   </div>
 </div>
 <script nonce="{{ nonce }}">
 window.imageBlurPixelateTool = function() {
-
-var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
-var orig=null,mode='blur',painting=false,undoStack=[],boxStart=null,loaded=false;
-function val(id){return parseInt(document.getElementById(id).value)||0;}
-function pushUndo(){try{undoStack.push(ctx.getImageData(0,0,cv.width,cv.height));if(undoStack.length>20)undoStack.shift();}catch(e){}}
-function setMode(m){
-  mode=m;
-  [['modeBlur','blur'],['modePixel','pixel'],['modeBox','box']].forEach(function(p){
-    var el=document.getElementById(p[0]);
-    el.classList.toggle('btn-cal-primary',p[1]===m);
-    el.classList.toggle('btn-ghost',p[1]!==m);
-  });
-}
-function pos(e){
-  var r=cv.getBoundingClientRect();
-  var cx=(e.touches&&e.touches[0])?e.touches[0].clientX:e.clientX;
-  var cy=(e.touches&&e.touches[0])?e.touches[0].clientY:e.clientY;
-  return {x:(cx-r.left)*(cv.width/r.width),y:(cy-r.top)*(cv.height/r.height)};
-}
-function blurRegion(rx,ry,rw,rh,clipFn){
-  var s=val('strength'),pad=s*3;
-  var x0=Math.max(0,Math.floor(rx-pad)),y0=Math.max(0,Math.floor(ry-pad));
-  var x1=Math.min(cv.width,Math.ceil(rx+rw+pad)),y1=Math.min(cv.height,Math.ceil(ry+rh+pad));
-  var w=x1-x0,h=y1-y0;
-  if(w<2||h<2)return;
-  pushUndo();
-  var tmp=document.createElement('canvas');tmp.width=w;tmp.height=h;
-  var tctx=tmp.getContext('2d');
-  tctx.filter='blur('+s+'px)';
-  tctx.drawImage(cv,x0,y0,w,h,0,0,w,h);
-  ctx.save();clipFn();
-  ctx.drawImage(tmp,0,0,w,h,x0,y0,w,h);
-  ctx.restore();
-}
-function pixelRegion(rx,ry,rw,rh,clipFn){
-  var s=val('strength');
-  var cell=Math.max(4,Math.round(s/1.2));
-  var x0=Math.max(0,Math.floor(rx)),y0=Math.max(0,Math.floor(ry));
-  var x1=Math.min(cv.width,Math.ceil(rx+rw)),y1=Math.min(cv.height,Math.ceil(ry+rh));
-  var w=x1-x0,h=y1-y0;
-  if(w<2||h<2)return;
-  pushUndo();
-  var tmp=document.createElement('canvas');
-  tmp.width=Math.max(1,Math.ceil(w/cell));tmp.height=Math.max(1,Math.ceil(h/cell));
-  var tctx=tmp.getContext('2d');
-  tctx.drawImage(cv,x0,y0,w,h,0,0,tmp.width,tmp.height);
-  ctx.save();clipFn();
-  ctx.imageSmoothingEnabled=false;
-  ctx.drawImage(tmp,0,0,tmp.width,tmp.height,x0,y0,w,h);
-  ctx.imageSmoothingEnabled=true;
-  ctx.restore();
-}
-function circleClip(x,y,r){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.clip();}
-function rectClip(x,y,w,h){ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();}
-function applyBrush(x,y,r){
-  if(mode==='pixel')pixelRegion(x-r,y-r,r*2,r*2,function(){circleClip(x,y,r);});
-  else blurRegion(x-r,y-r,r*2,r*2,function(){circleClip(x,y,r);});
-}
-function applyBox(x0,y0,x1,y1){
-  var rx=Math.min(x0,x1),ry=Math.min(y0,y1),rw=Math.abs(x1-x0),rh=Math.abs(y1-y0);
-  if(rw<4||rh<4)return;
-  if(mode==='pixel')pixelRegion(rx,ry,rw,rh,function(){rectClip(rx,ry,rw,rh);});
-  else blurRegion(rx,ry,rw,rh,function(){rectClip(rx,ry,rw,rh);});
-}
-function paint(e){
-  if(!loaded||!painting)return;
-  if(e.cancelable)e.preventDefault();
-  var p=pos(e),r=val('brushSize')*(cv.width/cv.getBoundingClientRect().width);
-  if(mode==='box')return;
-  applyBrush(p.x,p.y,r);
-}
-var _initialized = false;
-function _initTool(){
-  if (_initialized) return;
-  _initialized = true;
-  document.getElementById('modeBlur').addEventListener('click',function(){setMode('blur');});
-  document.getElementById('modePixel').addEventListener('click',function(){setMode('pixel');});
-  document.getElementById('modeBox').addEventListener('click',function(){setMode('box');});
-  document.getElementById('brushSize').addEventListener('input',function(){document.getElementById('brushVal').textContent=this.value+'px';});
-  document.getElementById('strength').addEventListener('input',function(){document.getElementById('strengthVal').textContent=this.value;});
-  document.getElementById('imgFile').addEventListener('change',function(e){
-    var f=e.target.files[0];if(!f)return;
-    var r=new FileReader();
-    r.onload=function(){
-      var img=new Image();
-      img.onload=function(){
-        var max=1400,sc=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));
-        cv.width=Math.round(img.naturalWidth*sc);cv.height=Math.round(img.naturalHeight*sc);
-        ctx.drawImage(img,0,0,cv.width,cv.height);
-        orig=ctx.getImageData(0,0,cv.width,cv.height);
-        undoStack=[];
-        loaded=true;
-        cv.classList.remove('hidden');
-        document.getElementById('emptyCanvas').style.display='none';
-      };
-      img.src=r.result;
-    };
-    r.readAsDataURL(f);
-  });
-  cv.addEventListener('mousedown',function(e){if(!loaded)return;painting=true;var p=pos(e);boxStart=p;if(mode!=='box')applyBrush(p.x,p.y,val('brushSize')*(cv.width/cv.getBoundingClientRect().width));});
-  cv.addEventListener('mousemove',paint);
-  document.addEventListener('mouseup',function(e){
-    if(!painting)return;painting=false;
-    if(mode==='box'&&boxStart&&loaded){var p=pos(e);applyBox(boxStart.x,boxStart.y,p.x,p.y);}
-    boxStart=null;
-  });
-  cv.addEventListener('touchstart',function(e){if(!loaded)return;painting=true;paint(e);},{passive:false});
-  cv.addEventListener('touchmove',paint,{passive:false});
-  cv.addEventListener('touchend',function(){painting=false;});
-  document.getElementById('undoBtn').addEventListener('click',function(){
-    if(undoStack.length){ctx.putImageData(undoStack.pop(),0,0);}
-  });
-  document.getElementById('resetBtn').addEventListener('click',function(){
-    if(orig){ctx.putImageData(orig,0,0);undoStack=[];}
-  });
-  document.getElementById('dlBtn').addEventListener('click',function(){
-    if(!loaded)return;
-    var a=document.createElement('a');
-    a.href=cv.toDataURL('image/png');a.download='redacted.png';
-    document.body.appendChild(a);a.click();a.remove();
-  });
-}
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', _initTool);
-} else {
-  _initTool();
-}
-
+  let orig = null;
+  let painting = false;
+  let undoStack = [];
+  let boxStart = null;
 
   return {
-    init: function() {
-      if (typeof _initTool === 'function') _initTool();
-      if (typeof calc === 'function') calc();
-      else if (typeof generate === 'function') generate();
-      else if (typeof gen === 'function') gen();
-      else if (typeof render === 'function') render();
-      else if (typeof update === 'function') update();
-      else if (typeof calculate === 'function') calculate();
-      else if (typeof build === 'function') build();
+    mode: "blur",
+    brushSize: 60,
+    strength: 12,
+    loaded: false,
+
+    pushUndo() {
+      const cv = this.$refs.cv;
+      if (!cv) return;
+      const ctx = cv.getContext("2d");
+      try {
+        undoStack.push(ctx.getImageData(0, 0, cv.width, cv.height));
+        if (undoStack.length > 20) undoStack.shift();
+      } catch (e) {}
+    },
+
+    pos(e) {
+      const cv = this.$refs.cv;
+      const r = cv.getBoundingClientRect();
+      const cx = (e.touches && e.touches[0]) ? e.touches[0].clientX : e.clientX;
+      const cy = (e.touches && e.touches[0]) ? e.touches[0].clientY : e.clientY;
+      return {
+        x: (cx - r.left) * (cv.width / (r.width || 1)),
+        y: (cy - r.top) * (cv.height / (r.height || 1))
+      };
+    },
+
+    blurRegion(rx, ry, rw, rh, clipFn) {
+      const cv = this.$refs.cv;
+      const tmp = this.$refs.tmpCanvas;
+      if (!cv || !tmp) return;
+      const ctx = cv.getContext("2d");
+      const s = Number(this.strength) || 12;
+      const pad = s * 3;
+      const x0 = Math.max(0, Math.floor(rx - pad));
+      const y0 = Math.max(0, Math.floor(ry - pad));
+      const x1 = Math.min(cv.width, Math.ceil(rx + rw + pad));
+      const y1 = Math.min(cv.height, Math.ceil(ry + rh + pad));
+      const w = x1 - x0;
+      const h = y1 - y0;
+      if (w < 2 || h < 2) return;
+      this.pushUndo();
+      tmp.width = w;
+      tmp.height = h;
+      const tctx = tmp.getContext("2d");
+      tctx.filter = "blur(" + s + "px)";
+      tctx.drawImage(cv, x0, y0, w, h, 0, 0, w, h);
+      tctx.filter = "none";
+      ctx.save();
+      clipFn(ctx);
+      ctx.drawImage(tmp, 0, 0, w, h, x0, y0, w, h);
+      ctx.restore();
+    },
+
+    pixelRegion(rx, ry, rw, rh, clipFn) {
+      const cv = this.$refs.cv;
+      const tmp = this.$refs.tmpCanvas;
+      if (!cv || !tmp) return;
+      const ctx = cv.getContext("2d");
+      const s = Number(this.strength) || 12;
+      const cell = Math.max(4, Math.round(s / 1.2));
+      const x0 = Math.max(0, Math.floor(rx));
+      const y0 = Math.max(0, Math.floor(ry));
+      const x1 = Math.min(cv.width, Math.ceil(rx + rw));
+      const y1 = Math.min(cv.height, Math.ceil(ry + rh));
+      const w = x1 - x0;
+      const h = y1 - y0;
+      if (w < 2 || h < 2) return;
+      this.pushUndo();
+      tmp.width = Math.max(1, Math.ceil(w / cell));
+      tmp.height = Math.max(1, Math.ceil(h / cell));
+      const tctx = tmp.getContext("2d");
+      tctx.drawImage(cv, x0, y0, w, h, 0, 0, tmp.width, tmp.height);
+      ctx.save();
+      clipFn(ctx);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(tmp, 0, 0, tmp.width, tmp.height, x0, y0, w, h);
+      ctx.imageSmoothingEnabled = true;
+      ctx.restore();
+    },
+
+    applyBrush(x, y, r) {
+      const clip = (ctx) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.clip(); };
+      if (this.mode === "pixel") this.pixelRegion(x - r, y - r, r * 2, r * 2, clip);
+      else this.blurRegion(x - r, y - r, r * 2, r * 2, clip);
+    },
+
+    applyBox(x0, y0, x1, y1) {
+      const rx = Math.min(x0, x1);
+      const ry = Math.min(y0, y1);
+      const rw = Math.abs(x1 - x0);
+      const rh = Math.abs(y1 - y0);
+      if (rw < 4 || rh < 4) return;
+      const clip = (ctx) => { ctx.beginPath(); ctx.rect(rx, ry, rw, rh); ctx.clip(); };
+      if (this.mode === "pixel") this.pixelRegion(rx, ry, rw, rh, clip);
+      else this.blurRegion(rx, ry, rw, rh, clip);
+    },
+
+    onFileChange(e) {
+      const f = e.target && e.target.files && e.target.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          this.loaded = true;
+          this.$nextTick(() => {
+            const cv = this.$refs.cv;
+            const ctx = cv.getContext("2d");
+            const max = 1400;
+            const sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+            cv.width = Math.round(img.naturalWidth * sc);
+            cv.height = Math.round(img.naturalHeight * sc);
+            ctx.drawImage(img, 0, 0, cv.width, cv.height);
+            orig = ctx.getImageData(0, 0, cv.width, cv.height);
+            undoStack = [];
+          });
+        };
+        img.src = r.result;
+      };
+      r.readAsDataURL(f);
+    },
+
+    onMouseDown(e) {
+      if (!this.loaded) return;
+      painting = true;
+      const p = this.pos(e);
+      boxStart = p;
+      if (this.mode !== "box") {
+        const cv = this.$refs.cv;
+        const r = Number(this.brushSize) * (cv.width / (cv.getBoundingClientRect().width || 1));
+        this.applyBrush(p.x, p.y, r);
+      }
+    },
+
+    onTouchStart(e) {
+      if (!this.loaded) return;
+      painting = true;
+      this.onMove(e);
+    },
+
+    onMove(e) {
+      if (!this.loaded || !painting || this.mode === "box") return;
+      const cv = this.$refs.cv;
+      const p = this.pos(e);
+      const r = Number(this.brushSize) * (cv.width / (cv.getBoundingClientRect().width || 1));
+      this.applyBrush(p.x, p.y, r);
+    },
+
+    onMouseUp(e) {
+      if (!painting) return;
+      painting = false;
+      if (this.mode === "box" && boxStart && this.loaded) {
+        const p = this.pos(e);
+        this.applyBox(boxStart.x, boxStart.y, p.x, p.y);
+      }
+      boxStart = null;
+    },
+
+    onTouchEnd() {
+      painting = false;
+      boxStart = null;
+    },
+
+    undo() {
+      const cv = this.$refs.cv;
+      if (cv && undoStack.length) {
+        cv.getContext("2d").putImageData(undoStack.pop(), 0, 0);
+      }
+    },
+
+    resetCanvas() {
+      const cv = this.$refs.cv;
+      if (cv && orig) {
+        cv.getContext("2d").putImageData(orig, 0, 0);
+        undoStack = [];
+      }
+    },
+
+    download() {
+      const cv = this.$refs.cv;
+      if (!this.loaded || !cv || !this.$refs.dlLink) return;
+      this.$refs.dlLink.href = cv.toDataURL("image/png");
+      this.$refs.dlLink.download = "redacted.png";
+      this.$refs.dlLink.click();
     }
   };
 };

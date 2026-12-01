@@ -64,39 +64,71 @@
   <div class="lg:w-5/12">
     <div class="uc-card">
       <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("layers","w-4 h-4",16) | safe }} Category</h2>
-      <div class="uc-cat-grid mb-4" id="ucCats" role="tablist" aria-label="Unit categories"></div>
+      <div class="uc-cat-grid mb-4" id="ucCats" role="tablist" aria-label="Unit categories">
+        <template x-for="k in catKeys" :key="k">
+          <button type="button" :class="{ 'on': curCat === k }" role="tab" :aria-selected="curCat === k ? 'true' : 'false'" @click="switchCat(k)" x-text="catLabel(k)"></button>
+        </template>
+      </div>
       <div class="grid grid-cols-2 gap-3 mb-3">
-        <div><label class="uc-label" for="ucFrom">From</label><select id="ucFrom" class="uc-select" aria-label="From unit"></select></div>
-        <div><label class="uc-label" for="ucTo">To</label><select id="ucTo" class="uc-select" aria-label="To unit"></select></div>
+        <div>
+          <label class="uc-label" for="ucFrom">From</label>
+          <select id="ucFrom" x-model="curFrom" @change="recordHistory()" class="uc-select" aria-label="From unit">
+            <template x-for="u in currentUnits" :key="curCat + '-' + u.k">
+              <option :value="u.k" :selected="u.k === curFrom" x-text="u.l"></option>
+            </template>
+          </select>
+        </div>
+        <div>
+          <label class="uc-label" for="ucTo">To</label>
+          <select id="ucTo" x-model="curTo" @change="recordHistory()" class="uc-select" aria-label="To unit">
+            <template x-for="u in currentUnits" :key="curCat + '-to-' + u.k">
+              <option :value="u.k" :selected="u.k === curTo" x-text="u.l"></option>
+            </template>
+          </select>
+        </div>
       </div>
       <div class="flex items-center gap-2 mb-2">
         <label class="uc-label" for="ucVal" style="margin-bottom:0">Value</label>
         <button type="button" id="ucSwapBtn" @click="swap()" class="uc-sec" aria-label="Swap units" style="margin-left:auto">{{ lucide_icon("arrow-left-right","w-3 h-3",12) | safe }} Swap</button>
       </div>
-      <input type="text" id="ucVal" x-model.number="val" @input="renderResult()" class="uc-input mb-3" value="1" inputmode="decimal" autocomplete="off">
+      <input type="text" id="ucVal" x-model="val" @change="recordHistory()" class="uc-input mb-3" inputmode="decimal" autocomplete="off">
       <div class="flex items-center gap-3 mb-3">
         <div class="uc-prec flex-1">
           <span class="uc-label" style="margin-bottom:0;font-size:11px">Precision</span>
-          <input type="range" id="ucPrec" x-model.number="precision" @input="renderResult()" min="0" max="10" value="6" aria-label="Decimal precision">
-          <span class="pv" id="ucPrecVal">6</span>
+          <input type="range" id="ucPrec" x-model.number="precision" min="0" max="10" aria-label="Decimal precision">
+          <span class="pv" id="ucPrecVal" x-text="precision">6</span>
         </div>
       </div>
       <div class="uc-result mb-3" id="ucResult">
-        <div class="rv" id="ucResVal">—</div>
-        <div class="rl" id="ucResLabel">Enter a value</div>
-        <div class="rf" id="ucResFormula"></div>
+        <div class="rv" id="ucResVal" x-text="formattedResult">—</div>
+        <div class="rl" id="ucResLabel" x-text="toUnitLabel">Enter a value</div>
+        <div class="rf" id="ucResFormula" x-text="formulaText"></div>
       </div>
       <div class="flex items-center gap-2 flex-wrap">
         <button type="button" id="ucCopyBtn" @click="copy()" class="uc-sec" aria-label="Copy result">{{ lucide_icon("copy","w-3 h-3",12) | safe }} Copy</button>
-        <button type="button" id="ucViewToggle" class="uc-toggle" aria-expanded="false" aria-controls="ucBatchWrap" aria-label="Toggle batch view">{{ lucide_icon("grid","w-3 h-3",12) | safe }} All Units</button>
+        <button type="button" id="ucViewToggle" class="uc-toggle" :class="{ 'on': showBatch }" :aria-expanded="showBatch ? 'true' : 'false'" aria-controls="ucBatchWrap" aria-label="Toggle batch view" @click="showBatch = !showBatch">{{ lucide_icon("grid","w-3 h-3",12) | safe }} All Units</button>
       </div>
-      <div id="ucBatchWrap" hidden class="mt-3">
-        <div class="uc-batch" id="ucBatch"></div>
+      <div id="ucBatchWrap" x-show="showBatch" class="mt-3" style="display:none">
+        <div class="uc-batch" id="ucBatch">
+          <template x-for="item in batchRows" :key="item.k">
+            <div class="uc-batch-item" :class="{ 'on': item.isCurrent }">
+              <div>
+                <div class="bl" x-text="item.label"></div>
+                <div class="bv font-mono" x-text="item.val"></div>
+              </div>
+              <button type="button" class="bcp" @click="copyVal(item.val)">Copy</button>
+            </div>
+          </template>
+        </div>
       </div>
     </div>
     <div class="uc-card mt-6">
       <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("zap","w-4 h-4",16) | safe }} Common Conversions</h2>
-      <div class="uc-common" id="ucCommon"></div>
+      <div class="uc-common" id="ucCommon">
+        <template x-for="(c, idx) in commonList" :key="curCat + '-c-' + idx">
+          <button type="button" @click="applyCommon(c)" x-text="c[0]"></button>
+        </template>
+      </div>
     </div>
   </div>
   <div class="lg:w-7/12">
@@ -104,232 +136,213 @@
       <div class="flex items-center justify-between mb-3">
         <h2 class="text-sm font-black uppercase tracking-widest flex items-center gap-2">{{ lucide_icon("history","w-4 h-4",16) | safe }} History</h2>
         <div class="flex items-center gap-2">
-          <button type="button" id="ucHiToggle" class="uc-toggle" aria-expanded="false" aria-controls="ucHiWrap">History <span id="ucHiCount"></span></button>
-          <button type="button" id="ucHiClear" class="uc-sec" aria-label="Clear history" hidden>{{ lucide_icon("trash-2","w-3 h-3",12) | safe }}</button>
+          <button type="button" id="ucHiToggle" class="uc-toggle" :class="{ 'on': showHistory }" :aria-expanded="showHistory ? 'true' : 'false'" aria-controls="ucHiWrap" @click="showHistory = !showHistory">History <span id="ucHiCount" x-text="history.length ? '(' + history.length + ')' : ''"></span></button>
+          <button type="button" id="ucHiClear" x-show="history.length > 0" @click="clearHistory()" class="uc-sec" aria-label="Clear history" style="display:none">{{ lucide_icon("trash-2","w-3 h-3",12) | safe }}</button>
         </div>
       </div>
-      <div id="ucHiWrap" hidden>
-        <div id="ucHiList" class="uc-hist"></div>
+      <div id="ucHiWrap" x-show="showHistory" style="display:none">
+        <div id="ucHiList" class="uc-hist">
+          <template x-if="!history.length">
+            <div class="uc-empty">No conversion history yet.</div>
+          </template>
+          <template x-for="(h, idx) in history" :key="idx">
+            <button type="button" class="uc-hist-item" @click="restoreHistory(h)">
+              <span x-text="h.val + ' ' + h.from + ' \u2192 ' + h.res + ' ' + h.to"></span>
+              <span class="uc-cat-badge" x-text="catLabel(h.cat)"></span>
+            </button>
+          </template>
+        </div>
       </div>
     </div>
   </div>
+  <div id="ucToast" class="uc-toast" :class="{ 'show': toastVisible }" role="status" aria-live="polite" x-text="toastMsg"></div>
 </div>
-<div id="ucToast" class="uc-toast" role="status" aria-live="polite"></div>
 <script nonce="{{ nonce }}">
 window.unitConverter = function() {
-  var curCat = 'length', curFrom = 'meter', curTo = 'kilometer', precision = 6;
-  var history = [];
-  try {
-    var h = JSON.parse(localStorage.getItem('sb_uc1') || '[]');
-    if (Array.isArray(h)) history = h;
-  } catch(e) {}
-
-  var DATA = {
-    length:{base:'meter',units:[{k:'meter',l:'Meter',f:1},{k:'kilometer',l:'Kilometer',f:0.001},{k:'centimeter',l:'Centimeter',f:100},{k:'millimeter',l:'Millimeter',f:1000},{k:'micrometer',l:'Micrometer',f:1e6},{k:'nanometer',l:'Nanometer',f:1e9},{k:'mile',l:'Mile',f:0.000621371},{k:'yard',l:'Yard',f:1.09361},{k:'foot',l:'Foot',f:3.28084},{k:'inch',l:'Inch',f:39.3701},{k:'nautical-mile',l:'Nautical Mile',f:0.000539957}],common:[['1 inch to cm','1','inch','centimeter'],['1 foot to meter','1','foot','meter'],['1 mile to km','1','mile','kilometer'],['1 meter to feet','1','meter','foot']]},
-    mass:{base:'kilogram',units:[{k:'kilogram',l:'Kilogram',f:1},{k:'gram',l:'Gram',f:1000},{k:'milligram',l:'Milligram',f:1e6},{k:'microgram',l:'Microgram',f:1e9},{k:'ton',l:'Metric Ton',f:0.001},{k:'pound',l:'Pound',f:2.20462},{k:'ounce',l:'Ounce',f:35.274},{k:'stone',l:'Stone',f:0.157473},{k:'grain',l:'Grain',f:15432.4},{k:'carat',l:'Carat',f:5000}],common:[['1 kg to lbs','1','kilogram','pound'],['1 lb to kg','1','pound','kilogram'],['1 oz to g','1','ounce','gram'],['1 stone to kg','1','stone','kilogram']]},
-    volume:{base:'liter',units:[{k:'liter',l:'Liter',f:1},{k:'milliliter',l:'Milliliter',f:1000},{k:'gallon-us',l:'Gallon (US)',f:0.264172},{k:'quart-us',l:'Quart (US)',f:1.05669},{k:'pint-us',l:'Pint (US)',f:2.11338},{k:'cup-us',l:'Cup (US)',f:4.16667},{k:'fluid-ounce-us',l:'Fluid Ounce (US)',f:33.814},{k:'tablespoon-us',l:'Tablespoon',f:67.628},{k:'teaspoon-us',l:'Teaspoon',f:202.884},{k:'cubic-meter',l:'Cubic Meter',f:0.001},{k:'cubic-foot',l:'Cubic Foot',f:0.0353147},{k:'cubic-inch',l:'Cubic Inch',f:61.0237}],common:[['1 L to fl oz','1','liter','fluid-ounce-us'],['1 gallon to L','1','gallon-us','liter'],['1 cup to ml','1','cup-us','milliliter'],['1 tbsp to tsp','1','tablespoon-us','teaspoon-us']]},
-    temperature:{base:'celsius',temp:true,units:[{k:'celsius',l:'Celsius',f:1,o:0},{k:'fahrenheit',l:'Fahrenheit',f:1.8,o:32},{k:'kelvin',l:'Kelvin',f:1,o:273.15},{k:'rankine',l:'Rankine',f:1.8,o:491.67}],common:[['0 °C to °F','0','celsius','fahrenheit'],['100 °C to °F','100','celsius','fahrenheit'],['72 °F to °C','72','fahrenheit','celsius'],['300 K to °C','300','kelvin','celsius']]},
-    area:{base:'square-meter',units:[{k:'square-meter',l:'Square Meter',f:1},{k:'square-kilometer',l:'Square Kilometer',f:1e-6},{k:'square-centimeter',l:'Square Centimeter',f:10000},{k:'square-millimeter',l:'Square Millimeter',f:1e6},{k:'square-mile',l:'Square Mile',f:3.861e-7},{k:'square-yard',l:'Square Yard',f:1.19599},{k:'square-foot',l:'Square Foot',f:10.7639},{k:'square-inch',l:'Square Inch',f:1550},{k:'hectare',l:'Hectare',f:0.0001},{k:'acre',l:'Acre',f:0.000247105}],common:[['1 acre to sq ft','1','acre','square-foot'],['1 hectare to acres','1','hectare','acre'],['1 sq meter to sq ft','1','square-meter','square-foot'],['1 sq km to sq miles','1','square-kilometer','square-mile']]},
-    speed:{base:'mps',units:[{k:'mps',l:'Meters / Second',f:1},{k:'kph',l:'Kilometers / Hour',f:3.6},{k:'mph',l:'Miles / Hour',f:2.23694},{k:'knot',l:'Knot',f:1.94384},{k:'fps',l:'Feet / Second',f:3.28084},{k:'mach',l:'Mach (approx)',f:0.00293858}],common:[['60 mph to kph','60','mph','kph'],['100 kph to mph','100','kph','mph'],['1 knot to mph','1','knot','mph'],['10 m/s to kph','10','mps','kph']]},
-    time:{base:'second',units:[{k:'second',l:'Second',f:1},{k:'millisecond',l:'Millisecond',f:1000},{k:'microsecond',l:'Microsecond',f:1e6},{k:'nanosecond',l:'Nanosecond',f:1e9},{k:'minute',l:'Minute',f:1/60},{k:'hour',l:'Hour',f:1/3600},{k:'day',l:'Day',f:1/86400},{k:'week',l:'Week',f:1/604800},{k:'month',l:'Month (30d)',f:1/2592000},{k:'year',l:'Year (365d)',f:1/31536000}],common:[['1 hour to seconds','1','hour','second'],['1 day to hours','1','day','hour'],['1 week to hours','1','week','hour'],['1 year to days','1','year','day']]},
-    digital:{base:'byte',units:[{k:'bit',l:'Bit',f:8},{k:'byte',l:'Byte',f:1},{k:'kilobyte',l:'Kilobyte (KB)',f:0.001},{k:'kibibyte',l:'Kibibyte (KiB)',f:1/1024},{k:'megabyte',l:'Megabyte (MB)',f:1e-6},{k:'mebibyte',l:'Mebibyte (MiB)',f:1/1048576},{k:'gigabyte',l:'Gigabyte (GB)',f:1e-9},{k:'gibibyte',l:'Gibibyte (GiB)',f:1/1073741824},{k:'terabyte',l:'Terabyte (TB)',f:1e-12},{k:'tebibyte',l:'Tebibyte (TiB)',f:1/1099511627776},{k:'petabyte',l:'Petabyte (PB)',f:1e-15}],common:[['1 GB to MB','1','gigabyte','megabyte'],['1 GiB to MiB','1','gibibyte','mebibyte'],['1 MB to KB','1','megabyte','kilobyte'],['1 TB to GB','1','terabyte','gigabyte']]},
-    pressure:{base:'pascal',units:[{k:'pascal',l:'Pascal',f:1},{k:'kilopascal',l:'Kilopascal',f:0.001},{k:'bar',l:'Bar',f:1e-5},{k:'psi',l:'PSI',f:0.000145038},{k:'atmosphere',l:'Atmosphere (atm)',f:9.86923e-6},{k:'torr',l:'Torr (mmHg)',f:0.00750062}],common:[['1 bar to psi','1','bar','psi'],['1 atm to bar','1','atmosphere','bar'],['1 psi to bar','1','psi','bar'],['100 kPa to bar','100','kilopascal','bar']]},
-    energy:{base:'joule',units:[{k:'joule',l:'Joule',f:1},{k:'kilojoule',l:'Kilojoule',f:0.001},{k:'calorie',l:'Gram Calorie',f:0.239006},{k:'kilocalorie',l:'Kilocalorie (kcal)',f:0.000239006},{k:'watt-hour',l:'Watt-Hour',f:0.000277778},{k:'kilowatt-hour',l:'Kilowatt-Hour (kWh)',f:2.77778e-7},{k:'btu',l:'BTU',f:0.000947817},{k:'foot-pound',l:'Foot-Pound',f:0.737562}],common:[['1 kWh to Joules','1','kilowatt-hour','joule'],['1 kcal to kJ','1','kilocalorie','kilojoule'],['1 BTU to Joules','1','btu','joule'],['1 calorie to Joules','1','calorie','joule']]}
+  const DATA = {
+    length: { base: "meter", units: [{ k: "meter", l: "Meter", f: 1 }, { k: "kilometer", l: "Kilometer", f: 0.001 }, { k: "centimeter", l: "Centimeter", f: 100 }, { k: "millimeter", l: "Millimeter", f: 1000 }, { k: "micrometer", l: "Micrometer", f: 1e6 }, { k: "nanometer", l: "Nanometer", f: 1e9 }, { k: "mile", l: "Mile", f: 0.000621371 }, { k: "yard", l: "Yard", f: 1.09361 }, { k: "foot", l: "Foot", f: 3.28084 }, { k: "inch", l: "Inch", f: 39.3701 }, { k: "nautical-mile", l: "Nautical Mile", f: 0.000539957 }], common: [["1 inch to cm", "1", "inch", "centimeter"], ["1 foot to meter", "1", "foot", "meter"], ["1 mile to km", "1", "mile", "kilometer"], ["1 meter to feet", "1", "meter", "foot"]] },
+    mass: { base: "kilogram", units: [{ k: "kilogram", l: "Kilogram", f: 1 }, { k: "gram", l: "Gram", f: 1000 }, { k: "milligram", l: "Milligram", f: 1e6 }, { k: "microgram", l: "Microgram", f: 1e9 }, { k: "ton", l: "Metric Ton", f: 0.001 }, { k: "pound", l: "Pound", f: 2.20462 }, { k: "ounce", l: "Ounce", f: 35.274 }, { k: "stone", l: "Stone", f: 0.157473 }, { k: "grain", l: "Grain", f: 15432.4 }, { k: "carat", l: "Carat", f: 5000 }], common: [["1 kg to lbs", "1", "kilogram", "pound"], ["1 lb to kg", "1", "pound", "kilogram"], ["1 oz to g", "1", "ounce", "gram"], ["1 stone to kg", "1", "stone", "kilogram"]] },
+    volume: { base: "liter", units: [{ k: "liter", l: "Liter", f: 1 }, { k: "milliliter", l: "Milliliter", f: 1000 }, { k: "gallon-us", l: "Gallon (US)", f: 0.264172 }, { k: "quart-us", l: "Quart (US)", f: 1.05669 }, { k: "pint-us", l: "Pint (US)", f: 2.11338 }, { k: "cup-us", l: "Cup (US)", f: 4.16667 }, { k: "fluid-ounce-us", l: "Fluid Ounce (US)", f: 33.814 }, { k: "tablespoon-us", l: "Tablespoon", f: 67.628 }, { k: "teaspoon-us", l: "Teaspoon", f: 202.884 }, { k: "cubic-meter", l: "Cubic Meter", f: 0.001 }, { k: "cubic-foot", l: "Cubic Foot", f: 0.0353147 }, { k: "cubic-inch", l: "Cubic Inch", f: 61.0237 }], common: [["1 L to fl oz", "1", "liter", "fluid-ounce-us"], ["1 gallon to L", "1", "gallon-us", "liter"], ["1 cup to ml", "1", "cup-us", "milliliter"], ["1 tbsp to tsp", "1", "tablespoon-us", "teaspoon-us"]] },
+    temperature: { base: "celsius", temp: true, units: [{ k: "celsius", l: "Celsius", f: 1, o: 0 }, { k: "fahrenheit", l: "Fahrenheit", f: 1.8, o: 32 }, { k: "kelvin", l: "Kelvin", f: 1, o: 273.15 }, { k: "rankine", l: "Rankine", f: 1.8, o: 491.67 }], common: [["0 °C to °F", "0", "celsius", "fahrenheit"], ["100 °C to °F", "100", "celsius", "fahrenheit"], ["72 °F to °C", "72", "fahrenheit", "celsius"], ["300 K to °C", "300", "kelvin", "celsius"]] },
+    area: { base: "square-meter", units: [{ k: "square-meter", l: "Square Meter", f: 1 }, { k: "square-kilometer", l: "Square Kilometer", f: 1e-6 }, { k: "square-centimeter", l: "Square Centimeter", f: 10000 }, { k: "square-millimeter", l: "Square Millimeter", f: 1e6 }, { k: "square-mile", l: "Square Mile", f: 3.861e-7 }, { k: "square-yard", l: "Square Yard", f: 1.19599 }, { k: "square-foot", l: "Square Foot", f: 10.7639 }, { k: "square-inch", l: "Square Inch", f: 1550 }, { k: "hectare", l: "Hectare", f: 0.0001 }, { k: "acre", l: "Acre", f: 0.000247105 }], common: [["1 acre to sq ft", "1", "acre", "square-foot"], ["1 hectare to acres", "1", "hectare", "acre"], ["1 sq meter to sq ft", "1", "square-meter", "square-foot"], ["1 sq km to sq miles", "1", "square-kilometer", "square-mile"]] },
+    speed: { base: "mps", units: [{ k: "mps", l: "Meters / Second", f: 1 }, { k: "kph", l: "Kilometers / Hour", f: 3.6 }, { k: "mph", l: "Miles / Hour", f: 2.23694 }, { k: "knot", l: "Knot", f: 1.94384 }, { k: "fps", l: "Feet / Second", f: 3.28084 }, { k: "mach", l: "Mach (approx)", f: 0.00293858 }], common: [["60 mph to kph", "60", "mph", "kph"], ["100 kph to mph", "100", "kph", "mph"], ["1 knot to mph", "1", "knot", "mph"], ["10 m/s to kph", "10", "mps", "kph"]] },
+    time: { base: "second", units: [{ k: "second", l: "Second", f: 1 }, { k: "millisecond", l: "Millisecond", f: 1000 }, { k: "microsecond", l: "Microsecond", f: 1e6 }, { k: "nanosecond", l: "Nanosecond", f: 1e9 }, { k: "minute", l: "Minute", f: 1 / 60 }, { k: "hour", l: "Hour", f: 1 / 3600 }, { k: "day", l: "Day", f: 1 / 86400 }, { k: "week", l: "Week", f: 1 / 604800 }, { k: "month", l: "Month (30d)", f: 1 / 2592000 }, { k: "year", l: "Year (365d)", f: 1 / 31536000 }], common: [["1 hour to seconds", "1", "hour", "second"], ["1 day to hours", "1", "day", "hour"], ["1 week to hours", "1", "week", "hour"], ["1 year to days", "1", "year", "day"]] },
+    digital: { base: "byte", units: [{ k: "bit", l: "Bit", f: 8 }, { k: "byte", l: "Byte", f: 1 }, { k: "kilobyte", l: "Kilobyte (KB)", f: 0.001 }, { k: "kibibyte", l: "Kibibyte (KiB)", f: 1 / 1024 }, { k: "megabyte", l: "Megabyte (MB)", f: 1e-6 }, { k: "mebibyte", l: "Mebibyte (MiB)", f: 1 / 1048576 }, { k: "gigabyte", l: "Gigabyte (GB)", f: 1e-9 }, { k: "gibibyte", l: "Gibibyte (GiB)", f: 1 / 1073741824 }, { k: "terabyte", l: "Terabyte (TB)", f: 1e-12 }, { k: "tebibyte", l: "Tebibyte (TiB)", f: 1 / 1099511627776 }, { k: "petabyte", l: "Petabyte (PB)", f: 1e-15 }], common: [["1 GB to MB", "1", "gigabyte", "megabyte"], ["1 GiB to MiB", "1", "gibibyte", "mebibyte"], ["1 MB to KB", "1", "megabyte", "kilobyte"], ["1 TB to GB", "1", "terabyte", "gigabyte"]] },
+    pressure: { base: "pascal", units: [{ k: "pascal", l: "Pascal", f: 1 }, { k: "kilopascal", l: "Kilopascal", f: 0.001 }, { k: "bar", l: "Bar", f: 1e-5 }, { k: "psi", l: "PSI", f: 0.000145038 }, { k: "atmosphere", l: "Atmosphere (atm)", f: 9.86923e-6 }, { k: "torr", l: "Torr (mmHg)", f: 0.00750062 }], common: [["1 bar to psi", "1", "bar", "psi"], ["1 atm to bar", "1", "atmosphere", "bar"], ["1 psi to bar", "1", "psi", "bar"], ["100 kPa to bar", "100", "kilopascal", "bar"]] },
+    energy: { base: "joule", units: [{ k: "joule", l: "Joule", f: 1 }, { k: "kilojoule", l: "Kilojoule", f: 0.001 }, { k: "calorie", l: "Gram Calorie", f: 0.239006 }, { k: "kilocalorie", l: "Kilocalorie (kcal)", f: 0.000239006 }, { k: "watt-hour", l: "Watt-Hour", f: 0.000277778 }, { k: "kilowatt-hour", l: "Kilowatt-Hour (kWh)", f: 2.77778e-7 }, { k: "btu", l: "BTU", f: 0.000947817 }, { k: "foot-pound", l: "Foot-Pound", f: 0.737562 }], common: [["1 kWh to Joules", "1", "kilowatt-hour", "joule"], ["1 kcal to kJ", "1", "kilocalorie", "kilojoule"], ["1 BTU to Joules", "1", "btu", "joule"], ["1 calorie to Joules", "1", "calorie", "joule"]] }
   };
 
-  var catKeys = Object.keys(DATA);
-  var catLabels = {length:'Length',mass:'Mass',volume:'Volume',temperature:'Temperature',area:'Area',speed:'Speed',time:'Time',digital:'Digital',pressure:'Pressure',energy:'Energy'};
+  const CAT_LABELS = { length: "Length", mass: "Mass", volume: "Volume", temperature: "Temperature", area: "Area", speed: "Speed", time: "Time", digital: "Digital", pressure: "Pressure", energy: "Energy" };
 
   function getUnitByKey(cat, k) {
-    var uList = DATA[cat] ? DATA[cat].units : [];
-    for (var i = 0; i < uList.length; i++) { if (uList[i].k === k) return uList[i]; }
+    const uList = DATA[cat] ? DATA[cat].units : [];
+    for (let i = 0; i < uList.length; i++) {
+      if (uList[i].k === k) return uList[i];
+    }
     return null;
   }
 
-  function convert(val, fromKey, toKey, cat) {
-    if (isNaN(val) || val === '' || val === null) return null;
-    var catData = DATA[cat]; if (!catData) return null;
-    var fromU = getUnitByKey(cat, fromKey), toU = getUnitByKey(cat, toKey);
+  function convertVal(val, fromKey, toKey, cat) {
+    if (val === "" || val === null || val === undefined || isNaN(Number(val))) return null;
+    const catData = DATA[cat];
+    if (!catData) return null;
+    const fromU = getUnitByKey(cat, fromKey);
+    const toU = getUnitByKey(cat, toKey);
     if (!fromU || !toU) return null;
-    val = parseFloat(val);
+    const num = parseFloat(val);
     if (catData.temp) {
-      var c = (val - fromU.o) / fromU.f;
+      const c = (num - fromU.o) / fromU.f;
       return c * toU.f + toU.o;
     }
-    return val / fromU.f * toU.f;
+    return (num / fromU.f) * toU.f;
   }
 
   function formatNum(n, prec) {
-    if (n === null || n === undefined || isNaN(n)) return '—';
-    if (!isFinite(n)) return n > 0 ? '∞' : '-∞';
-    if (Math.abs(n) >= 1e15 || (Math.abs(n) < 1e-10 && n !== 0)) return n.toExponential(prec);
-    return n.toFixed(prec);
+    if (n === null || n === undefined || isNaN(n)) return "—";
+    if (!isFinite(n)) return n > 0 ? "∞" : "-∞";
+    const p = Math.max(0, Math.min(10, Number(prec) || 0));
+    if (Math.abs(n) >= 1e15 || (Math.abs(n) < 1e-10 && n !== 0)) return n.toExponential(p);
+    return n.toFixed(p);
   }
 
-  function getFormula(fromKey, toKey, cat) {
-    var catData = DATA[cat]; if (!catData) return '';
-    var fromU = getUnitByKey(cat, fromKey), toU = getUnitByKey(cat, toKey);
-    if (!fromU || !toU) return '';
-    if (catData.temp) {
-      if (fromKey === toKey) return '1 × 1 = 1';
-      return '(' + fromU.l + ' − ' + fromU.o + ') ÷ ' + fromU.f + ' × ' + toU.f + ' + ' + toU.o;
-    }
-    var factor = toU.f / fromU.f;
-    if (factor === 1) return '1 × 1 = 1';
-    return '1 ' + fromU.l + ' = ' + formatNum(factor, 6) + ' ' + toU.l;
-  }
+  let toastTimer = null;
 
   return {
-    curCat: curCat,
-    curFrom: curFrom,
-    curTo: curTo,
-    precision: precision,
+    catKeys: Object.keys(DATA),
+    curCat: "length",
+    curFrom: "meter",
+    curTo: "kilometer",
+    precision: 6,
     val: 1,
+    showBatch: false,
+    showHistory: false,
+    history: [],
+    toastMsg: "",
+    toastVisible: false,
 
-    toast: function(m) {
-      var toastEl = document.getElementById('ucToast');
-      if (toastEl) {
-        toastEl.textContent = m; toastEl.classList.add('show');
-        clearTimeout(toastEl._t); toastEl._t = setTimeout(function(){ toastEl.classList.remove('show'); }, 2200);
-      }
+    init() {
+      try {
+        const h = JSON.parse(localStorage.getItem("sb_uc1") || "[]");
+        if (Array.isArray(h)) this.history = h;
+      } catch (e) {}
     },
 
-    switchCat: function(k) {
+    catLabel(k) {
+      return CAT_LABELS[k] || k;
+    },
+
+    get currentUnits() {
+      return DATA[this.curCat] ? DATA[this.curCat].units : [];
+    },
+
+    get commonList() {
+      return (DATA[this.curCat] && DATA[this.curCat].common) || [];
+    },
+
+    get rawResult() {
+      return convertVal(this.val, this.curFrom, this.curTo, this.curCat);
+    },
+
+    get formattedResult() {
+      return this.rawResult === null ? "—" : formatNum(this.rawResult, this.precision);
+    },
+
+    get toUnitLabel() {
+      const u = getUnitByKey(this.curCat, this.curTo);
+      return u ? u.l : "Enter a value";
+    },
+
+    get formulaText() {
+      const catData = DATA[this.curCat];
+      if (!catData) return "";
+      const fromU = getUnitByKey(this.curCat, this.curFrom);
+      const toU = getUnitByKey(this.curCat, this.curTo);
+      if (!fromU || !toU) return "";
+      if (catData.temp) {
+        if (this.curFrom === this.curTo) return "1 × 1 = 1";
+        return "(" + fromU.l + " − " + fromU.o + ") ÷ " + fromU.f + " × " + toU.f + " + " + toU.o;
+      }
+      const factor = toU.f / fromU.f;
+      if (factor === 1) return "1 × 1 = 1";
+      return "1 " + fromU.l + " = " + formatNum(factor, 6) + " " + toU.l;
+    },
+
+    get batchRows() {
+      return this.currentUnits.map((u) => {
+        const res = convertVal(this.val, this.curFrom, u.k, this.curCat);
+        return {
+          k: u.k,
+          label: u.l,
+          val: formatNum(res, this.precision),
+          isCurrent: u.k === this.curTo
+        };
+      });
+    },
+
+    toast(m) {
+      this.toastMsg = m;
+      this.toastVisible = true;
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { this.toastVisible = false; }, 2200);
+    },
+
+    switchCat(k) {
       if (!DATA[k]) return;
       this.curCat = k;
       this.curFrom = DATA[k].units[0].k;
       this.curTo = DATA[k].units.length > 1 ? DATA[k].units[1].k : DATA[k].units[0].k;
-      this.renderCats();
-      this.renderUnits();
-      this.renderCommon();
-      this.renderResult();
     },
 
-    renderCats: function() {
-      var catsEl = document.getElementById('ucCats');
-      if (!catsEl) return;
-      var h = '', self = this;
-      catKeys.forEach(function(k) {
-        h += '<button type="button" data-cat="' + k + '" class="' + (k === self.curCat ? 'on' : '') + '" role="tab" aria-selected="' + (k === self.curCat ? 'true' : 'false') + '">' + (catLabels[k] || k) + '</button>';
-      });
-      catsEl.innerHTML = h;
+    swap() {
+      const tmp = this.curFrom;
+      this.curFrom = this.curTo;
+      this.curTo = tmp;
+      this.recordHistory();
     },
 
-    renderUnits: function() {
-      var catData = DATA[this.curCat]; if (!catData) return;
-      var fromSel = document.getElementById('ucFrom'), toSel = document.getElementById('ucTo');
-      if (!fromSel || !toSel) return;
-      var hF = '', hT = '', self = this;
-      catData.units.forEach(function(u) {
-        hF += '<option value="' + u.k + '"' + (u.k === self.curFrom ? ' selected' : '') + '>' + u.l + '</option>';
-        hT += '<option value="' + u.k + '"' + (u.k === self.curTo ? ' selected' : '') + '>' + u.l + '</option>';
-      });
-      fromSel.innerHTML = hF;
-      toSel.innerHTML = hT;
+    applyCommon(c) {
+      this.val = parseFloat(c[1]) || 0;
+      this.curFrom = c[2];
+      this.curTo = c[3];
+      this.recordHistory();
     },
 
-    renderCommon: function() {
-      var commonEl = document.getElementById('ucCommon'); if (!commonEl) return;
-      var catData = DATA[this.curCat]; if (!catData || !catData.common) { commonEl.innerHTML = ''; return; }
-      var h = '';
-      catData.common.forEach(function(c) {
-        h += '<button type="button" data-val="' + c[1] + '" data-from="' + c[2] + '" data-to="' + c[3] + '">' + c[0] + '</button>';
-      });
-      commonEl.innerHTML = h;
+    recordHistory() {
+      if (this.rawResult === null) return;
+      const entry = {
+        cat: this.curCat,
+        val: String(this.val),
+        from: this.curFrom,
+        to: this.curTo,
+        res: this.formattedResult
+      };
+      this.history.unshift(entry);
+      if (this.history.length > 30) this.history = this.history.slice(0, 30);
+      try { localStorage.setItem("sb_uc1", JSON.stringify(this.history)); } catch (e) {}
     },
 
-    renderBatch: function(res) {
-      var batchEl = document.getElementById('ucBatch'); if (!batchEl) return;
-      var catData = DATA[this.curCat]; if (!catData) return;
-      var h = '', self = this;
-      catData.units.forEach(function(u) {
-        var converted = convert(self.val, self.curFrom, u.k, self.curCat);
-        var fStr = formatNum(converted, self.precision);
-        var isCurrent = u.k === self.curTo;
-        h += '<div class="uc-batch-item' + (isCurrent ? ' on' : '') + '"><div><div class="bl">' + u.l + '</div><div class="bv font-mono">' + fStr + '</div></div><button type="button" class="bcp" data-val="' + fStr + '">Copy</button></div>';
-      });
-      batchEl.innerHTML = h;
+    restoreHistory(h) {
+      if (!h || !DATA[h.cat]) return;
+      this.curCat = h.cat;
+      this.val = h.val;
+      this.curFrom = h.from;
+      this.curTo = h.to;
     },
 
-    renderResult: function() {
-      var fromSel = document.getElementById('ucFrom'), toSel = document.getElementById('ucTo');
-      if (fromSel) this.curFrom = fromSel.value;
-      if (toSel) this.curTo = toSel.value;
-
-      var res = convert(this.val, this.curFrom, this.curTo, this.curCat);
-      var resVal = document.getElementById('ucResVal'), resLabel = document.getElementById('ucResLabel'), resFormula = document.getElementById('ucResFormula');
-      var toU = getUnitByKey(this.curCat, this.curTo), fromU = getUnitByKey(this.curCat, this.curFrom);
-
-      if (resVal) resVal.textContent = res === null ? '—' : formatNum(res, this.precision);
-      if (resLabel && toU) resLabel.textContent = toU.l;
-      if (resFormula) resFormula.textContent = getFormula(this.curFrom, this.curTo, this.curCat);
-      var precVal = document.getElementById('ucPrecVal'); if (precVal) precVal.textContent = this.precision;
-
-      this.renderBatch(res);
+    clearHistory() {
+      this.history = [];
+      try { localStorage.setItem("sb_uc1", "[]"); } catch (e) {}
     },
 
-    swap: function() {
-      var tmp = this.curFrom; this.curFrom = this.curTo; this.curTo = tmp;
-      var fromSel = document.getElementById('ucFrom'), toSel = document.getElementById('ucTo');
-      if (fromSel) fromSel.value = this.curFrom;
-      if (toSel) toSel.value = this.curTo;
-      this.renderResult();
+    copy() {
+      this.copyVal(this.formattedResult);
     },
 
-    copy: function() {
-      var resVal = document.getElementById('ucResVal');
-      var t = resVal ? resVal.textContent : '';
-      if (!t || t === '—') { this.toast('Nothing to copy'); return; }
-      var self = this;
+    copyVal(t) {
+      if (!t || t === "—") { this.toast("Nothing to copy"); return; }
       if (navigator.clipboard) {
-        navigator.clipboard.writeText(t).then(function(){ self.toast('Copied!'); }).catch(function(){ self.toast('Copy failed'); });
+        navigator.clipboard.writeText(String(t)).then(() => this.toast("Copied!")).catch(() => this.toast("Copy failed"));
       }
-    },
-
-    init: function() {
-      var self = this;
-      var catsEl = document.getElementById('ucCats');
-      if (catsEl) {
-        catsEl.addEventListener('click', function(e) {
-          var b = e.target.closest('button[data-cat]');
-          if (!b) return;
-          self.switchCat(b.getAttribute('data-cat'));
-        });
-      }
-      var fromSel = document.getElementById('ucFrom'), toSel = document.getElementById('ucTo');
-      if (fromSel) fromSel.addEventListener('change', function(){ self.curFrom = this.value; self.renderResult(); });
-      if (toSel) toSel.addEventListener('change', function(){ self.curTo = this.value; self.renderResult(); });
-
-      var commonEl = document.getElementById('ucCommon');
-      if (commonEl) {
-        commonEl.addEventListener('click', function(e) {
-          var b = e.target.closest('button[data-val]');
-          if (!b) return;
-          self.val = parseFloat(b.getAttribute('data-val')) || 1;
-          self.curFrom = b.getAttribute('data-from');
-          self.curTo = b.getAttribute('data-to');
-          var inpVal = document.getElementById('ucVal'); if (inpVal) inpVal.value = self.val;
-          if (fromSel) fromSel.value = self.curFrom;
-          if (toSel) toSel.value = self.curTo;
-          self.renderResult();
-        });
-      }
-
-      var batchEl = document.getElementById('ucBatch');
-      if (batchEl) {
-        batchEl.addEventListener('click', function(e) {
-          var b = e.target.closest('.bcp');
-          if (!b) return;
-          var val = b.getAttribute('data-val');
-          if (!val) { self.toast('Nothing to copy'); return; }
-          navigator.clipboard.writeText(val).then(function(){ self.toast('Copied!'); }).catch(function(){ self.toast('Copy failed'); });
-        });
-      }
-
-      this.renderCats();
-      this.renderUnits();
-      this.renderCommon();
-      this.renderResult();
     }
   };
 };

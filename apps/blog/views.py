@@ -10,6 +10,7 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import render
 from apps.blog.services import BlogService
 from apps.catalog.services import CatalogService
+from apps.core.cache import apply_public_html_cache_headers, make_page_etag, vary_on_hx_request
 from apps.core.constants import QUARANTINED_BLOG_POSTS, QUARANTINED_TOOLS
 
 _blog_service = BlogService()
@@ -78,8 +79,13 @@ def blog_index(request):
         "page_canonical": _page_canonical("/blog", page),
         "nonce": getattr(request, "nonce", ""),
     }
-    response = render(request, "blog/index.html", ctx)
-    response["Cache-Control"] = "public, max-age=0, must-revalidate"
+    is_hx = request.headers.get("HX-Request") == "true"
+    tpl = "blog/_index_results.html" if is_hx else "blog/index.html"
+    response = render(request, tpl, ctx)
+    blog_mtime = _blog_service.get_mtime()
+    etag = make_page_etag(f"blog/index/p{page}{':hx' if is_hx else ''}", settings.APP_VERSION, blog_mtime)
+    apply_public_html_cache_headers(response, etag, mtime=blog_mtime)
+    vary_on_hx_request(response)
     return response
 
 
@@ -118,7 +124,9 @@ def blog_pillar(request, pillar: str):
         "nonce": getattr(request, "nonce", ""),
     }
     response = render(request, "blog/pillar.html", ctx)
-    response["Cache-Control"] = "public, max-age=0, must-revalidate"
+    blog_mtime = _blog_service.get_mtime()
+    etag = make_page_etag(f"blog/pillar/{pillar}", settings.APP_VERSION, blog_mtime)
+    apply_public_html_cache_headers(response, etag, mtime=blog_mtime)
     return response
 
 
@@ -174,12 +182,10 @@ def blog_post(request, pillar: str, cluster: str):
 
     etag = _post_etag(pillar, post.slug, post.date_modified)
     response = render(request, "blog/post.html", ctx)
-    response["Cache-Control"] = "public, max-age=0, must-revalidate"
-    response["ETag"] = etag
-    if post.date_modified:
-        try:
-            dt = datetime.strptime(post.date_modified.strip(), "%Y-%m-%d").replace(tzinfo=UTC)
-            response["Last-Modified"] = formatdate(dt.timestamp(), usegmt=True)
-        except Exception:
-            pass
+    apply_public_html_cache_headers(
+        response,
+        etag,
+        date_str=post.date_modified,
+        mtime=_blog_service.get_mtime(),
+    )
     return response

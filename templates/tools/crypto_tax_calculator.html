@@ -28,39 +28,39 @@
       <div class="space-y-4">
         <div>
           <label class="text-[10px] font-bold text-base-content/60 block mb-1 uppercase tracking-wider" for="taxJurisdiction">Tax Jurisdiction</label>
-          <select id="taxJurisdiction" aria-label="Tax Jurisdiction" class="select cal-input w-full text-sm font-bold">
-            <option value="us" selected>United States (Federal Brackets)</option>
+          <select id="taxJurisdiction" x-model="jurisdiction" aria-label="Tax Jurisdiction" class="select cal-input w-full text-sm font-bold">
+            <option value="us">United States (Federal Brackets)</option>
             <option value="in">India (VDA Sec 115BBH — 30% + 4% Cess)</option>
             <option value="uk">United Kingdom (CGT — £3,000 Allowance)</option>
             <option value="custom">Custom Flat Tax Rate (%)</option>
           </select>
         </div>
-        <div id="taxCustomWrap" class="hidden">
+        <div id="taxCustomWrap" :class="{ 'hidden': !isCustom }">
           <label class="text-[10px] font-bold text-base-content/60 block mb-1 uppercase tracking-wider" for="taxCustomRate">Custom Tax Rate (%)</label>
-          <input aria-label="Custom Tax Rate Percent" type="number" id="taxCustomRate" class="input cal-input w-full text-sm font-mono font-bold hide-spinner" value="20" min="0" max="100" step="0.5">
+          <input aria-label="Custom Tax Rate Percent" type="number" id="taxCustomRate" x-model.number="customRate" class="input cal-input w-full text-sm font-mono font-bold hide-spinner" min="0" max="100" step="0.5">
         </div>
-        <div><label class="text-[10px] font-bold text-base-content/60 block mb-1 uppercase tracking-wider" for="taxCostBasis" id="lblCostBasis">Cost Basis ($)</label><input aria-label="Purchase Price / Cost Basis" type="number" id="taxCostBasis" class="input cal-input w-full text-sm font-mono font-bold hide-spinner" value="42000" min="0" step="any"></div>
-        <div><label class="text-[10px] font-bold text-base-content/60 block mb-1 uppercase tracking-wider" for="taxProceeds" id="lblProceeds">Sale Proceeds ($)</label><input aria-label="Sale Price / Proceeds" type="number" id="taxProceeds" class="input cal-input w-full text-sm font-mono font-bold hide-spinner" value="67500" min="0" step="any"></div>
-        <div id="taxFeesWrap"><label class="text-[10px] font-bold text-base-content/60 block mb-1 uppercase tracking-wider" for="taxFees" id="lblFees">Deductible Exchange / Gas Fees ($)</label><input aria-label="Deductible Exchange and Gas Fees" type="number" id="taxFees" class="input cal-input w-full text-sm font-mono font-bold hide-spinner" value="0" min="0" step="any"></div>
-        <div id="taxPeriodWrap">
+        <div><label class="text-[10px] font-bold text-base-content/60 block mb-1 uppercase tracking-wider" for="taxCostBasis" id="lblCostBasis" x-text="'Cost Basis (' + sym + ')'">Cost Basis ($)</label><input aria-label="Purchase Price / Cost Basis" type="number" id="taxCostBasis" x-model.number="costBasis" class="input cal-input w-full text-sm font-mono font-bold hide-spinner" min="0" step="any"></div>
+        <div><label class="text-[10px] font-bold text-base-content/60 block mb-1 uppercase tracking-wider" for="taxProceeds" id="lblProceeds" x-text="'Sale Proceeds (' + sym + ')'">Sale Proceeds ($)</label><input aria-label="Sale Price / Proceeds" type="number" id="taxProceeds" x-model.number="proceeds" class="input cal-input w-full text-sm font-mono font-bold hide-spinner" min="0" step="any"></div>
+        <div id="taxFeesWrap" :class="{ 'hidden': isIn }"><label class="text-[10px] font-bold text-base-content/60 block mb-1 uppercase tracking-wider" for="taxFees" id="lblFees" x-text="'Deductible Exchange / Gas Fees (' + sym + ')'">Deductible Exchange / Gas Fees ($)</label><input aria-label="Deductible Exchange and Gas Fees" type="number" id="taxFees" x-model.number="feesRaw" class="input cal-input w-full text-sm font-mono font-bold hide-spinner" min="0" step="any"></div>
+        <div id="taxPeriodWrap" :class="{ 'hidden': !isUs }">
           <span class="text-[10px] font-bold text-base-content/60 block mb-2 uppercase tracking-wider">Holding Period</span>
           <div class="toggle-group" role="radiogroup" aria-label="Holding Period">
-            <button type="button" class="toggle-opt active" data-tax-period="short" role="radio" aria-checked="true">Short Term (&lt;1 yr)</button>
-            <button type="button" class="toggle-opt" data-tax-period="long" role="radio" aria-checked="false">Long Term (&gt;1 yr)</button>
+            <button type="button" class="toggle-opt" :class="{ 'active': period === 'short' }" @click="period = 'short'" role="radio" :aria-checked="period === 'short'">Short Term (&lt;1 yr)</button>
+            <button type="button" class="toggle-opt" :class="{ 'active': period === 'long' }" @click="period = 'long'" role="radio" :aria-checked="period === 'long'">Long Term (&gt;1 yr)</button>
           </div>
         </div>
-        <div id="taxIncomeWrap"><label class="text-[10px] font-bold text-base-content/60 block mb-1 uppercase tracking-wider" for="taxIncome" id="lblIncome">Annual Taxable Income ($)</label><input aria-label="Other Annual Income" type="number" id="taxIncome" class="input cal-input w-full text-sm font-mono font-bold hide-spinner" value="60000" min="0" step="any"></div>
-        <div id="taxStatusWrap">
+        <div id="taxIncomeWrap" :class="{ 'hidden': isIn || isCustom }"><label class="text-[10px] font-bold text-base-content/60 block mb-1 uppercase tracking-wider" for="taxIncome" id="lblIncome" x-text="'Annual Taxable Income (' + sym + ')'">Annual Taxable Income ($)</label><input aria-label="Other Annual Income" type="number" id="taxIncome" x-model.number="income" class="input cal-input w-full text-sm font-mono font-bold hide-spinner" min="0" step="any"></div>
+        <div id="taxStatusWrap" :class="{ 'hidden': !isUs }">
           <span class="text-[10px] font-bold text-base-content/60 block mb-2 uppercase tracking-wider">Filing Status</span>
           <div class="toggle-group" role="radiogroup" aria-label="Filing Status">
-            <button type="button" class="toggle-opt active" data-tax-status="single" role="radio" aria-checked="true">Single</button>
-            <button type="button" class="toggle-opt" data-tax-status="married" role="radio" aria-checked="false">Married Joint</button>
+            <button type="button" class="toggle-opt" :class="{ 'active': status === 'single' }" @click="status = 'single'" role="radio" :aria-checked="status === 'single'">Single</button>
+            <button type="button" class="toggle-opt" :class="{ 'active': status === 'married' }" @click="status = 'married'" role="radio" :aria-checked="status === 'married'">Married Joint</button>
           </div>
         </div>
-        <div id="taxRegimeNote" class="text-[11px] text-base-content/60 p-3 rounded-xl bg-base-200/40 leading-relaxed">US estimate applies IRS ordinary income brackets for short-term gains and 0%/15%/20% brackets for assets held over 1 year.</div>
+        <div id="taxRegimeNote" class="text-[11px] text-base-content/60 p-3 rounded-xl bg-base-200/40 leading-relaxed" x-text="regimeNote">US estimate applies IRS ordinary income brackets for short-term gains and 0%/15%/20% brackets for assets held over 1 year.</div>
         <div class="flex gap-2 mt-2">
-          <button type="button" id="resetBtn" class="btn btn-primary flex-1" aria-label="Reset">{{ lucide_icon("rotate-ccw","w-3.5 h-3.5",14)|safe }} Reset</button>
-          <button type="button" id="taxShareBtn" class="btn btn-ghost" aria-label="Share Calculation" title="Share calculation URL">{{ lucide_icon("share-2","w-3.5 h-3.5",14)|safe }} Share</button>
+          <button type="button" id="resetBtn" @click="reset()" class="btn btn-primary flex-1" aria-label="Reset">{{ lucide_icon("rotate-ccw","w-3.5 h-3.5",14)|safe }} Reset</button>
+          <button type="button" id="taxShareBtn" @click="shareCalc()" class="btn btn-ghost" aria-label="Share Calculation" title="Share calculation URL">{{ lucide_icon("share-2","w-3.5 h-3.5",14)|safe }} <span x-text="shareCopied ? 'Copied!' : 'Share'">Share</span></button>
         </div>
       </div>
     </div>
@@ -73,10 +73,10 @@
     <div class="feature-card p-6">
       <h2 class="text-sm font-black mb-5 flex items-center gap-2">{{ lucide_icon("bar-chart-3","w-4 h-4",16)|safe }} Tax Summary</h2>
       <div class="grid grid-cols-2 gap-4">
-        <div class="feature-icon-card p-4 rounded-xl border border-base-300 bg-base-100 shadow-2xs text-center p-4"><span class="text-[10px] font-bold text-base-content/60 block mb-1 uppercase tracking-wider">Total Gain</span><output id="resGain" class="font-display font-semibold text-base-content text-lg leading-tight font-mono" style="color:var(--color-success)">+$25,500</output></div>
-        <div class="feature-icon-card p-4 rounded-xl border border-base-300 bg-base-100 shadow-2xs text-center p-4"><span class="text-[10px] font-bold text-base-content/60 block mb-1 uppercase tracking-wider">Estimated Tax</span><output id="resTax" class="font-display font-semibold text-base-content text-lg leading-tight font-mono" style="color:var(--color-error)">$3,060</output></div>
-        <div class="feature-icon-card p-4 rounded-xl border border-base-300 bg-base-100 shadow-2xs text-center p-4"><span class="text-[10px] font-bold text-base-content/60 block mb-1 uppercase tracking-wider">After-Tax Profit</span><output id="resAfterTax" class="font-display font-semibold text-base-content text-lg leading-tight font-mono" style="color:var(--color-success)">+$22,440</output></div>
-        <div class="feature-icon-card p-4 rounded-xl border border-base-300 bg-base-100 shadow-2xs text-center p-4"><span class="text-[10px] font-bold text-base-content/60 block mb-1 uppercase tracking-wider">Effective Rate</span><output id="resRate" class="font-display font-semibold text-base-content text-lg leading-tight font-mono" style="color:var(--color-base-content)">12.0%</output></div>
+        <div class="feature-icon-card p-4 rounded-xl border border-base-300 bg-base-100 shadow-2xs text-center p-4"><span class="text-[10px] font-bold text-base-content/60 block mb-1 uppercase tracking-wider">Total Gain</span><output id="resGain" class="font-display font-semibold text-base-content text-lg leading-tight font-mono" :style="'color:' + gainColor" x-text="fmtMoney(gain, true)">+$25,500</output></div>
+        <div class="feature-icon-card p-4 rounded-xl border border-base-300 bg-base-100 shadow-2xs text-center p-4"><span class="text-[10px] font-bold text-base-content/60 block mb-1 uppercase tracking-wider">Estimated Tax</span><output id="resTax" class="font-display font-semibold text-base-content text-lg leading-tight font-mono" style="color:var(--color-error)" x-text="fmtMoney(tax, false)">$3,060</output></div>
+        <div class="feature-icon-card p-4 rounded-xl border border-base-300 bg-base-100 shadow-2xs text-center p-4"><span class="text-[10px] font-bold text-base-content/60 block mb-1 uppercase tracking-wider">After-Tax Profit</span><output id="resAfterTax" class="font-display font-semibold text-base-content text-lg leading-tight font-mono" :style="'color:' + afterTaxColor" x-text="fmtMoney(afterTax, true)">+$22,440</output></div>
+        <div class="feature-icon-card p-4 rounded-xl border border-base-300 bg-base-100 shadow-2xs text-center p-4"><span class="text-[10px] font-bold text-base-content/60 block mb-1 uppercase tracking-wider">Effective Rate</span><output id="resRate" class="font-display font-semibold text-base-content text-lg leading-tight font-mono" style="color:var(--color-base-content)" x-text="effRate.toFixed(1) + '%'">12.0%</output></div>
       </div>
     </div>
 
@@ -86,14 +86,14 @@
         <table class="tax-table" role="table">
           <thead><tr><th scope="col">Category</th><th scope="col">Amount</th></tr></thead>
           <tbody id="tableBody">
-            <tr><td style="font-weight:800" id="lblTbCost">Cost Basis ($)</td><td id="tbCost">$42,000.00</td></tr>
-            <tr><td style="font-weight:800" id="lblTbProceeds">Sale Proceeds ($)</td><td id="tbProceeds">$67,500.00</td></tr>
-            <tr><td style="font-weight:800" id="lblTbFees">Deductible Fees ($)</td><td id="tbFees">$0.00</td></tr>
-            <tr><td style="font-weight:800">Net Capital Gain</td><td id="tbGain" style="color:var(--color-success)">+$25,500.00</td></tr>
-            <tr><td style="font-weight:800">Rule / Gain Type</td><td id="tbType">Short Term (&lt;1 yr)</td></tr>
-            <tr><td style="font-weight:800">Applied Tax Rate</td><td id="tbRate">12.0%</td></tr>
-            <tr><td style="font-weight:800">Estimated Tax Owed</td><td id="tbTax" style="color:var(--color-error)">$3,060.00</td></tr>
-            <tr style="background:color-mix(in oklab,var(--color-primary) 5%,transparent)"><td style="font-weight:900;color:var(--color-primary)">After-Tax Profit</td><td id="tbAfterTax" style="font-weight:900;color:var(--color-success)">+$22,440.00</td></tr>
+            <tr><td style="font-weight:800" id="lblTbCost" x-text="'Cost Basis (' + sym + ')'">Cost Basis ($)</td><td id="tbCost" x-text="fmtMoney(numCostBasis, false)">$42,000.00</td></tr>
+            <tr><td style="font-weight:800" id="lblTbProceeds" x-text="'Sale Proceeds (' + sym + ')'">Sale Proceeds ($)</td><td id="tbProceeds" x-text="fmtMoney(numProceeds, false)">$67,500.00</td></tr>
+            <tr><td style="font-weight:800" id="lblTbFees" x-text="'Deductible Fees (' + sym + ')'">Deductible Fees ($)</td><td id="tbFees" x-text="isIn ? 'N/A (Sec 115BBH)' : fmtMoney(fees, false)">$0.00</td></tr>
+            <tr><td style="font-weight:800">Net Capital Gain</td><td id="tbGain" :style="'color:' + gainColor" x-text="fmtMoney(gain, true)">+$25,500.00</td></tr>
+            <tr><td style="font-weight:800">Rule / Gain Type</td><td id="tbType" x-text="calcRes.typeLabel">Short Term (&lt;1 yr)</td></tr>
+            <tr><td style="font-weight:800">Applied Tax Rate</td><td id="tbRate" x-text="calcRes.rate.toFixed(1) + '%'">12.0%</td></tr>
+            <tr><td style="font-weight:800">Estimated Tax Owed</td><td id="tbTax" style="color:var(--color-error)" x-text="fmtMoney(tax, false)">$3,060.00</td></tr>
+            <tr style="background:color-mix(in oklab,var(--color-primary) 5%,transparent)"><td style="font-weight:900;color:var(--color-primary)">After-Tax Profit</td><td id="tbAfterTax" :style="'font-weight:900;color:' + afterTaxColor" x-text="fmtMoney(afterTax, true)">+$22,440.00</td></tr>
           </tbody>
         </table>
       </div>
@@ -118,15 +118,10 @@
 {% block scripts %}
 <script nonce="{{ nonce }}">
 window.cryptoTaxCalculator = function() {
-
   'use strict';
-  const $ = id => document.getElementById(id);
-  const F = v => (v >= 0 ? '+' : '') + '$' + Math.abs(v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-  const FP = v => v.toFixed(1) + '%';
   const shortTermLabel = {{ ('Short Term (<1 yr)' | tojson) }};
   const longTermLabel = {{ ('Long Term (>1 yr)' | tojson) }};
 
-  // 2024 US tax brackets (simplified)
   const BRACKETS_SINGLE_ST = [10, 12, 22, 24, 32, 35, 37];
   const BRACKETS_SINGLE_ST_TOPS = [11600, 47150, 100525, 191950, 243725, 609350, Infinity];
   const BRACKETS_MARRIED_ST = [10, 12, 22, 24, 32, 35, 37];
@@ -137,216 +132,152 @@ window.cryptoTaxCalculator = function() {
   const BRACKETS_MARRIED_LT = [0, 15, 20];
   const BRACKETS_MARRIED_LT_TOPS = [94050, 583750, Infinity];
 
-  function getBrackets(isLong, isMarried){
-    if(isLong){
+  function getBrackets(isLong, isMarried) {
+    if (isLong) {
       return isMarried
-        ? {rates: BRACKETS_MARRIED_LT, tops: BRACKETS_MARRIED_LT_TOPS}
-        : {rates: BRACKETS_SINGLE_LT, tops: BRACKETS_SINGLE_LT_TOPS};
+        ? { rates: BRACKETS_MARRIED_LT, tops: BRACKETS_MARRIED_LT_TOPS }
+        : { rates: BRACKETS_SINGLE_LT, tops: BRACKETS_SINGLE_LT_TOPS };
     }
     return isMarried
-      ? {rates: BRACKETS_MARRIED_ST, tops: BRACKETS_MARRIED_ST_TOPS}
-      : {rates: BRACKETS_SINGLE_ST, tops: BRACKETS_SINGLE_ST_TOPS};
+      ? { rates: BRACKETS_MARRIED_ST, tops: BRACKETS_MARRIED_ST_TOPS }
+      : { rates: BRACKETS_SINGLE_ST, tops: BRACKETS_SINGLE_ST_TOPS };
   }
 
-  function getMarginalRate(income, brackets){
-    for(let i = 0; i < brackets.tops.length; i++){
-      if(income <= brackets.tops[i]) return brackets.rates[i];
+  function getMarginalRate(income, brackets) {
+    for (let i = 0; i < brackets.tops.length; i++) {
+      if (income <= brackets.tops[i]) return brackets.rates[i];
     }
     return brackets.rates[brackets.rates.length - 1];
   }
 
-  function fmtMoney(v, sym, loc, signed){
-    const abs = Math.abs(v).toLocaleString(loc, {minimumFractionDigits: 2, maximumFractionDigits: 2});
-    if(!signed) return sym + abs;
-    return (v > 0 ? '+' : v < 0 ? '-' : '') + sym + abs;
-  }
-
-  function updateJurisdictionUI(){
-    const jur = $('taxJurisdiction').value;
-    const isUs = jur === 'us', isIn = jur === 'in', isUk = jur === 'uk', isCustom = jur === 'custom';
-    const sym = isIn ? '₹' : isUk ? '£' : '$';
-    $('lblCostBasis').textContent = 'Cost Basis (' + sym + ')';
-    $('lblProceeds').textContent = 'Sale Proceeds (' + sym + ')';
-    $('lblFees').textContent = 'Deductible Exchange / Gas Fees (' + sym + ')';
-    $('lblIncome').textContent = 'Annual Taxable Income (' + sym + ')';
-    $('lblTbCost').textContent = 'Cost Basis (' + sym + ')';
-    $('lblTbProceeds').textContent = 'Sale Proceeds (' + sym + ')';
-    $('lblTbFees').textContent = 'Deductible Fees (' + sym + ')';
-
-    $('taxCustomWrap').classList.toggle('hidden', !isCustom);
-    $('taxPeriodWrap').classList.toggle('hidden', !isUs);
-    $('taxStatusWrap').classList.toggle('hidden', !isUs);
-    $('taxIncomeWrap').classList.toggle('hidden', isIn || isCustom);
-    $('taxFeesWrap').classList.toggle('hidden', isIn);
-
-    if(isUs){
-      $('taxRegimeNote').textContent = 'United States estimate uses federal marginal brackets (10%-37% short-term; 0%/15%/20% long-term) plus deductible trading fees. Excludes NIIT (3.8%) and state taxes.';
-    }else if(isIn){
-      $('taxRegimeNote').textContent = 'India Sec 115BBH applies a flat 30% tax + 4% Health & Education Cess (31.2% total) on positive VDA gains. Exchange fees and losses are non-deductible; excludes 1% TDS credit tracking.';
-    }else if(isUk){
-      $('taxRegimeNote').textContent = 'United Kingdom CGT deducts trading fees and the £3,000 annual exempt amount, then taxes remaining gains at 18% (basic band up to £50,270 total income) or 24% (higher rate).';
-    }else{
-      $('taxRegimeNote').textContent = 'Custom mode deducts acquisition cost and exchange/gas fees, then applies your chosen flat rate (%) to positive net gains.';
-    }
-  }
-
-  function calculate(){
-    const jur = $('taxJurisdiction').value;
-    const isIn = jur === 'in', isUk = jur === 'uk', isCustom = jur === 'custom';
-    const sym = isIn ? '₹' : isUk ? '£' : '$';
-    const loc = isIn ? 'en-IN' : isUk ? 'en-GB' : 'en-US';
-
-    const costBasis = parseFloat($('taxCostBasis').value) || 0;
-    const proceeds = parseFloat($('taxProceeds').value) || 0;
-    const rawFees = parseFloat($('taxFees').value) || 0;
-    const fees = isIn ? 0 : Math.max(0, rawFees);
-    const income = parseFloat($('taxIncome').value) || 0;
-
-    const isLong = document.querySelector('.toggle-opt[data-tax-period="long"].active') !== null;
-    const isMarried = document.querySelector('.toggle-opt[data-tax-status="married"].active') !== null;
-
-    const gain = proceeds - costBasis - fees;
-    const isProfit = gain >= 0;
-
-    let rate = 0;
-    let tax = 0;
-    let typeLabel = '';
-
-    if(isIn){
-      rate = 31.2;
-      tax = gain > 0 ? gain * 0.312 : 0;
-      typeLabel = 'India VDA Flat (30% + 4% Cess)';
-    }else if(isUk){
-      const exempt = 3000;
-      const taxableGain = Math.max(0, gain - exempt);
-      const basicBandLeft = Math.max(0, 50270 - income);
-      const inBasic = Math.min(taxableGain, basicBandLeft);
-      const inHigher = Math.max(0, taxableGain - inBasic);
-      tax = inBasic * 0.18 + inHigher * 0.24;
-      rate = taxableGain > 0 ? (tax / taxableGain) * 100 : (income + gain > 50270 ? 24 : 18);
-      typeLabel = 'UK CGT (18%/24% above £3k)';
-    }else if(isCustom){
-      rate = Math.max(0, Math.min(100, parseFloat($('taxCustomRate').value) || 0));
-      tax = gain > 0 ? gain * (rate / 100) : 0;
-      typeLabel = 'Custom Flat Rate';
-    }else{
-      const brackets = getBrackets(isLong, isMarried);
-      const totalIncome = income + Math.max(0, gain);
-      rate = getMarginalRate(totalIncome, brackets);
-      tax = gain > 0 ? gain * (rate / 100) : 0;
-      typeLabel = isLong ? longTermLabel : shortTermLabel;
-    }
-
-    const afterTax = gain - tax;
-    const effRate = gain > 0 ? (tax / gain) * 100 : 0;
-    const gainColor = isProfit ? 'var(--color-success)' : 'var(--color-error)';
-
-    $('resGain').textContent = fmtMoney(gain, sym, loc, true);
-    $('resGain').style.color = gainColor;
-    $('resTax').textContent = fmtMoney(tax, sym, loc, false);
-    $('resAfterTax').textContent = fmtMoney(afterTax, sym, loc, true);
-    $('resAfterTax').style.color = afterTax >= 0 ? 'var(--color-success)' : 'var(--color-error)';
-    $('resRate').textContent = FP(effRate);
-
-    $('tbCost').textContent = fmtMoney(costBasis, sym, loc, false);
-    $('tbProceeds').textContent = fmtMoney(proceeds, sym, loc, false);
-    $('tbFees').textContent = isIn ? 'N/A (Sec 115BBH)' : fmtMoney(fees, sym, loc, false);
-    $('tbGain').textContent = fmtMoney(gain, sym, loc, true);
-    $('tbGain').style.color = gainColor;
-    $('tbType').textContent = typeLabel;
-    $('tbRate').textContent = FP(rate);
-    $('tbTax').textContent = fmtMoney(tax, sym, loc, false);
-    $('tbAfterTax').textContent = fmtMoney(afterTax, sym, loc, true);
-    $('tbAfterTax').style.color = afterTax >= 0 ? 'var(--color-success)' : 'var(--color-error)';
-  }
-
-  function setupToggles(){
-    document.querySelectorAll('.toggle-group').forEach(function(group){
-      group.querySelectorAll('.toggle-opt').forEach(function(btn){
-        btn.addEventListener('click', function(){
-          group.querySelectorAll('.toggle-opt').forEach(function(b){
-            b.classList.remove('active');
-            b.setAttribute('aria-checked', 'false');
-          });
-          this.classList.add('active');
-          this.setAttribute('aria-checked', 'true');
-          calculate();
-        });
-      });
-    });
-  }
-
-  function reset(){
-    $('taxJurisdiction').value = 'us';
-    $('taxCostBasis').value = 42000;
-    $('taxProceeds').value = 67500;
-    $('taxFees').value = 0;
-    $('taxCustomRate').value = 20;
-    $('taxIncome').value = 60000;
-    document.querySelectorAll('.toggle-opt').forEach(function(b){ b.classList.remove('active'); b.setAttribute('aria-checked', 'false'); });
-    document.querySelector('.toggle-opt[data-tax-period="short"]').classList.add('active');
-    document.querySelector('.toggle-opt[data-tax-period="short"]').setAttribute('aria-checked', 'true');
-    document.querySelector('.toggle-opt[data-tax-status="single"]').classList.add('active');
-    document.querySelector('.toggle-opt[data-tax-status="single"]').setAttribute('aria-checked', 'true');
-    updateJurisdictionUI();
-    calculate();
-  }
-
-  var _initialized = false;
-function _initTool(){
-  if (_initialized) return;
-  _initialized = true;
-    try {
-      var sp = new URLSearchParams(window.location.search);
-      var pC = sp.get('cost') || sp.get('basis');
-      var pP = sp.get('proceeds') || sp.get('sale');
-      var pJ = sp.get('jurisdiction') || sp.get('country');
-      var pI = sp.get('income');
-      if (pC && $('taxCostBasis')) $('taxCostBasis').value = pC;
-      if (pP && $('taxProceeds')) $('taxProceeds').value = pP;
-      if (pJ && $('taxJurisdiction')) $('taxJurisdiction').value = pJ.toLowerCase();
-      if (pI && $('taxIncome')) $('taxIncome').value = pI;
-    } catch(e) {}
-    setupToggles();
-    updateJurisdictionUI();
-    calculate();
-    $('taxJurisdiction').addEventListener('change', function(){ updateJurisdictionUI(); calculate(); });
-    ['taxCostBasis','taxProceeds','taxFees','taxCustomRate','taxIncome'].forEach(function(id){ $(id).addEventListener('input', calculate); });
-    $('resetBtn').addEventListener('click', reset);
-    var shareBtn = $('taxShareBtn');
-    if (shareBtn) {
-      shareBtn.addEventListener('click', function() {
-        var sp = new URLSearchParams();
-        if ($('taxCostBasis') && $('taxCostBasis').value) sp.set('cost', $('taxCostBasis').value);
-        if ($('taxProceeds') && $('taxProceeds').value) sp.set('proceeds', $('taxProceeds').value);
-        if ($('taxJurisdiction') && $('taxJurisdiction').value) sp.set('jurisdiction', $('taxJurisdiction').value);
-        if ($('taxIncome') && $('taxIncome').value) sp.set('income', $('taxIncome').value);
-        var url = window.location.origin + window.location.pathname + (sp.toString() ? '?' + sp.toString() : '');
-        navigator.clipboard.writeText(url).then(function() {
-          var orig = shareBtn.innerHTML;
-          shareBtn.innerHTML = 'Copied!';
-          setTimeout(function() { shareBtn.innerHTML = orig; }, 2000);
-        });
-      });
-    }
-}
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', _initTool);
-} else {
-  _initTool();
-}
-
-
   return {
-    init: function() {
-      if (typeof _initTool === 'function') _initTool();
-      if (typeof calc === 'function') calc();
-      else if (typeof generate === 'function') generate();
-      else if (typeof gen === 'function') gen();
-      else if (typeof render === 'function') render();
-      else if (typeof update === 'function') update();
-      else if (typeof calculate === 'function') calculate();
-      else if (typeof build === 'function') build();
+    jurisdiction: 'us',
+    customRate: 20,
+    costBasis: 42000,
+    proceeds: 67500,
+    feesRaw: 0,
+    income: 60000,
+    period: 'short',
+    status: 'single',
+    shareCopied: false,
+    shareTimer: null,
+
+    get isUs() { return this.jurisdiction === 'us'; },
+    get isIn() { return this.jurisdiction === 'in'; },
+    get isUk() { return this.jurisdiction === 'uk'; },
+    get isCustom() { return this.jurisdiction === 'custom'; },
+    get sym() { return this.isIn ? '₹' : this.isUk ? '£' : '$'; },
+    get loc() { return this.isIn ? 'en-IN' : this.isUk ? 'en-GB' : 'en-US'; },
+
+    get numCostBasis() { return parseFloat(this.costBasis) || 0; },
+    get numProceeds() { return parseFloat(this.proceeds) || 0; },
+    get fees() { return this.isIn ? 0 : Math.max(0, parseFloat(this.feesRaw) || 0); },
+    get numIncome() { return parseFloat(this.income) || 0; },
+    get gain() { return this.numProceeds - this.numCostBasis - this.fees; },
+    get gainColor() { return this.gain >= 0 ? 'var(--color-success)' : 'var(--color-error)'; },
+
+    get regimeNote() {
+      if (this.isUs) {
+        return 'United States estimate uses federal marginal brackets (10%-37% short-term; 0%/15%/20% long-term) plus deductible trading fees. Excludes NIIT (3.8%) and state taxes.';
+      }
+      if (this.isIn) {
+        return 'India Sec 115BBH applies a flat 30% tax + 4% Health & Education Cess (31.2% total) on positive VDA gains. Exchange fees and losses are non-deductible; excludes 1% TDS credit tracking.';
+      }
+      if (this.isUk) {
+        return 'United Kingdom CGT deducts trading fees and the £3,000 annual exempt amount, then taxes remaining gains at 18% (basic band up to £50,270 total income) or 24% (higher rate).';
+      }
+      return 'Custom mode deducts acquisition cost and exchange/gas fees, then applies your chosen flat rate (%) to positive net gains.';
+    },
+
+    get calcRes() {
+      const gain = this.gain;
+      const income = this.numIncome;
+      if (this.isIn) {
+        return {
+          rate: 31.2,
+          tax: gain > 0 ? gain * 0.312 : 0,
+          typeLabel: 'India VDA Flat (30% + 4% Cess)'
+        };
+      }
+      if (this.isUk) {
+        const exempt = 3000;
+        const taxableGain = Math.max(0, gain - exempt);
+        const basicBandLeft = Math.max(0, 50270 - income);
+        const inBasic = Math.min(taxableGain, basicBandLeft);
+        const inHigher = Math.max(0, taxableGain - inBasic);
+        const tax = inBasic * 0.18 + inHigher * 0.24;
+        const rate = taxableGain > 0 ? (tax / taxableGain) * 100 : (income + gain > 50270 ? 24 : 18);
+        return { rate, tax, typeLabel: 'UK CGT (18%/24% above £3k)' };
+      }
+      if (this.isCustom) {
+        const rate = Math.max(0, Math.min(100, parseFloat(this.customRate) || 0));
+        return {
+          rate,
+          tax: gain > 0 ? gain * (rate / 100) : 0,
+          typeLabel: 'Custom Flat Rate'
+        };
+      }
+      const isLong = this.period === 'long';
+      const isMarried = this.status === 'married';
+      const brackets = getBrackets(isLong, isMarried);
+      const rate = getMarginalRate(income + Math.max(0, gain), brackets);
+      return {
+        rate,
+        tax: gain > 0 ? gain * (rate / 100) : 0,
+        typeLabel: isLong ? longTermLabel : shortTermLabel
+      };
+    },
+
+    get tax() { return this.calcRes.tax; },
+    get afterTax() { return this.gain - this.tax; },
+    get afterTaxColor() { return this.afterTax >= 0 ? 'var(--color-success)' : 'var(--color-error)'; },
+    get effRate() { return this.gain > 0 ? (this.tax / this.gain) * 100 : 0; },
+
+    fmtMoney(v, signed) {
+      const abs = Math.abs(v || 0).toLocaleString(this.loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      if (!signed) return this.sym + abs;
+      return (v > 0 ? '+' : v < 0 ? '-' : '') + this.sym + abs;
+    },
+
+    reset() {
+      this.jurisdiction = 'us';
+      this.costBasis = 42000;
+      this.proceeds = 67500;
+      this.feesRaw = 0;
+      this.customRate = 20;
+      this.income = 60000;
+      this.period = 'short';
+      this.status = 'single';
+    },
+
+    shareCalc() {
+      const sp = new URLSearchParams();
+      if (this.costBasis !== '') sp.set('cost', this.costBasis);
+      if (this.proceeds !== '') sp.set('proceeds', this.proceeds);
+      if (this.jurisdiction) sp.set('jurisdiction', this.jurisdiction);
+      if (this.income !== '') sp.set('income', this.income);
+      const url = window.location.origin + window.location.pathname + (sp.toString() ? '?' + sp.toString() : '');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => {
+          this.shareCopied = true;
+          if (this.shareTimer) clearTimeout(this.shareTimer);
+          this.shareTimer = setTimeout(() => { this.shareCopied = false; }, 2000);
+        });
+      }
+    },
+
+    init() {
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        const pC = sp.get('cost') || sp.get('basis');
+        const pP = sp.get('proceeds') || sp.get('sale');
+        const pJ = sp.get('jurisdiction') || sp.get('country');
+        const pI = sp.get('income');
+        if (pC !== null && !isNaN(parseFloat(pC))) this.costBasis = parseFloat(pC);
+        if (pP !== null && !isNaN(parseFloat(pP))) this.proceeds = parseFloat(pP);
+        if (pJ && ['us', 'in', 'uk', 'custom'].includes(pJ.toLowerCase())) this.jurisdiction = pJ.toLowerCase();
+        if (pI !== null && !isNaN(parseFloat(pI))) this.income = parseFloat(pI);
+      } catch (e) {}
     }
   };
 };

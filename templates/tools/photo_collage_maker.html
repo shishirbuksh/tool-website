@@ -4,6 +4,7 @@
 {% block content %}
 {{ tool_hero_section("layout-grid", "Photo Grid", "PHOTO COLLAGE", "MAKER", seo_data.description if seo_data else "Combine photos into clean grid collages with custom borders, spacing, and captions — free and watermark-free.") }}
 <div x-data="photoCollageMaker()" class="flex flex-col lg:flex-row gap-6 reveal" style="animation-delay:0.2s">
+  <a x-ref="dlLink" style="display:none" aria-hidden="true"></a>
   <div class="lg:w-4/12">
     <div class="feature-card p-6 md:p-8">
       <h2 class="text-xl font-black mb-6 tracking-tight flex items-center gap-3">{{ lucide_icon("sliders-horizontal","w-5 h-5",20) | safe }} Layout</h2>
@@ -11,159 +12,165 @@
         <div>
           <span class="text-xs font-semibold text-base-content/70">Template</span>
           <div class="grid grid-cols-2 gap-2" role="group" aria-label="Collage template">
-            <button type="button" class="btn btn-cal-primary btn-sm py-2 text-xs font-bold uppercase rounded-xl" data-layout="2side">2 Side</button>
-            <button type="button" class="btn btn-ghost btn-sm py-2 text-xs font-bold uppercase rounded-xl" data-layout="3col">3 Column</button>
-            <button type="button" class="btn btn-ghost btn-sm py-2 text-xs font-bold uppercase rounded-xl" data-layout="grid4">2 × 2 Grid</button>
-            <button type="button" class="btn btn-ghost btn-sm py-2 text-xs font-bold uppercase rounded-xl" data-layout="a4">A4 Family</button>
+            <button type="button" class="btn btn-sm py-2 text-xs font-bold uppercase rounded-xl" :class="layout === '2side' ? 'btn-cal-primary' : 'btn-ghost'" @click="layout = '2side'">2 Side</button>
+            <button type="button" class="btn btn-sm py-2 text-xs font-bold uppercase rounded-xl" :class="layout === '3col' ? 'btn-cal-primary' : 'btn-ghost'" @click="layout = '3col'">3 Column</button>
+            <button type="button" class="btn btn-sm py-2 text-xs font-bold uppercase rounded-xl" :class="layout === 'grid4' ? 'btn-cal-primary' : 'btn-ghost'" @click="layout = 'grid4'">2 × 2 Grid</button>
+            <button type="button" class="btn btn-sm py-2 text-xs font-bold uppercase rounded-xl" :class="layout === 'a4' ? 'btn-cal-primary' : 'btn-ghost'" @click="layout = 'a4'">A4 Family</button>
           </div>
         </div>
-        <div><label class="text-xs font-semibold text-base-content/70" for="gap">Spacing: <output id="gapVal" for="gap">16px</output></label><input aria-label="Spacing between photos" type="range" id="gap" class="range range range-sm range-neutral w-full" min="0" max="60" value="16"></div>
-        <div><label class="text-xs font-semibold text-base-content/70" for="borderW">Border: <output id="borderVal" for="borderW">0px</output></label><input aria-label="Border width" type="range" id="borderW" class="range range range-sm range-neutral w-full" min="0" max="30" value="0"></div>
+        <div><label class="text-xs font-semibold text-base-content/70" for="gap">Spacing: <output id="gapVal" for="gap" x-text="gap + 'px'">16px</output></label><input aria-label="Spacing between photos" type="range" id="gap" x-model.number="gap" class="range range range-sm range-neutral w-full" min="0" max="60"></div>
+        <div><label class="text-xs font-semibold text-base-content/70" for="borderW">Border: <output id="borderVal" for="borderW" x-text="borderW + 'px'">0px</output></label><input aria-label="Border width" type="range" id="borderW" x-model.number="borderW" class="range range range-sm range-neutral w-full" min="0" max="30"></div>
         <div class="grid grid-cols-2 gap-3">
-          <div><label class="text-xs font-semibold text-base-content/70" for="borderColor">Border color</label><input aria-label="Border color" type="color" id="borderColor" value="#ffffff" class="input w-full h-11 p-1 cal-input rounded-xl"></div>
-          <div><label class="text-xs font-semibold text-base-content/70" for="bgColor">Background</label><input aria-label="Background color" type="color" id="bgColor" value="#111827" class="input w-full h-11 p-1 cal-input rounded-xl"></div>
+          <div><label class="text-xs font-semibold text-base-content/70" for="borderColor">Border color</label><input aria-label="Border color" type="color" id="borderColor" x-model="borderColor" class="input w-full h-11 p-1 cal-input rounded-xl"></div>
+          <div><label class="text-xs font-semibold text-base-content/70" for="bgColor">Background</label><input aria-label="Background color" type="color" id="bgColor" x-model="bgColor" class="input w-full h-11 p-1 cal-input rounded-xl"></div>
         </div>
-        <div><label class="text-xs font-semibold text-base-content/70" for="capText">Caption (optional)</label><input aria-label="Collage caption" type="text" id="capText" class="input w-full cal-input rounded-xl" placeholder="Family trip 2026" maxlength="60"></div>
-        <div><label class="text-xs font-semibold text-base-content/70" for="expSize">Export size</label><select id="expSize" class="select w-full cal-input rounded-xl" aria-label="Export size"><option value="1080">1080px (Instagram)</option><option value="2048">2048px (High-res)</option></select></div>
-        <button type="button" id="dlBtn" class="btn btn-cal-primary w-full py-3 font-bold tracking-widest uppercase text-sm rounded-xl">{{ lucide_icon("download","w-5 h-5",20) | safe }} DOWNLOAD</button>
+        <div><label class="text-xs font-semibold text-base-content/70" for="capText">Caption (optional)</label><input aria-label="Collage caption" type="text" id="capText" x-model="capText" class="input w-full cal-input rounded-xl" placeholder="Family trip 2026" maxlength="60"></div>
+        <div><label class="text-xs font-semibold text-base-content/70" for="expSize">Export size</label><select id="expSize" x-model.number="expSize" class="select w-full cal-input rounded-xl" aria-label="Export size"><option value="1080">1080px (Instagram)</option><option value="2048">2048px (High-res)</option></select></div>
+        <button type="button" id="dlBtn" @click="downloadCollage()" class="btn btn-cal-primary w-full py-3 font-bold tracking-widest uppercase text-sm rounded-xl">{{ lucide_icon("download","w-5 h-5",20) | safe }} DOWNLOAD</button>
         <p class="text-xs opacity-60">Click a frame to upload a photo. All processing stays on your device.</p>
       </div>
     </div>
   </div>
   <div class="lg:w-8/12">
     <div class="feature-card p-6 md:p-8">
-      <h3 class="text-xl font-black mb-4 tracking-tight flex items-center gap-3">{{ lucide_icon("layout-grid","w-5 h-5",20) | safe }} Canvas <span id="cellHint" class="text-xs font-bold opacity-60"></span></h3>
-      <div id="cells" class="grid gap-3"></div>
-      <input type="file" id="cellFile" accept="image/*" class="hidden" aria-label="Upload cell photo">
-      <canvas id="out" class="hidden"></canvas>
+      <h3 class="text-xl font-black mb-4 tracking-tight flex items-center gap-3">{{ lucide_icon("layout-grid","w-5 h-5",20) | safe }} Canvas <span id="cellHint" class="text-xs font-bold opacity-60" x-text="cellCount + ' frames'">2 frames</span></h3>
+      <div id="cells" class="grid gap-3" :style="'grid-template-columns: repeat(' + colCount + ', minmax(0, 1fr))'">
+        <template x-for="idx in cellIndices" :key="layout + '-' + idx">
+          <div class="relative rounded-xl overflow-hidden border-2 border-dashed border-base-300 flex items-center justify-center cursor-pointer"
+               style="aspect-ratio:1/1"
+               role="button"
+               tabindex="0"
+               :aria-label="'Upload photo for frame ' + (idx + 1)"
+               @click="pickCell(idx)"
+               @keydown.enter.prevent="pickCell(idx)"
+               @keydown.space.prevent="pickCell(idx)">
+            <template x-if="photoSrcs[idx]">
+              <img :src="photoSrcs[idx]" :alt="'Frame ' + (idx + 1) + ' photo'" width="400" height="400" class="absolute inset-0 w-full h-full object-cover" loading="lazy" decoding="async">
+            </template>
+            <template x-if="!photoSrcs[idx]">
+              <span class="text-3xl opacity-40 font-black">+</span>
+            </template>
+          </div>
+        </template>
+      </div>
+      <input type="file" id="cellFile" x-ref="cellFile" accept="image/*" class="hidden" aria-label="Upload cell photo" @change="onFileChange($event)">
+      <canvas id="out" x-ref="outCanvas" class="hidden"></canvas>
     </div>
   </div>
 </div>
 <script nonce="{{ nonce }}">
 window.photoCollageMaker = function() {
-
-var LAYOUTS={'2side':{cells:2,cols:2},'3col':{cells:3,cols:3},'grid4':{cells:4,cols:2},'a4':{cells:4,cols:2}};
-var layout='2side',photos={},activeCell=0;
-function val(id){return parseInt(document.getElementById(id).value)||0;}
-function cells(){return LAYOUTS[layout].cells;}
-function cols(){return LAYOUTS[layout].cols;}
-function renderCells(){
-  var wrap=document.getElementById('cells');
-  wrap.innerHTML='';
-  wrap.style.gridTemplateColumns='repeat('+cols()+', minmax(0,1fr))';
-  document.getElementById('cellHint').textContent=cells()+' frames';
-  for(var i=0;i<cells();i++){
-    (function(i){
-      var d=document.createElement('div');
-      d.className='relative rounded-xl overflow-hidden border-2 border-dashed border-base-300 flex items-center justify-center cursor-pointer';
-      d.style.aspectRatio='1/1';
-      d.setAttribute('role','button');d.setAttribute('tabindex','0');
-      d.setAttribute('aria-label','Upload photo for frame '+(i+1));
-      if(photos[i]){
-        var im=document.createElement('img');
-        im.src=photos[i].src;im.alt='Frame '+(i+1)+' photo';
-        im.className='absolute inset-0 w-full h-full object-cover';
-        im.setAttribute('loading','lazy');im.setAttribute('decoding','async');
-        d.appendChild(im);
-      }else{
-        var sp=document.createElement('span');
-        sp.className='text-3xl opacity-40 font-black';
-        sp.textContent='+';
-        d.appendChild(sp);
-      }
-      d.addEventListener('click',function(){activeCell=i;document.getElementById('cellFile').click();});
-      d.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();activeCell=i;document.getElementById('cellFile').click();}});
-      wrap.appendChild(d);
-    })(i);
-  }
-}
-function drawCollage(size){
-  var n=cells(),c=cols(),rows=Math.ceil(n/c);
-  var gap=val('gap'),bw=val('borderW'),cap=document.getElementById('capText').value.trim();
-  var capH=cap?Math.round(size*0.09):0;
-  var cv=document.getElementById('out');
-  cv.width=size;cv.height=Math.round(size*rows/c)+capH;
-  var ctx=cv.getContext('2d');
-  ctx.fillStyle=document.getElementById('bgColor').value;
-  ctx.fillRect(0,0,cv.width,cv.height);
-  var cellW=(size-gap*(c-1))/c,cellH=(size-gap*(c-1))/c;
-  for(var i=0;i<n;i++){
-    (function(i){
-      var r=Math.floor(i/c),col=i%c;
-      var x=Math.round(col*(cellW+gap)),y=Math.round(r*(cellH+gap));
-      var p=photos[i];
-      if(p&&p.img){
-        var iw=p.img.naturalWidth,ih=p.img.naturalHeight;
-        var sc=Math.max(cellW/iw,cellH/ih);
-        var dw=iw*sc,dh=ih*sc;
-        ctx.drawImage(p.img,x+(cellW-dw)/2,y+(cellH-dh)/2,dw,dh);
-      }else{
-        ctx.fillStyle='rgba(255,255,255,0.06)';
-        ctx.fillRect(x,y,cellW,cellH);
-      }
-      if(bw>0){ctx.strokeStyle=document.getElementById('borderColor').value;ctx.lineWidth=bw;ctx.strokeRect(x+bw/2,y+bw/2,cellW-bw,cellH-bw);}
-    })(i);
-  }
-  if(cap){
-    ctx.fillStyle='#f8fafc';ctx.font='bold '+Math.round(size*0.045)+'px Arial';
-    ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.fillText(cap.slice(0,60),size/2,size+capH/2, size-40);
-  }
-  return cv;
-}
-var _initialized = false;
-function _initTool(){
-  if (_initialized) return;
-  _initialized = true;
-  renderCells();
-  document.querySelectorAll('[data-layout]').forEach(function(btn){
-    btn.addEventListener('click',function(){
-      layout=btn.getAttribute('data-layout');
-      document.querySelectorAll('[data-layout]').forEach(function(b){b.classList.toggle('btn-cal-primary',b===btn);b.classList.toggle('btn-cal-primary',b===btn);b.classList.toggle('btn-ghost',b!==btn);});
-      renderCells();
-    });
-  });
-  ['gap','borderW'].forEach(function(id){
-    document.getElementById(id).addEventListener('input',function(){
-      document.getElementById(id+'Val').textContent=this.value+'px';
-    });
-  });
-  document.getElementById('cellFile').addEventListener('change',function(e){
-    var f=e.target.files[0];if(!f)return;
-    var r=new FileReader();
-    r.onload=function(){
-      var img=new Image();
-      img.onload=function(){photos[activeCell]={src:r.result,img:img};renderCells();};
-      img.src=r.result;
-    };
-    r.readAsDataURL(f);
-    e.target.value='';
-  });
-  document.getElementById('dlBtn').addEventListener('click',function(){
-    var size=parseInt(document.getElementById('expSize').value)||1080;
-    var cv=drawCollage(size);
-    var a=document.createElement('a');
-    a.href=cv.toDataURL('image/jpeg',0.92);a.download='collage-'+size+'.jpg';
-    document.body.appendChild(a);a.click();a.remove();
-  });
-}
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', _initTool);
-} else {
-  _initTool();
-}
-
+  const LAYOUTS = {
+    "2side": { cells: 2, cols: 2 },
+    "3col": { cells: 3, cols: 3 },
+    "grid4": { cells: 4, cols: 2 },
+    "a4": { cells: 4, cols: 2 }
+  };
+  const imgMap = {};
 
   return {
-    init: function() {
-      if (typeof _initTool === 'function') _initTool();
-      if (typeof calc === 'function') calc();
-      else if (typeof generate === 'function') generate();
-      else if (typeof gen === 'function') gen();
-      else if (typeof render === 'function') render();
-      else if (typeof update === 'function') update();
-      else if (typeof calculate === 'function') calculate();
-      else if (typeof build === 'function') build();
+    layout: "2side",
+    gap: 16,
+    borderW: 0,
+    borderColor: "#ffffff",
+    bgColor: "#111827",
+    capText: "",
+    expSize: 1080,
+    activeCell: 0,
+    photoSrcs: [null, null, null, null],
+
+    get cellCount() {
+      return LAYOUTS[this.layout].cells;
+    },
+
+    get colCount() {
+      return LAYOUTS[this.layout].cols;
+    },
+
+    get cellIndices() {
+      const arr = [];
+      for (let i = 0; i < this.cellCount; i++) arr.push(i);
+      return arr;
+    },
+
+    pickCell(idx) {
+      this.activeCell = idx;
+      if (this.$refs.cellFile) this.$refs.cellFile.click();
+    },
+
+    onFileChange(e) {
+      const f = e.target && e.target.files && e.target.files[0];
+      if (!f) return;
+      const cellIdx = this.activeCell;
+      const r = new FileReader();
+      r.onload = () => {
+        const im = new Image();
+        im.onload = () => {
+          imgMap[cellIdx] = im;
+          this.photoSrcs[cellIdx] = r.result;
+        };
+        im.src = r.result;
+      };
+      r.readAsDataURL(f);
+      e.target.value = "";
+    },
+
+    drawCollage(size) {
+      const n = this.cellCount;
+      const c = this.colCount;
+      const rows = Math.ceil(n / c);
+      const gap = Number(this.gap) || 0;
+      const bw = Number(this.borderW) || 0;
+      const cap = (this.capText || "").trim();
+      const capH = cap ? Math.round(size * 0.09) : 0;
+      const cv = this.$refs.outCanvas;
+      cv.width = size;
+      cv.height = Math.round(size * rows / c) + capH;
+      const ctx = cv.getContext("2d");
+      ctx.fillStyle = this.bgColor || "#111827";
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      const cellW = (size - gap * (c - 1)) / c;
+      const cellH = cellW;
+      for (let i = 0; i < n; i++) {
+        const r = Math.floor(i / c);
+        const col = i % c;
+        const x = Math.round(col * (cellW + gap));
+        const y = Math.round(r * (cellH + gap));
+        const im = imgMap[i];
+        if (im) {
+          const iw = im.naturalWidth;
+          const ih = im.naturalHeight;
+          const sc = Math.max(cellW / iw, cellH / ih);
+          const dw = iw * sc;
+          const dh = ih * sc;
+          ctx.drawImage(im, x + (cellW - dw) / 2, y + (cellH - dh) / 2, dw, dh);
+        } else {
+          ctx.fillStyle = "rgba(255,255,255,0.06)";
+          ctx.fillRect(x, y, cellW, cellH);
+        }
+        if (bw > 0) {
+          ctx.strokeStyle = this.borderColor || "#ffffff";
+          ctx.lineWidth = bw;
+          ctx.strokeRect(x + bw / 2, y + bw / 2, cellW - bw, cellH - bw);
+        }
+      }
+      if (cap) {
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "bold " + Math.round(size * 0.045) + "px Arial";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(cap.slice(0, 60), size / 2, size + capH / 2, size - 40);
+      }
+      return cv;
+    },
+
+    downloadCollage() {
+      const size = Number(this.expSize) || 1080;
+      const cv = this.drawCollage(size);
+      if (!cv || !this.$refs.dlLink) return;
+      this.$refs.dlLink.href = cv.toDataURL("image/jpeg", 0.92);
+      this.$refs.dlLink.download = "collage-" + size + ".jpg";
+      this.$refs.dlLink.click();
     }
   };
 };

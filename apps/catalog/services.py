@@ -57,19 +57,34 @@ class ToolSEO:
 class ToolDataLoader:
     _data: dict[str, Any] | None = None
     _cache_ts: float = 0.0
+    _file_mtime: float = 0.0
+    _stat_ts: float = 0.0
+    _STAT_INTERVAL: float = 30.0
     CACHE_TTL: int = 300
     _lock = threading.Lock()
 
     @classmethod
     def _load(cls) -> dict[str, Any]:
         now = time.time()
-        if cls._data is not None and now - cls._cache_ts < cls.CACHE_TTL:
-            return cls._data
+        path = os.path.join(settings.BASE_DIR, "data", "tools.yaml")
+        if cls._data is not None and cls.CACHE_TTL > 0:
+            if now - cls._stat_ts < cls._STAT_INTERVAL:
+                return cls._data
+            try:
+                if os.path.getmtime(path) == cls._file_mtime:
+                    cls._stat_ts = now
+                    return cls._data
+            except OSError:
+                return cls._data
         with cls._lock:
             now = time.time()
-            if cls._data is not None and now - cls._cache_ts < cls.CACHE_TTL:
+            try:
+                mtime = os.path.getmtime(path)
+            except OSError:
+                mtime = 0.0
+            if cls._data is not None and cls.CACHE_TTL > 0 and mtime == cls._file_mtime:
+                cls._stat_ts = now
                 return cls._data
-            path = os.path.join(settings.BASE_DIR, "data", "tools.yaml")
             try:
                 with open(path, "rb") as f:
                     loaded = yaml.load(f, Loader=_YAML_LOADER)
@@ -78,8 +93,15 @@ class ToolDataLoader:
             if not isinstance(loaded, dict) or not isinstance(loaded.get("tools"), dict):
                 raise ValueError(f"Tool data malformed (missing 'tools' dict): {path}")
             cls._data = loaded["tools"]
+            cls._file_mtime = mtime
             cls._cache_ts = now
+            cls._stat_ts = now
             return cls._data
+
+    @classmethod
+    def get_mtime(cls) -> float:
+        cls._load()
+        return cls._file_mtime
 
     @classmethod
     def get_all(cls) -> dict[str, Any]:
@@ -150,8 +172,8 @@ class CatalogService:
         self._cache: tuple[float, tuple[dict[str, list[dict[str, str]]], list[dict[str, str]]]] | None = None
 
     def get_categorized_tools(self) -> tuple[dict[str, list[dict[str, str]]], list[dict[str, str]]]:
-        now = time.time()
-        if self._cache is not None and now - self._cache[0] < self.CACHE_TTL:
+        data_mtime = ToolDataLoader.get_mtime()
+        if self._cache is not None and self.CACHE_TTL > 0 and self._cache[0] == data_mtime:
             return self._cache[1]
         categorized_tools = ToolDataLoader.get_categories()
         static_pages: list[dict[str, str]] = []
@@ -167,7 +189,7 @@ class CatalogService:
                     static_pages.append({"name": name, "url": f"/{f[:-5]}"})
         static_pages.sort(key=lambda x: x["name"])
         payload = (categorized_tools, static_pages)
-        self._cache = (now, payload)
+        self._cache = (data_mtime, payload)
         return payload
 
     def get_valid_tools(self) -> list[str]:
@@ -194,16 +216,16 @@ class SeoService:
         self.CACHE_TTL = 300
 
     def get_seo(self, slug: str, locale: str = "en") -> ToolSEO:
-        now = time.time()
-        if self._cache is not None and now - self._cache[0] < self.CACHE_TTL:
+        data_mtime = ToolDataLoader.get_mtime()
+        if self._cache is not None and self.CACHE_TTL > 0 and self._cache[0] == data_mtime:
             if slug in self._cache[1]:
                 return self._cache[1][slug]
-        
+
         all_tools = ToolDataLoader.get_all()
         built: dict[str, ToolSEO] = {}
         for s, raw in all_tools.items():
             built[s] = self._from_raw(s, raw, all_tools)
-        self._cache = (now, built)
+        self._cache = (data_mtime, built)
         return built.get(slug) or self._build_default(slug)
 
     def _build_default(self, slug: str) -> ToolSEO:
