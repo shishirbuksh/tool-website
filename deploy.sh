@@ -31,6 +31,13 @@ NO_PULL=0
 ENV_BEFORE=""
 CONF_BEFORE=""
 NEED_RESTART=0
+# Set when a legacy APP_VERSION line is stripped from .env: systemd baked the
+# old value into the running master, and only a restart clears it.
+LEGACY_ENV_VERSION=0
+# Version/SHA that was live before this deploy, restored on rollback so the
+# reported version can never point at code that was rolled back.
+VERSION_BEFORE=""
+GIT_BEFORE=""
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; NC='\033[0m'
 log_info()  { echo -e "${GREEN}[INFO]${NC}  $1"; }
@@ -227,6 +234,10 @@ backup_current() {
         fi
     fi
     touch "$BACKUP_DIR/.backup_complete"
+    # var/ is excluded from the snapshot above, so remember the pre-deploy SHA
+    # here and restore it explicitly if we roll back.
+    VERSION_BEFORE="$(cat "$APP_DIR/var/APP_VERSION" 2>/dev/null || true)"
+    GIT_BEFORE="$(git -C "$APP_DIR" rev-parse HEAD 2>/dev/null || true)"
 }
 
 pull_latest() {
@@ -282,6 +293,7 @@ compute_restart_need() {
     fi
     [ "$ENV_BEFORE" != "$(env_fingerprint)" ] && NEED_RESTART=1
     [ "$CONF_BEFORE" != "$(conf_fingerprint)" ] && NEED_RESTART=1
+    [ "$LEGACY_ENV_VERSION" = "1" ] && NEED_RESTART=1
     [ "$FORCE_RESTART" = "1" ] && NEED_RESTART=1
     return 0
 }
@@ -374,10 +386,25 @@ health_check() {
                 sleep 1
             done
             if [ "$ok" -eq 3 ]; then
-                # Confirm deployed version is serving (catches HUP/.env staleness).
-                served="$(curl -sf --max-time 5 "http://$dial_host:$port/versionz" 2>/dev/null | python3 -c "import json,sys; print(json.load(sys.stdin).get('version',''))" 2>/dev/null || true)"
-                if [ -n "${APP_VERSION:-}" ] && [ -n "$served" ] && [ "$served" != "$APP_VERSION" ]; then
-                    log_error "Version mismatch: served=$served expected=$APP_VERSION (stale workers?)"
+                # Confirm the deployed version is actually serving. A graceful
+                # reload swaps workers over a second or two, so poll instead of
+                # failing the whole deploy on the first hit (which would roll
+                # back a perfectly good deploy).
+                served=""
+                for _ in $(seq 1 30); do
+                    served="$(curl -sf --max-time 5 "http://$dial_host:$port/versionz" 2>/dev/null | python3 -c "import json,sys; print(json.load(sys.stdin).get('version',''))" 2>/dev/null || true)"
+                    if [ -z "${APP_VERSION:-}" ]; then
+                        break
+                    fi
+                    if [ -n "$served" ] && [ "$served" = "$APP_VERSION" ]; then
+                        break
+                    fi
+                    sleep 1
+                done
+                if [ -n "${APP_VERSION:-}" ] && [ "$served" != "$APP_VERSION" ]; then
+                    log_error "Version mismatch: served=${served:-<none>} expected=$APP_VERSION (stale workers?)"
+                    log_error "Recent service log:"
+                    journalctl -u "$APP_NAME" -n 15 --no-pager 2>/dev/null | sed 's/^/    /' || true
                     return 1
                 fi
                 if ! curl -sf --max-time 5 "http://$dial_host:$port/" >/dev/null 2>&1; then
@@ -542,6 +569,11 @@ write_version_file() {
     # the file in settings and defeat the reload-safe version reporting.
     if [ -f "$APP_DIR/.env" ] && grep -q '^APP_VERSION=' "$APP_DIR/.env" 2>/dev/null; then
         sed -i '/^APP_VERSION=/d' "$APP_DIR/.env"
+        # systemd copied that value into the running master's environment at
+        # start time and never re-reads .env on reload, so schedule one restart
+        # to clear it (harmless afterwards: the file is authoritative).
+        LEGACY_ENV_VERSION=1
+        log_warn "Removed legacy APP_VERSION from .env - a full restart is required to clear it"
     fi
     export APP_VERSION
     log_info "Deployed version: $APP_VERSION"
@@ -556,6 +588,19 @@ cleanup_backup() {
             mkdir -p "$APP_DIR/var/data"
             cp "$BACKUP_DIR/analytics.db.bak" "$APP_DIR/var/data/analytics.db" 2>/dev/null || true
             rm -f "$APP_DIR/var/data/analytics.db-wal" "$APP_DIR/var/data/analytics.db-shm" 2>/dev/null || true
+        fi
+        # Put the repo back on the snapshot commit; rsync above excluded .git, so
+        # without this the tree would claim to be the failed deploy's SHA.
+        if [ -n "${GIT_BEFORE:-}" ]; then
+            git -C "$APP_DIR" reset --hard "$GIT_BEFORE" >/dev/null 2>&1 || \
+                log_warn "Could not reset git to $GIT_BEFORE - next deploy will re-sync"
+        fi
+        # var/ is excluded from the snapshot: restore the pre-deploy SHA so the
+        # rolled-back code and the reported version stay in sync.
+        if [ -n "${VERSION_BEFORE:-}" ]; then
+            mkdir -p "$APP_DIR/var"
+            printf '%s\n' "$VERSION_BEFORE" > "$APP_DIR/var/APP_VERSION"
+            chown "$APP_USER:$APP_GROUP" "$APP_DIR/var/APP_VERSION" 2>/dev/null || true
         fi
         setup_permissions
         log_info "Rollback files restored and permissions fixed — restarting service..."

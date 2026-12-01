@@ -45,8 +45,12 @@ def _read_version_file() -> str:
         return ""
 
 
-APP_VERSION = env.str("APP_VERSION", default="") or _read_version_file() or "1.0.1"
-os.environ.setdefault("APP_VERSION", APP_VERSION)
+# The file wins over the environment on purpose. systemd bakes
+# EnvironmentFile values into the master process at start time and only re-reads
+# them on a full restart, so a legacy APP_VERSION left in .env would survive
+# every graceful reload (HUP) and never report the code actually running.
+APP_VERSION = _read_version_file() or env.str("APP_VERSION", default="") or "1.0.1"
+os.environ["APP_VERSION"] = APP_VERSION
 
 # Security
 SECRET_KEY = env.str("SECRET_KEY", default="django-insecure-storybrain-secret-key-change-in-production")
