@@ -246,14 +246,14 @@ ADSENSE_TOOL_SLOT_ID = env.str("ADSENSE_TOOL_SLOT_ID", default="")
 
 # Hub categories mapping
 HUB_CATEGORIES = {
-    "ai-tools": ("AI & Crypto", "AI & Crypto Tools — Free Online Predictors & Calculators"),
-    "image-tools": ("Image Processing", "Free Online Image Tools — Background Remover, Compressor & Converter"),
-    "calculators": ("Calculators", "Free Online Calculators — Math, Finance & Life Calculators"),
-    "developer-tools": ("Developer & SEO", "Free Developer & SEO Tools — Schema, Sitemap & Code Generators"),
-    "business-tools": ("Business & Operations", "Free Business Tools — Invoice, Orders & Finance Calculators"),
-    "productivity-tools": ("Productivity & Utilities", "Free PDF & Productivity Tools — Converter, Password & Trackers"),
-    "student-tools": ("Calculators", "Student Hub — Fast Online Math, Exam & Attendance Tools"),
-    "pdf-tools": ("Productivity & Utilities", "Free PDF & Productivity Tools — Converter, Password & Trackers"),
+    "ai-tools": ("AI & Crypto", "AI & Crypto Tools — Predictors & Calculators"),
+    "image-tools": ("Image Processing", "Image Tools — Background Remover & Compressor"),
+    "calculators": ("Calculators", "Free Online Calculators — Math, Finance & Life"),
+    "developer-tools": ("Developer & SEO", "Developer & SEO Tools — Schema, Sitemap & Code"),
+    "business-tools": ("Business & Operations", "Business Tools — Invoice, Orders & Finance"),
+    "productivity-tools": ("Productivity & Utilities", "PDF & Productivity Tools — Converter & Trackers"),
+    "student-tools": ("Calculators", "Student Hub — Exam, Marks & Study Tools"),
+    "pdf-tools": ("Productivity & Utilities", "PDF & Productivity Tools — Converter & Trackers"),
 }
 
 # --- Logging ---------------------------------------------------------------

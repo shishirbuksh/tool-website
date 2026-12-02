@@ -107,9 +107,16 @@ def blog_pillar(request, pillar: str):
         if len(seen) >= 12:
             break
 
+    _pillar_labels = {
+        "ai-crypto": "AI & Crypto",
+        "business-operations": "Business Operations",
+        "calculators": "Calculators",
+        "developer-seo": "Developer & SEO",
+        "image-processing": "Image Processing",
+    }
+    plabel = _pillar_labels.get(pillar, pillar.replace("-", " ").title())
     ctx = {
-        "title": pillar.replace("-", " ").title(),
-        "plabel": pillar.replace("-", " ").title(),
+        "plabel": plabel,
         "blog_title": "Blog",
         "pillar": pillar,
         "posts": posts,
