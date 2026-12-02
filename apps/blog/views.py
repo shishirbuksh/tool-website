@@ -9,7 +9,7 @@ from django.conf import settings
 from django.http import Http404, HttpResponse
 from django.shortcuts import render
 from apps.blog.services import BlogService
-from apps.catalog.services import CatalogService
+from apps.catalog.services import CatalogService, ToolDataLoader
 from apps.core.cache import apply_public_html_cache_headers, make_page_etag, vary_on_hx_request
 from apps.core.constants import QUARANTINED_BLOG_POSTS, QUARANTINED_TOOLS
 
@@ -77,6 +77,7 @@ def blog_index(request):
         "og_locale": "en_US",
         "bare_path": "/blog",
         "page_canonical": _page_canonical("/blog", page),
+        "tool_count": ToolDataLoader.get_indexable_count(),
         "nonce": getattr(request, "nonce", ""),
     }
     is_hx = request.headers.get("HX-Request") == "true"
@@ -128,6 +129,7 @@ def blog_pillar(request, pillar: str):
         "html_lang": "en",
         "og_locale": "en_US",
         "bare_path": f"/blog/{pillar}",
+        "tool_count": ToolDataLoader.get_indexable_count(),
         "nonce": getattr(request, "nonce", ""),
     }
     response = render(request, "blog/pillar.html", ctx)
@@ -184,6 +186,7 @@ def blog_post(request, pillar: str, cluster: str):
         "og_locale": "en_US",
         "bare_path": f"/blog/{pillar}/{cluster}",
         "robots_noindex": is_quarantined,
+        "tool_count": ToolDataLoader.get_indexable_count(),
         "nonce": getattr(request, "nonce", ""),
     }
 

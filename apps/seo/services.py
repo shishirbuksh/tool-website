@@ -118,11 +118,13 @@ class SitemapService:
         return deduped
 
     def _render_urlset(self, pages: list[dict]) -> str:
+        pages = [p for p in pages if not str(p.get("loc", "")).endswith(("/privacy", "/terms"))]
         lines = [
             '<?xml version="1.0" encoding="UTF-8"?>',
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
         ]
         base = getattr(settings, "SITE_URL", "https://www.storybrainai.com").rstrip("/")
+        today_str = datetime.now(UTC).date().isoformat()
         for page in pages:
             loc_url = escape(f"{base}{page['loc']}")
             lines.append("  <url>")
@@ -137,6 +139,8 @@ class SitemapService:
                 lastmod = self._get_lastmod(filepath)
 
             if lastmod:
+                if len(lastmod) >= 10 and lastmod[:10] > today_str:
+                    lastmod = today_str
                 lines.append(f"    <lastmod>{escape(lastmod)}</lastmod>")
 
             lines.append(f"    <changefreq>{page['changefreq']}</changefreq>")

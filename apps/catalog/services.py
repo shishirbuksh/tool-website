@@ -112,6 +112,10 @@ class ToolDataLoader:
         return sorted(cls._load().keys())
 
     @classmethod
+    def get_indexable_count(cls) -> int:
+        return sum(1 for slug in cls._load() if slug not in QUARANTINED_TOOLS)
+
+    @classmethod
     def get(cls, slug: str) -> dict[str, Any] | None:
         return cls._load().get(slug)
 
@@ -185,8 +189,14 @@ class CatalogService:
                 entries = []
             for f in entries:
                 if f.endswith(".html") and f not in ("sitemap.html", "404.html", "500.html", "offline.html"):
-                    name = f[:-5].replace("-", " ").title()
-                    static_pages.append({"name": name, "url": f"/{f[:-5]}"})
+                    slug = f[:-5]
+                    if slug == "privacy":
+                        static_pages.append({"name": "Privacy Policy", "url": "/privacy-policy"})
+                    elif slug == "terms":
+                        static_pages.append({"name": "Terms of Service", "url": "/terms-of-service"})
+                    else:
+                        name = slug.replace("-", " ").title()
+                        static_pages.append({"name": name, "url": f"/{slug}"})
         static_pages.sort(key=lambda x: x["name"])
         payload = (categorized_tools, static_pages)
         self._cache = (data_mtime, payload)

@@ -107,7 +107,7 @@ def handler404_view(request, exception=None):
         "request": request,
         "nonce": getattr(request, "nonce", ""),
         "bare_path": getattr(request, "path", "/"),
-        "tool_count": len(ToolDataLoader.get_slugs()),
+        "tool_count": ToolDataLoader.get_indexable_count(),
     }
     response = render(request, "pages/404.html", ctx, status=404)
     response["Cache-Control"] = "no-cache, no-store, must-revalidate"
@@ -118,9 +118,9 @@ def handler500_view(request):
     from django.shortcuts import render
     from apps.catalog.services import ToolDataLoader
     try:
-        tool_count = len(ToolDataLoader.get_slugs())
+        tool_count = ToolDataLoader.get_indexable_count()
     except Exception:
-        tool_count = 128
+        tool_count = 123
     ctx = {
         "status_code": 500,
         "request": request,

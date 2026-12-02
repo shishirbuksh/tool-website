@@ -190,20 +190,31 @@ def test_ads_txt_and_public_static_routes():
     assert "application/xml" in sitemap_res.headers.get("content-type", "")
     assert "/privacy-policy" in sitemap_res.text
     assert "/terms-of-service" in sitemap_res.text
+    assert "/privacy</loc>" not in sitemap_res.text
+    assert "/terms</loc>" not in sitemap_res.text
     assert "love-calculator" not in sitemap_res.text
     assert "crypto-price-prediction" not in sitemap_res.text
+
+    import re as _re
+    from datetime import datetime as _dt, UTC as _UTC
+    today_iso = _dt.now(_UTC).date().isoformat()
+    lastmods = _re.findall(r"<lastmod>([^<]+)</lastmod>", sitemap_res.text)
+    assert lastmods and all(lm[:10] <= today_iso for lm in lastmods), "Future lastmod found in sitemap.xml"
 
     # HEAD /ads.txt
     ads_head = client.head("/ads.txt")
     assert ads_head.status_code == 200
     assert "text/plain" in ads_head.headers.get("content-type", "")
 
+    for legacy_path, target_path in (("/privacy", "/privacy-policy"), ("/terms", "/terms-of-service")):
+        redir = client.get(legacy_path, follow_redirects=False)
+        assert redir.status_code == 301, f"{legacy_path} returned {redir.status_code}"
+        assert redir.headers["location"].endswith(target_path)
+
     for route in (
         "/",
         "/privacy-policy",
         "/terms-of-service",
-        "/privacy",
-        "/terms",
         "/disclaimer",
         "/about",
         "/contact",
@@ -213,6 +224,16 @@ def test_ads_txt_and_public_static_routes():
         assert res.status_code == 200, f"{route} returned {res.status_code}"
         assert "text/html" in res.headers.get("content-type", "")
         assert "Please click here if you are not redirected" not in res.text
+        assert '<!--email_off--><a href="mailto:hello@storybrainai.com"' in res.text
+        assert "hello@storybrainai.com</a><!--/email_off-->" in res.text
+
+    privacy_res = client.get("/privacy-policy")
+    assert "Caddy" not in privacy_res.text
+    assert "Cloudflare" in privacy_res.text and "Varnish" in privacy_res.text and "Nginx" in privacy_res.text
+
+    emi_guide = client.get("/blog/calculators/emi-calculator-guide")
+    assert emi_guide.status_code == 200
+    assert "Key Search Topics" not in emi_guide.text
 
 
 def test_calculator_default_states_and_prepayment_math():
@@ -225,6 +246,7 @@ def test_calculator_default_states_and_prepayment_math():
     assert "$35,415" in emi_res.text
     assert "34 mo" in emi_res.text
     assert "29.0%" in emi_res.text
+    assert 'x-show="!mounted"' not in emi_res.text
 
     crypto_res = client.get("/tool/crypto-price-prediction")
     assert crypto_res.status_code == 200

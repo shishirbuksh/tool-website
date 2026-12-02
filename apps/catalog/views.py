@@ -45,7 +45,7 @@ def _page_context(request, bare_path: str) -> dict:
         "bare_path": bare_path,
         "robots_noindex": False,
         "nonce": getattr(request, "nonce", ""),
-        "tool_count": len(ToolDataLoader.get_slugs()),
+        "tool_count": ToolDataLoader.get_indexable_count(),
         "blog_count": len(_blog_service.get_all()),
     }
 
@@ -263,6 +263,10 @@ def hub_or_page(request, page_name: str):
         etag = make_page_etag(f"hub/{page_name}", settings.APP_VERSION, tools_mtime)
         apply_public_html_cache_headers(response, etag, mtime=tools_mtime)
         return response
+
+    if page_name in ("privacy", "terms"):
+        target = "/privacy-policy" if page_name == "privacy" else "/terms-of-service"
+        return HttpResponsePermanentRedirect(target)
 
     _page_aliases = {
         "privacy-policy": "privacy",

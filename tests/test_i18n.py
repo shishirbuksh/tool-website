@@ -53,10 +53,16 @@ class TestPureEnglishSEO:
     def test_yaml_has_no_i18n_blocks_and_dynamic_tool_count(self, client):
         for slug, raw in ToolDataLoader.get_all().items():
             assert "i18n" not in raw, f"{slug} still contains i18n block"
-        categories, _ = catalog_service.get_categorized_tools()
-        count = sum(len(tools) for tools in categories.values())
-        home = client.get("/")
-        assert f"{count} " in home.text or f"{count}+" in home.text
+        count = ToolDataLoader.get_indexable_count()
+        total_raw = len(ToolDataLoader.get_slugs())
+        for path in ("/", "/tools", "/about", "/blog", "/tool/emi-calculator"):
+            page = client.get(path)
+            assert page.status_code == 200
+            assert f"{count} " in page.text or f"{count}+" in page.text or f">{count}<" in page.text
+            assert f"A collection of {count} free" in page.text
+            if total_raw != count:
+                assert f"Search {total_raw}+ tools" not in page.text
+                assert f"A collection of {total_raw} free" not in page.text
 
     def test_no_duplicate_breadcrumblist_and_paginated_og_url(self, client):
         for path in ("/tools", "/student-tools", "/blog", "/tool/emi-calculator"):
