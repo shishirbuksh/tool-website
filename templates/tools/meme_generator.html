@@ -17,17 +17,17 @@
 
           <fieldset>
             <legend class="text-xs font-bold uppercase tracking-widest text-base-content/60 mb-3">Template</legend>
-            <select class="select select-bordered w-full" id="sb_tpl" aria-label="Meme template">
-              <option value="classic">Classic</option>
-              <option value="drake">Drake</option>
-              <option value="distracted">Distracted Boyfriend</option>
-              <option value="two_buttons">Two Buttons</option>
-              <option value="change_my_mind">Change My Mind</option>
-              <option value="thinking_about">I Bet He's Thinking</option>
-              <option value="yo_dawg">Yo Dawg</option>
-              <option value="same_picture">They're The Same Picture</option>
-              <option value="pigeon">Is This A Pigeon?</option>
-              <option value="this_is_fine">This Is Fine</option>
+            <select class="select select-bordered w-full" id="sb_tpl" x-model="tpl" @change="onTemplateChange()" aria-label="Meme template">
+              <option value="classic" :selected="tpl === 'classic'">Classic</option>
+              <option value="drake" :selected="tpl === 'drake'">Drake</option>
+              <option value="distracted" :selected="tpl === 'distracted'">Distracted Boyfriend</option>
+              <option value="two_buttons" :selected="tpl === 'two_buttons'">Two Buttons</option>
+              <option value="change_my_mind" :selected="tpl === 'change_my_mind'">Change My Mind</option>
+              <option value="thinking_about" :selected="tpl === 'thinking_about'">I Bet He's Thinking</option>
+              <option value="yo_dawg" :selected="tpl === 'yo_dawg'">Yo Dawg</option>
+              <option value="same_picture" :selected="tpl === 'same_picture'">They're The Same Picture</option>
+              <option value="pigeon" :selected="tpl === 'pigeon'">Is This A Pigeon?</option>
+              <option value="this_is_fine" :selected="tpl === 'this_is_fine'">This Is Fine</option>
             </select>
           </fieldset>
 
@@ -36,29 +36,35 @@
           <div class="form-control w-full">
             <label class="label" for="sb_file"><span class="label-text">Upload Image</span></label>
             <div class="relative">
-              <div id="sb_drop" class="border-2 border-dashed border-base-300 rounded-xl p-6 text-center cursor-pointer transition-colors hover:border-primary" tabindex="0" role="button" aria-label="Click or drag and drop to upload an image">
-                <svg xmlns="http://www.w3.org/2000/svg" class="mx-auto h-8 w-8 text-base-content/40" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                <p class="mt-2 text-sm text-base-content/60">Drop image here or click to browse</p>
+              <div id="sb_drop" class="border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-colors hover:border-primary" :class="dragOver ? 'border-primary' : 'border-base-300'" tabindex="0" role="button" aria-label="Click or drag and drop to upload an image" @click="$refs.fileInput.click()" @keydown.enter.prevent="$refs.fileInput.click()" @keydown.space.prevent="$refs.fileInput.click()" @dragover.prevent="dragOver = true" @dragleave.prevent="dragOver = false" @drop.prevent="onDrop($event)">
+                <div x-show="!imgLoaded">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="mx-auto h-8 w-8 text-base-content/40" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                  <p class="mt-2 text-sm text-base-content/60">Drop image here or click to browse</p>
+                </div>
+                <div x-show="imgLoaded" x-cloak>
+                  <svg xmlns="http://www.w3.org/2000/svg" class="mx-auto h-6 w-6 text-success" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  <p class="mt-1 text-sm text-success">Image loaded</p>
+                </div>
               </div>
-              <input type="file" id="sb_file" class="hidden" accept="image/png,image/jpeg,image.webp">
+              <input type="file" id="sb_file" x-ref="fileInput" class="hidden" accept="image/png,image/jpeg,image/webp" @change="onFileChange($event)">
             </div>
           </div>
 
           <div class="form-control w-full">
             <label class="label" for="sb_fit"><span class="label-text">Image Fit</span></label>
-            <select class="select select-bordered w-full" id="sb_fit" aria-label="Image fit mode">
-              <option value="fill">Fill (Stretch)</option>
-              <option value="contain">Contain (Fit inside)</option>
-              <option value="cover" selected>Cover (Crop to fill)</option>
+            <select class="select select-bordered w-full" id="sb_fit" x-model="fit" @change="gen()" aria-label="Image fit mode">
+              <option value="fill" :selected="fit === 'fill'">Fill (Stretch)</option>
+              <option value="contain" :selected="fit === 'contain'">Contain (Fit inside)</option>
+              <option value="cover" :selected="fit === 'cover'">Cover (Crop to fill)</option>
             </select>
           </div>
 
           <div class="flex items-center gap-4">
             <label class="label cursor-pointer gap-2">
-              <input type="checkbox" class="checkbox checkbox-xs" id="sb_flip_h"><span class="label-text text-xs">Flip H</span>
+              <input type="checkbox" class="checkbox checkbox-xs" id="sb_flip_h" x-model="flipH" @change="gen()"><span class="label-text text-xs">Flip H</span>
             </label>
             <label class="label cursor-pointer gap-2">
-              <input type="checkbox" class="checkbox checkbox-xs" id="sb_flip_v"><span class="label-text text-xs">Flip V</span>
+              <input type="checkbox" class="checkbox checkbox-xs" id="sb_flip_v" x-model="flipV" @change="gen()"><span class="label-text text-xs">Flip V</span>
             </label>
           </div>
 
@@ -66,86 +72,86 @@
 
           <div class="form-control w-full">
             <label class="label" for="sb_preset"><span class="label-text">Meme Text Presets</span></label>
-            <select class="select select-bordered w-full" id="sb_preset" aria-label="Meme text presets">
-              <option value="">None</option>
-              <option value="classic">Classic</option>
-              <option value="drake">I don't always...</option>
-              <option value="distracted">Me vs. my project</option>
-              <option value="two_buttons">Option A/B</option>
-              <option value="change_my_mind">Unpopular opinion</option>
-              <option value="thinking_about">He/She thoughts</option>
-              <option value="yo_dawg">Yo dawg</option>
-              <option value="same_picture">Same picture</option>
-              <option value="pigeon">Is this a pigeon?</option>
-              <option value="this_is_fine">This is fine</option>
+            <select class="select select-bordered w-full" id="sb_preset" x-model="preset" @change="if (preset) applyMemePreset(preset)" aria-label="Meme text presets">
+              <option value="" :selected="preset === ''">None</option>
+              <option value="classic" :selected="preset === 'classic'">Classic</option>
+              <option value="drake" :selected="preset === 'drake'">I don't always...</option>
+              <option value="distracted" :selected="preset === 'distracted'">Me vs. my project</option>
+              <option value="two_buttons" :selected="preset === 'two_buttons'">Option A/B</option>
+              <option value="change_my_mind" :selected="preset === 'change_my_mind'">Unpopular opinion</option>
+              <option value="thinking_about" :selected="preset === 'thinking_about'">He/She thoughts</option>
+              <option value="yo_dawg" :selected="preset === 'yo_dawg'">Yo dawg</option>
+              <option value="same_picture" :selected="preset === 'same_picture'">Same picture</option>
+              <option value="pigeon" :selected="preset === 'pigeon'">Is this a pigeon?</option>
+              <option value="this_is_fine" :selected="preset === 'this_is_fine'">This is fine</option>
             </select>
           </div>
 
           <div class="form-control w-full">
             <label class="label" for="sb_top"><span class="label-text">Top Text</span></label>
-            <input type="text" class="input input-bordered w-full" id="sb_top" placeholder="Top text" value="This is the top text" aria-label="Top text">
+            <input type="text" class="input input-bordered w-full" id="sb_top" x-model="top" @input="gen()" placeholder="Top text" aria-label="Top text">
           </div>
 
           <div class="form-control w-full">
             <label class="label" for="sb_bottom"><span class="label-text">Bottom Text</span></label>
-            <input type="text" class="input input-bordered w-full" id="sb_bottom" placeholder="Bottom text" value="This is the bottom text" aria-label="Bottom text">
+            <input type="text" class="input input-bordered w-full" id="sb_bottom" x-model="bottom" @input="gen()" placeholder="Bottom text" aria-label="Bottom text">
           </div>
 
           <div class="form-control w-full">
             <label class="label" for="sb_font"><span class="label-text">Font Family</span></label>
-            <select class="select select-bordered w-full" id="sb_font" aria-label="Font family">
-              <option value="Impact">Impact</option>
-              <option value="Arial">Arial</option>
-              <option value="Comic Sans MS">Comic Sans MS</option>
-              <option value="Roboto">Roboto</option>
-              <option value="Oswald">Oswald</option>
-              <option value="Bangers">Bangers</option>
+            <select class="select select-bordered w-full" id="sb_font" x-model="font" @change="gen()" aria-label="Font family">
+              <option value="Impact" :selected="font === 'Impact'">Impact</option>
+              <option value="Arial" :selected="font === 'Arial'">Arial</option>
+              <option value="Comic Sans MS" :selected="font === 'Comic Sans MS'">Comic Sans MS</option>
+              <option value="Roboto" :selected="font === 'Roboto'">Roboto</option>
+              <option value="Oswald" :selected="font === 'Oswald'">Oswald</option>
+              <option value="Bangers" :selected="font === 'Bangers'">Bangers</option>
             </select>
           </div>
 
           <div class="form-control w-full">
-            <label class="label" for="sb_size_top"><span class="label-text">Top Font Size: <span id="sb_size_top_val">48</span>px</span></label>
-            <input type="range" class="range range-primary" id="sb_size_top" min="14" max="90" value="48" step="2" aria-label="Top font size">
+            <label class="label" for="sb_size_top"><span class="label-text">Top Font Size: <span x-text="sizeTop">48</span>px</span></label>
+            <input type="range" class="range range-primary" id="sb_size_top" min="14" max="90" x-model="sizeTop" step="2" @input="gen()" aria-label="Top font size">
           </div>
 
           <div class="form-control w-full">
-            <label class="label" for="sb_size_bot"><span class="label-text">Bottom Font Size: <span id="sb_size_bot_val">48</span>px</span></label>
-            <input type="range" class="range range-primary" id="sb_size_bot" min="14" max="90" value="48" step="2" aria-label="Bottom font size">
+            <label class="label" for="sb_size_bot"><span class="label-text">Bottom Font Size: <span x-text="sizeBot">48</span>px</span></label>
+            <input type="range" class="range range-primary" id="sb_size_bot" min="14" max="90" x-model="sizeBot" step="2" @input="gen()" aria-label="Bottom font size">
           </div>
 
           <div class="grid grid-cols-2 gap-3">
             <div class="form-control">
               <label class="label" for="sb_fill"><span class="label-text">Text Color</span></label>
-              <input type="color" class="input input-bordered w-full h-10 p-1" id="sb_fill" value="#ffffff" aria-label="Text color">
+              <input type="color" class="input input-bordered w-full h-10 p-1" id="sb_fill" x-model="fill" @input="gen()" aria-label="Text color">
             </div>
             <div class="form-control">
               <label class="label" for="sb_stroke"><span class="label-text">Stroke Color</span></label>
-              <input type="color" class="input input-bordered w-full h-10 p-1" id="sb_stroke" value="#000000" aria-label="Stroke color">
+              <input type="color" class="input input-bordered w-full h-10 p-1" id="sb_stroke" x-model="stroke" @input="gen()" aria-label="Stroke color">
             </div>
           </div>
 
           <div class="form-control w-full">
-            <label class="label" for="sb_stroke_w"><span class="label-text">Stroke Width: <span id="sb_stroke_w_val">4</span>px</span></label>
-            <input type="range" class="range range-primary" id="sb_stroke_w" min="0" max="12" value="4" aria-label="Stroke width">
+            <label class="label" for="sb_stroke_w"><span class="label-text">Stroke Width: <span x-text="sw">4</span>px</span></label>
+            <input type="range" class="range range-primary" id="sb_stroke_w" min="0" max="12" x-model="sw" @input="gen()" aria-label="Stroke width">
           </div>
 
           <div class="form-control w-full">
             <label class="label" for="sb_align"><span class="label-text">Text Alignment</span></label>
-            <select class="select select-bordered w-full" id="sb_align" aria-label="Text alignment">
-              <option value="left">Left</option>
-              <option value="center" selected>Center</option>
-              <option value="right">Right</option>
+            <select class="select select-bordered w-full" id="sb_align" x-model="align" @change="gen()" aria-label="Text alignment">
+              <option value="left" :selected="align === 'left'">Left</option>
+              <option value="center" :selected="align === 'center'">Center</option>
+              <option value="right" :selected="align === 'right'">Right</option>
             </select>
           </div>
 
           <div class="form-control w-full">
-            <label class="label" for="sb_track"><span class="label-text">Letter Spacing: <span id="sb_track_val">0</span>px</span></label>
-            <input type="range" class="range range-primary" id="sb_track" min="-5" max="20" value="0" aria-label="Letter spacing">
+            <label class="label" for="sb_track"><span class="label-text">Letter Spacing: <span x-text="track">0</span>px</span></label>
+            <input type="range" class="range range-primary" id="sb_track" min="-5" max="20" x-model="track" @input="gen()" aria-label="Letter spacing">
           </div>
 
           <div class="form-control">
             <label class="label cursor-pointer justify-start gap-3">
-              <input type="checkbox" class="checkbox checkbox-primary" id="sb_caps" checked aria-label="ALL CAPS toggle">
+              <input type="checkbox" class="checkbox checkbox-primary" id="sb_caps" x-model="caps" @change="gen()" aria-label="ALL CAPS toggle">
               <span class="label-text">ALL CAPS</span>
             </label>
           </div>
@@ -153,59 +159,59 @@
           <div class="divider text-xs text-base-content/40 font-medium tracking-wider">COLOR PRESETS</div>
 
           <div class="flex flex-wrap gap-2" id="sb_presets">
-            <button type="button" class="btn btn-xs btn-outline border-base-content/20" style="background:#fff;color:#000" data-action="meme-preset" data-preset="classic" aria-label="Classic black and white preset">B&W</button>
-            <button type="button" class="btn btn-xs btn-outline border-base-content/20" style="background:#e0f0ff;color:#1a5276" data-action="meme-preset" data-preset="blue" aria-label="Blue steel preset">Blue</button>
-            <button type="button" class="btn btn-xs btn-outline border-base-content/20" style="background:#ffe0d0;color:#c0392b" data-action="meme-preset" data-preset="fire" aria-label="Fire preset">Fire</button>
-            <button type="button" class="btn btn-xs btn-outline border-base-content/20" style="background:#e8ffe8;color:#1e5631" data-action="meme-preset" data-preset="nature" aria-label="Nature preset">Leaf</button>
-            <button type="button" class="btn btn-xs btn-outline border-base-content/20" style="background:#1a1a2e;color:#ff00ff" data-action="meme-preset" data-preset="neon" aria-label="Neon preset">Neon</button>
-            <button type="button" class="btn btn-xs btn-outline border-base-content/20" style="background:#fff8dc;color:#b8860b" data-action="meme-preset" data-preset="gold" aria-label="Gold preset">Gold</button>
-            <button type="button" class="btn btn-xs btn-outline border-base-content/20" style="background:#ffe4b5;color:#8b4513" data-action="meme-preset" data-preset="retro" aria-label="Retro preset">Retro</button>
+            <button type="button" class="btn btn-xs btn-outline border-base-content/20" style="background:#fff;color:#000" @click="applyPreset('classic')" aria-label="Classic black and white preset">B&W</button>
+            <button type="button" class="btn btn-xs btn-outline border-base-content/20" style="background:#e0f0ff;color:#1a5276" @click="applyPreset('blue')" aria-label="Blue steel preset">Blue</button>
+            <button type="button" class="btn btn-xs btn-outline border-base-content/20" style="background:#ffe0d0;color:#c0392b" @click="applyPreset('fire')" aria-label="Fire preset">Fire</button>
+            <button type="button" class="btn btn-xs btn-outline border-base-content/20" style="background:#e8ffe8;color:#1e5631" @click="applyPreset('nature')" aria-label="Nature preset">Leaf</button>
+            <button type="button" class="btn btn-xs btn-outline border-base-content/20" style="background:#1a1a2e;color:#ff00ff" @click="applyPreset('neon')" aria-label="Neon preset">Neon</button>
+            <button type="button" class="btn btn-xs btn-outline border-base-content/20" style="background:#fff8dc;color:#b8860b" @click="applyPreset('gold')" aria-label="Gold preset">Gold</button>
+            <button type="button" class="btn btn-xs btn-outline border-base-content/20" style="background:#ffe4b5;color:#8b4513" @click="applyPreset('retro')" aria-label="Retro preset">Retro</button>
           </div>
 
           <div class="divider text-xs text-base-content/40 font-medium tracking-wider">IMAGE FILTERS</div>
 
           <div class="flex flex-wrap gap-3">
             <label class="label cursor-pointer gap-2">
-              <input type="checkbox" class="checkbox checkbox-xs" id="sb_gray"><span class="label-text text-xs">Grayscale</span>
+              <input type="checkbox" class="checkbox checkbox-xs" id="sb_gray" x-model="gray" @change="gen()"><span class="label-text text-xs">Grayscale</span>
             </label>
             <label class="label cursor-pointer gap-2">
-              <input type="checkbox" class="checkbox checkbox-xs" id="sb_sepia"><span class="label-text text-xs">Sepia</span>
+              <input type="checkbox" class="checkbox checkbox-xs" id="sb_sepia" x-model="sepia" @change="gen()"><span class="label-text text-xs">Sepia</span>
             </label>
             <label class="label cursor-pointer gap-2">
-              <input type="checkbox" class="checkbox checkbox-xs" id="sb_invert"><span class="label-text text-xs">Invert</span>
+              <input type="checkbox" class="checkbox checkbox-xs" id="sb_invert" x-model="invert" @change="gen()"><span class="label-text text-xs">Invert</span>
             </label>
           </div>
 
           <div class="form-control w-full">
-            <label class="label" for="sb_bright"><span class="label-text">Brightness: <span id="sb_bright_val">100</span>%</span></label>
-            <input type="range" class="range range-primary" id="sb_bright" min="20" max="200" value="100" aria-label="Brightness">
+            <label class="label" for="sb_bright"><span class="label-text">Brightness: <span x-text="bright">100</span>%</span></label>
+            <input type="range" class="range range-primary" id="sb_bright" min="20" max="200" x-model="bright" @input="gen()" aria-label="Brightness">
           </div>
 
           <div class="form-control w-full">
-            <label class="label" for="sb_contrast"><span class="label-text">Contrast: <span id="sb_contrast_val">100</span>%</span></label>
-            <input type="range" class="range range-primary" id="sb_contrast" min="20" max="200" value="100" aria-label="Contrast">
+            <label class="label" for="sb_contrast"><span class="label-text">Contrast: <span x-text="contrast">100</span>%</span></label>
+            <input type="range" class="range range-primary" id="sb_contrast" min="20" max="200" x-model="contrast" @input="gen()" aria-label="Contrast">
           </div>
 
           <div class="divider text-xs text-base-content/40 font-medium tracking-wider">TEXT SHADOW</div>
 
           <div class="form-control">
             <label class="label" for="sb_shadow_color"><span class="label-text">Shadow Color</span></label>
-            <input type="color" class="input input-bordered w-full h-10 p-1" id="sb_shadow_color" value="#000000" aria-label="Shadow color">
+            <input type="color" class="input input-bordered w-full h-10 p-1" id="sb_shadow_color" x-model="shColor" @input="gen()" aria-label="Shadow color">
           </div>
 
           <div class="form-control w-full">
-            <label class="label" for="sb_shadow_blur"><span class="label-text">Blur: <span id="sb_shadow_blur_val">4</span>px</span></label>
-            <input type="range" class="range range-primary" id="sb_shadow_blur" min="0" max="20" value="4" aria-label="Shadow blur">
+            <label class="label" for="sb_shadow_blur"><span class="label-text">Blur: <span x-text="shBlur">4</span>px</span></label>
+            <input type="range" class="range range-primary" id="sb_shadow_blur" min="0" max="20" x-model="shBlur" @input="gen()" aria-label="Shadow blur">
           </div>
 
           <div class="grid grid-cols-2 gap-3">
             <div class="form-control">
-              <label class="label" for="sb_shadow_ox"><span class="label-text">Offset X: <span id="sb_shadow_ox_val">0</span></span></label>
-              <input type="range" class="range range-primary" id="sb_shadow_ox" min="-10" max="10" value="0" aria-label="Shadow offset X">
+              <label class="label" for="sb_shadow_ox"><span class="label-text">Offset X: <span x-text="shOX">0</span></span></label>
+              <input type="range" class="range range-primary" id="sb_shadow_ox" min="-10" max="10" x-model="shOX" @input="gen()" aria-label="Shadow offset X">
             </div>
             <div class="form-control">
-              <label class="label" for="sb_shadow_oy"><span class="label-text">Offset Y: <span id="sb_shadow_oy_val">0</span></span></label>
-              <input type="range" class="range range-primary" id="sb_shadow_oy" min="-10" max="10" value="0" aria-label="Shadow offset Y">
+              <label class="label" for="sb_shadow_oy"><span class="label-text">Offset Y: <span x-text="shOY">0</span></span></label>
+              <input type="range" class="range range-primary" id="sb_shadow_oy" min="-10" max="10" x-model="shOY" @input="gen()" aria-label="Shadow offset Y">
             </div>
           </div>
 
@@ -214,30 +220,30 @@
           <div class="grid grid-cols-3 gap-2">
             <div class="form-control">
               <label class="label" for="sb_sticker"><span class="label-text">Sticker</span></label>
-              <select class="select select-bordered w-full" id="sb_sticker" aria-label="Emoji sticker">
-                <option value="">None</option>
-                <option value="star">&#9733; Star</option>
-                <option value="fire">&#128293; Fire</option>
-                <option value="heart">&#10084;&#65039; Heart</option>
-                <option value="thumbsup">&#128077; Thumbs Up</option>
-                <option value="party">&#127881; Party</option>
-                <option value="skull">&#128128; Skull</option>
+              <select class="select select-bordered w-full" id="sb_sticker" x-model="sticker" @change="gen()" aria-label="Emoji sticker">
+                <option value="" :selected="sticker === ''">None</option>
+                <option value="star" :selected="sticker === 'star'">&#9733; Star</option>
+                <option value="fire" :selected="sticker === 'fire'">&#128293; Fire</option>
+                <option value="heart" :selected="sticker === 'heart'">&#10084;&#65039; Heart</option>
+                <option value="thumbsup" :selected="sticker === 'thumbsup'">&#128077; Thumbs Up</option>
+                <option value="party" :selected="sticker === 'party'">&#127881; Party</option>
+                <option value="skull" :selected="sticker === 'skull'">&#128128; Skull</option>
               </select>
             </div>
             <div class="form-control">
-              <label class="label" for="sb_sticker_size"><span class="label-text">Size: <span id="sb_sticker_size_val">48</span></span></label>
-              <input type="range" class="range range-primary" id="sb_sticker_size" min="24" max="96" value="48" step="4" aria-label="Sticker size">
+              <label class="label" for="sb_sticker_size"><span class="label-text">Size: <span x-text="stickerSize">48</span></span></label>
+              <input type="range" class="range range-primary" id="sb_sticker_size" min="24" max="96" x-model="stickerSize" step="4" @input="gen()" aria-label="Sticker size">
             </div>
           </div>
 
           <div class="grid grid-cols-2 gap-3">
             <div class="form-control">
-              <label class="label" for="sb_sticker_x"><span class="label-text">X: <span id="sb_sticker_x_val">50</span>%</span></label>
-              <input type="range" class="range range-primary" id="sb_sticker_x" min="0" max="100" value="50" aria-label="Sticker position X">
+              <label class="label" for="sb_sticker_x"><span class="label-text">X: <span x-text="stickerX">50</span>%</span></label>
+              <input type="range" class="range range-primary" id="sb_sticker_x" min="0" max="100" x-model="stickerX" @input="gen()" aria-label="Sticker position X">
             </div>
             <div class="form-control">
-              <label class="label" for="sb_sticker_y"><span class="label-text">Y: <span id="sb_sticker_y_val">50</span>%</span></label>
-              <input type="range" class="range range-primary" id="sb_sticker_y" min="0" max="100" value="50" aria-label="Sticker position Y">
+              <label class="label" for="sb_sticker_y"><span class="label-text">Y: <span x-text="stickerY">50</span>%</span></label>
+              <input type="range" class="range range-primary" id="sb_sticker_y" min="0" max="100" x-model="stickerY" @input="gen()" aria-label="Sticker position Y">
             </div>
           </div>
 
@@ -245,32 +251,31 @@
 
           <div class="form-control w-full">
             <label class="label" for="sb_csize"><span class="label-text">Canvas Size</span></label>
-            <select class="select select-bordered w-full" id="sb_csize" aria-label="Canvas size">
-              <option value="600x500">Default (600x500)</option>
-              <option value="1080x1080">Instagram Square (1080x1080)</option>
-              <option value="1200x630">OG Image (1200x630)</option>
-              <option value="800x800">Square (800x800)</option>
+            <select class="select select-bordered w-full" id="sb_csize" x-model="csize" @change="onCanvasSizeChange()" aria-label="Canvas size">
+              <option value="600x500" :selected="csize === '600x500'">Default (600x500)</option>
+              <option value="1080x1080" :selected="csize === '1080x1080'">Instagram Square (1080x1080)</option>
+              <option value="1200x630" :selected="csize === '1200x630'">OG Image (1200x630)</option>
+              <option value="800x800" :selected="csize === '800x800'">Square (800x800)</option>
             </select>
           </div>
 
           <div class="form-control w-full">
             <label class="label" for="sb_export"><span class="label-text">Export Format</span></label>
-            <select class="select select-bordered w-full" id="sb_export" aria-label="Export format">
-              <option value="png">PNG</option>
-              <option value="jpg">JPG</option>
-              <option value="webp">WebP</option>
+            <select class="select select-bordered w-full" id="sb_export" x-model="exportFmt" aria-label="Export format">
+              <option value="png" :selected="exportFmt === 'png'">PNG</option>
+              <option value="jpg" :selected="exportFmt === 'jpg'">JPG</option>
+              <option value="webp" :selected="exportFmt === 'webp'">WebP</option>
             </select>
           </div>
 
           <div class="flex flex-col gap-2">
             <div class="flex gap-2">
-              <button type="button" class="btn btn-primary flex-1" data-action="gen">Generate</button>
-              <button type="button" class="btn btn-ghost btn-square" data-action="save-hist" aria-label="Save to history">
+              <button type="button" class="btn btn-primary flex-1" @click="gen()">Generate</button>
+              <button type="button" class="btn btn-ghost btn-square" @click="saveHist()" aria-label="Save to history">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
               </button>
             </div>
-            <button type="button" class="btn btn-ghost btn-sm text-base-content/60" data-action="reset-all">Reset All</button>
-            <!-- TODO: convert remaining inline onclick (color presets, downloadMeme, copyMeme, clearHist, restoreHist, delHist) to data-action + delegated listener per components/tool_layout.html guide -->
+            <button type="button" class="btn btn-ghost btn-sm text-base-content/60" @click="resetAll()">Reset All</button>
           </div>
         </div>
       </div>
@@ -279,10 +284,12 @@
     <div class="lg:col-span-3 space-y-6">
       <div class="card bg-base-100 border border-base-300">
         <div class="card-body items-center text-center gap-6">
-          <canvas id="sb_cv" width="600" height="500" class="rounded-xl w-full max-w-[600px]" style="background:#1e1e2e" role="img" aria-label="Generated meme preview — canvas rendering of selected template with custom text"></canvas>
+          <canvas x-ref="cv" id="sb_cv" width="600" height="500" class="rounded-xl w-full max-w-[600px]" style="background:#1e1e2e" role="img" aria-label="Generated meme preview — canvas rendering of selected template with custom text"></canvas>
           <div class="flex flex-wrap gap-2 justify-center">
-            <button type="button" class="btn btn-primary btn-sm" data-action="meme-download">Download</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-action="meme-copy">Copy Image</button>
+            <button type="button" class="btn btn-primary btn-sm" @click="downloadMeme()">Download</button>
+            <button type="button" class="btn btn-ghost btn-sm" @click="copyMeme()">
+              <span x-text="copyOk ? 'Copied!' : 'Copy Image'">Copy Image</span>
+            </button>
           </div>
         </div>
       </div>
@@ -291,13 +298,27 @@
         <div class="card-body gap-4">
           <div class="flex items-center justify-between">
             <h2 class="card-title text-sm">History</h2>
-            <button type="button" class="btn btn-ghost btn-xs" data-action="meme-clear-hist" aria-label="Clear history">Clear</button>
+            <button type="button" class="btn btn-ghost btn-xs" @click="clearHist()" aria-label="Clear history">Clear</button>
           </div>
-          <div id="sb_hist" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+          <div id="sb_hist" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <p x-show="!history.length" class="text-xs text-base-content/40 col-span-full text-center py-4">No saved memes yet</p>
+            <template x-for="(h, idx) in history" :key="idx">
+              <div class="card bg-base-200 border border-base-300 overflow-hidden">
+                <img :src="h.thumb" alt="Meme preview" width="300" height="250" class="w-full aspect-[6/5] object-cover cursor-pointer" @click="restoreHist(idx)">
+                <div class="p-2 flex gap-1">
+                  <button type="button" class="btn btn-ghost btn-xs flex-1 text-xs" @click="restoreHist(idx)">Load</button>
+                  <button type="button" class="btn btn-ghost btn-xs btn-square text-error" @click="delHist(idx)" aria-label="Delete">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                  </button>
+                </div>
+              </div>
+            </template>
+          </div>
         </div>
       </div>
     </div>
   </div>
+  <a x-ref="dlLink" hidden></a>
 </div>
 
 
@@ -307,331 +328,284 @@
 {% block scripts %}
 <script nonce="{{ nonce }}">
 window.memeGenerator = function() {
-
-  var cv = document.getElementById('sb_cv');
-  var ctx = cv.getContext('2d');
   var _W = 600, _H = 500;
-  cv.width = _W; cv.height = _H;
   var _img = null;
   var _histKey = 'meme_hist';
+  var _copyTimer = null;
 
   var MEME_PRESETS = {
-    classic:{top:'',bottom:''},
-    drake:{top:"I don't always...",bottom:"But when I do..."},
-    distracted:{top:"Me looking at new features",bottom:"vs. my current project"},
-    two_buttons:{top:"Option A",bottom:"Option B"},
-    change_my_mind:{top:"Unpopular opinion:",bottom:"Change my mind"},
-    thinking_about:{top:"She: I wonder what he's thinking",bottom:"He: Video games"},
-    yo_dawg:{top:"Yo dawg, I heard you like",bottom:"So I put in your"},
-    same_picture:{top:"They're the same picture",bottom:""},
-    pigeon:{top:"Is this a pigeon?",bottom:""},
-    this_is_fine:{top:"",bottom:"This is fine"}
+    classic: { top: '', bottom: '' },
+    drake: { top: "I don't always...", bottom: "But when I do..." },
+    distracted: { top: "Me looking at new features", bottom: "vs. my current project" },
+    two_buttons: { top: "Option A", bottom: "Option B" },
+    change_my_mind: { top: "Unpopular opinion:", bottom: "Change my mind" },
+    thinking_about: { top: "She: I wonder what he's thinking", bottom: "He: Video games" },
+    yo_dawg: { top: "Yo dawg, I heard you like", bottom: "So I put in your" },
+    same_picture: { top: "They're the same picture", bottom: "" },
+    pigeon: { top: "Is this a pigeon?", bottom: "" },
+    this_is_fine: { top: "", bottom: "This is fine" }
   };
 
   var COLOR_PRESETS = {
-    classic:{fill:'#ffffff',stroke:'#000000'},
-    blue:{fill:'#e0f0ff',stroke:'#1a5276'},
-    fire:{fill:'#ffe0d0',stroke:'#c0392b'},
-    nature:{fill:'#e8ffe8',stroke:'#1e5631'},
-    neon:{fill:'#ff00ff',stroke:'#00ffff'},
-    gold:{fill:'#fff8dc',stroke:'#b8860b'},
-    retro:{fill:'#ffe4b5',stroke:'#8b4513'}
+    classic: { fill: '#ffffff', stroke: '#000000' },
+    blue: { fill: '#e0f0ff', stroke: '#1a5276' },
+    fire: { fill: '#ffe0d0', stroke: '#c0392b' },
+    nature: { fill: '#e8ffe8', stroke: '#1e5631' },
+    neon: { fill: '#ff00ff', stroke: '#00ffff' },
+    gold: { fill: '#fff8dc', stroke: '#b8860b' },
+    retro: { fill: '#ffe4b5', stroke: '#8b4513' }
   };
 
   var STICKERS = {
-    '':'','star':'\u2B50','fire':'\uD83D\uDD25','heart':'\u2764\uFE0F',
-    'thumbsup':'\uD83D\uDC4D','party':'\uD83C\uDF89','skull':'\uD83D\uDC80'
+    '': '',
+    'star': '\u2B50',
+    'fire': '\uD83D\uDD25',
+    'heart': '\u2764\uFE0F',
+    'thumbsup': '\uD83D\uDC4D',
+    'party': '\uD83C\uDF89',
+    'skull': '\uD83D\uDC80'
   };
 
-  var DEFAULTS = {};
-
-  function _getVal(id) { return document.getElementById(id); }
-
-  function _saveDefaults() {
-    DEFAULTS.tpl = 'classic'; DEFAULTS.top = 'This is the top text'; DEFAULTS.bottom = 'This is the bottom text';
-    DEFAULTS.font = 'Impact'; DEFAULTS.sizeTop = 48; DEFAULTS.sizeBot = 48;
-    DEFAULTS.fill = '#ffffff'; DEFAULTS.stroke = '#000000'; DEFAULTS.sw = 4;
-    DEFAULTS.align = 'center'; DEFAULTS.caps = true; DEFAULTS.fit = 'cover';
-    DEFAULTS.flipH = false; DEFAULTS.flipV = false; DEFAULTS.track = 0;
-    DEFAULTS.gray = false; DEFAULTS.sepia = false; DEFAULTS.invert = false;
-    DEFAULTS.bright = 100; DEFAULTS.contrast = 100;
-    DEFAULTS.shColor = '#000000'; DEFAULTS.shBlur = 4; DEFAULTS.shOX = 0; DEFAULTS.shOY = 0;
-    DEFAULTS.sticker = ''; DEFAULTS.stickerSize = 48; DEFAULTS.stickerX = 50; DEFAULTS.stickerY = 50;
-    DEFAULTS.csize = '600x500'; DEFAULTS.exportFmt = 'png';
-  }
-
-  function resetAll() {
-    _img = null;
-    _getVal('sb_tpl').value = DEFAULTS.tpl;
-    _getVal('sb_top').value = DEFAULTS.top;
-    _getVal('sb_bottom').value = DEFAULTS.bottom;
-    _getVal('sb_font').value = DEFAULTS.font;
-    _getVal('sb_size_top').value = DEFAULTS.sizeTop;
-    _getVal('sb_size_bot').value = DEFAULTS.sizeBot;
-    _getVal('sb_size_top_val').textContent = DEFAULTS.sizeTop;
-    _getVal('sb_size_bot_val').textContent = DEFAULTS.sizeBot;
-    _getVal('sb_fill').value = DEFAULTS.fill;
-    _getVal('sb_stroke').value = DEFAULTS.stroke;
-    _getVal('sb_stroke_w').value = DEFAULTS.sw;
-    _getVal('sb_stroke_w_val').textContent = DEFAULTS.sw;
-    _getVal('sb_align').value = DEFAULTS.align;
-    _getVal('sb_caps').checked = DEFAULTS.caps;
-    _getVal('sb_fit').value = DEFAULTS.fit;
-    _getVal('sb_flip_h').checked = DEFAULTS.flipH;
-    _getVal('sb_flip_v').checked = DEFAULTS.flipV;
-    _getVal('sb_track').value = DEFAULTS.track;
-    _getVal('sb_track_val').textContent = DEFAULTS.track;
-    _getVal('sb_gray').checked = DEFAULTS.gray;
-    _getVal('sb_sepia').checked = DEFAULTS.sepia;
-    _getVal('sb_invert').checked = DEFAULTS.invert;
-    _getVal('sb_bright').value = DEFAULTS.bright;
-    _getVal('sb_bright_val').textContent = DEFAULTS.bright;
-    _getVal('sb_contrast').value = DEFAULTS.contrast;
-    _getVal('sb_contrast_val').textContent = DEFAULTS.contrast;
-    _getVal('sb_shadow_color').value = DEFAULTS.shColor;
-    _getVal('sb_shadow_blur').value = DEFAULTS.shBlur;
-    _getVal('sb_shadow_blur_val').textContent = DEFAULTS.shBlur;
-    _getVal('sb_shadow_ox').value = DEFAULTS.shOX;
-    _getVal('sb_shadow_ox_val').textContent = DEFAULTS.shOX;
-    _getVal('sb_shadow_oy').value = DEFAULTS.shOY;
-    _getVal('sb_shadow_oy_val').textContent = DEFAULTS.shOY;
-    _getVal('sb_sticker').value = DEFAULTS.sticker;
-    _getVal('sb_sticker_size').value = DEFAULTS.stickerSize;
-    _getVal('sb_sticker_size_val').textContent = DEFAULTS.stickerSize;
-    _getVal('sb_sticker_x').value = DEFAULTS.stickerX;
-    _getVal('sb_sticker_x_val').textContent = DEFAULTS.stickerX;
-    _getVal('sb_sticker_y').value = DEFAULTS.stickerY;
-    _getVal('sb_sticker_y_val').textContent = DEFAULTS.stickerY;
-    _getVal('sb_csize').value = DEFAULTS.csize;
-    _getVal('sb_export').value = DEFAULTS.exportFmt;
-    _getVal('sb_preset').value = '';
-    _getVal('sb_drop').innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" class="mx-auto h-8 w-8 text-base-content/40" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><p class="mt-2 text-sm text-base-content/60">Drop image here or click to browse</p>';
-    var parts = DEFAULTS.csize.split('x');
-    setCanvasSize(parseInt(parts[0],10), parseInt(parts[1],10));
-    gen();
-  }
-
-  function _drTemplate(name, w, h) {
-    switch(name) {
-      case 'classic': _drClassic(w, h); break;
-      case 'drake': _drDrake(w, h); break;
-      case 'distracted': _drDistracted(w, h); break;
-      case 'two_buttons': _drTwoButtons(w, h); break;
-      case 'change_my_mind': _drChangeMyMind(w, h); break;
-      case 'thinking_about': _drThinkingAbout(w, h); break;
-      case 'yo_dawg': _drYoDawg(w, h); break;
-      case 'same_picture': _drSamePicture(w, h); break;
-      case 'pigeon': _drPigeon(w, h); break;
-      case 'this_is_fine': _drThisIsFine(w, h); break;
-    }
-  }
+  var DEFAULTS = {
+    tpl: 'classic',
+    top: 'This is the top text',
+    bottom: 'This is the bottom text',
+    font: 'Impact',
+    sizeTop: 48,
+    sizeBot: 48,
+    fill: '#ffffff',
+    stroke: '#000000',
+    sw: 4,
+    align: 'center',
+    caps: true,
+    fit: 'cover',
+    flipH: false,
+    flipV: false,
+    track: 0,
+    gray: false,
+    sepia: false,
+    invert: false,
+    bright: 100,
+    contrast: 100,
+    shColor: '#000000',
+    shBlur: 4,
+    shOX: 0,
+    shOY: 0,
+    sticker: '',
+    stickerSize: 48,
+    stickerX: 50,
+    stickerY: 50,
+    csize: '600x500',
+    exportFmt: 'png',
+    preset: ''
+  };
 
   function roundRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
-    ctx.moveTo(x+r,y); ctx.lineTo(x+w-r,y);
-    ctx.quadraticCurveTo(x+w,y,x+w,y+r);
-    ctx.lineTo(x+w,y+h-r); ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
-    ctx.lineTo(x+r,y+h); ctx.quadraticCurveTo(x,y+h,x,y+h-r);
-    ctx.lineTo(x,y+r); ctx.quadraticCurveTo(x,y,x+r,y);
+    ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y);
     ctx.closePath();
   }
 
-  function _drClassic(w, h) {
-    var g = ctx.createLinearGradient(0,0,0,h);
-    g.addColorStop(0,'#2a2a3a'); g.addColorStop(1,'#1a1a2a');
-    ctx.fillStyle = g; ctx.fillRect(0,0,w,h);
+  function _drClassic(ctx, w, h) {
+    var g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#2a2a3a'); g.addColorStop(1, '#1a1a2a');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
     ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-    ctx.lineWidth = 1; ctx.setLineDash([6,6]);
-    ctx.beginPath(); ctx.moveTo(20,90); ctx.lineTo(w-20,90);
-    ctx.moveTo(20,h-90); ctx.lineTo(w-20,h-90);
+    ctx.lineWidth = 1; ctx.setLineDash([6, 6]);
+    ctx.beginPath(); ctx.moveTo(20, 90); ctx.lineTo(w - 20, 90);
+    ctx.moveTo(20, h - 90); ctx.lineTo(w - 20, h - 90);
     ctx.stroke(); ctx.setLineDash([]);
   }
 
-  function _drDrake(w, h) {
-    var mh = h/2;
-    ctx.fillStyle = '#b8d4a3'; ctx.fillRect(0,0,w,mh);
-    ctx.fillStyle = '#d45353'; ctx.fillRect(0,mh,w,h-mh);
+  function _drDrake(ctx, w, h) {
+    var mh = h / 2;
+    ctx.fillStyle = '#b8d4a3'; ctx.fillRect(0, 0, w, mh);
+    ctx.fillStyle = '#d45353'; ctx.fillRect(0, mh, w, h - mh);
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(0,mh); ctx.lineTo(w,mh); ctx.stroke();
-    var cx = w/2, cy = mh;
+    ctx.beginPath(); ctx.moveTo(0, mh); ctx.lineTo(w, mh); ctx.stroke();
+    var cx = w / 2, cy = mh;
     ctx.fillStyle = '#c4956a';
-    ctx.beginPath(); ctx.arc(cx,cy,36,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, 36, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#333';
-    ctx.beginPath(); ctx.arc(cx-11,cy-7,4,0,Math.PI*2); ctx.arc(cx+11,cy-7,4,0,Math.PI*2); ctx.fill();
-    ctx.beginPath(); ctx.arc(cx,cy+3,3,0,Math.PI*2); ctx.fill();
-    ctx.beginPath(); ctx.arc(cx,cy+14,9,0,Math.PI); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx - 11, cy - 7, 4, 0, Math.PI * 2); ctx.arc(cx + 11, cy - 7, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy + 3, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy + 14, 9, 0, Math.PI); ctx.stroke();
   }
 
-  function _drDistracted(w, h) {
-    var tw = w/3;
-    ctx.fillStyle = '#e8b4b4'; ctx.fillRect(0,0,tw,h);
-    ctx.fillStyle = '#b4c8e8'; ctx.fillRect(tw,0,tw,h);
-    ctx.fillStyle = '#b4e8b4'; ctx.fillRect(tw*2,0,tw,h);
+  function _drDistracted(ctx, w, h) {
+    var tw = w / 3;
+    ctx.fillStyle = '#e8b4b4'; ctx.fillRect(0, 0, tw, h);
+    ctx.fillStyle = '#b4c8e8'; ctx.fillRect(tw, 0, tw, h);
+    ctx.fillStyle = '#b4e8b4'; ctx.fillRect(tw * 2, 0, tw, h);
     ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(tw,0); ctx.lineTo(tw,h);
-    ctx.moveTo(tw*2,0); ctx.lineTo(tw*2,h); ctx.stroke();
-    var cy = h/2;
+    ctx.beginPath(); ctx.moveTo(tw, 0); ctx.lineTo(tw, h);
+    ctx.moveTo(tw * 2, 0); ctx.lineTo(tw * 2, h); ctx.stroke();
+    var cy = h / 2;
     ctx.fillStyle = '#8b6b4a';
-    ctx.beginPath(); ctx.arc(tw/2, cy-15, 20, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(tw / 2, cy - 15, 20, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#333';
-    ctx.beginPath(); ctx.arc(tw/2-6, cy-18, 3, 0, Math.PI*2); ctx.arc(tw/2+6, cy-18, 3, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(tw / 2 - 6, cy - 18, 3, 0, Math.PI * 2); ctx.arc(tw / 2 + 6, cy - 18, 3, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#8b6b4a';
-    ctx.beginPath(); ctx.arc(tw+tw/2, cy-15, 22, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(tw + tw / 2, cy - 15, 22, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#333';
-    ctx.beginPath(); ctx.arc(tw+tw/2-7, cy-18, 3, 0, Math.PI*2); ctx.arc(tw+tw/2+7, cy-18, 3, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(tw + tw / 2 - 7, cy - 18, 3, 0, Math.PI * 2); ctx.arc(tw + tw / 2 + 7, cy - 18, 3, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#8b6b4a';
-    ctx.beginPath(); ctx.arc(tw*2+tw/2, cy-15, 20, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(tw * 2 + tw / 2, cy - 15, 20, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#333';
-    ctx.beginPath(); ctx.arc(tw*2+tw/2-6, cy-18, 3, 0, Math.PI*2); ctx.arc(tw*2+tw/2+6, cy-18, 3, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(tw * 2 + tw / 2 - 6, cy - 18, 3, 0, Math.PI * 2); ctx.arc(tw * 2 + tw / 2 + 6, cy - 18, 3, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(tw+10, cy-30); ctx.lineTo(tw*2-10, cy-30); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(tw + 10, cy - 30); ctx.lineTo(tw * 2 - 10, cy - 30); ctx.stroke();
   }
 
-  function _drTwoButtons(w, h) {
-    var g = ctx.createLinearGradient(0,0,0,h);
-    g.addColorStop(0,'#3a3a4a'); g.addColorStop(1,'#2a2a3a');
-    ctx.fillStyle = g; ctx.fillRect(0,0,w,h);
+  function _drTwoButtons(ctx, w, h) {
+    var g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#3a3a4a'); g.addColorStop(1, '#2a2a3a');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#5b8de0';
     var rx = 50, ry = 30;
-    ctx.beginPath(); ctx.ellipse(w/2-80, h/2+20, rx, ry, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(w / 2 - 80, h / 2 + 20, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#e05b5b';
-    ctx.beginPath(); ctx.ellipse(w/2+80, h/2+20, rx, ry, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(w / 2 + 80, h / 2 + 20, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#c4956a';
-    ctx.beginPath(); ctx.arc(w/2, h/2-25, 30, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w / 2, h / 2 - 25, 30, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#333';
-    ctx.beginPath(); ctx.arc(w/2-9, h/2-30, 3, 0, Math.PI*2); ctx.arc(w/2+9, h/2-30, 3, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w / 2 - 9, h / 2 - 30, 3, 0, Math.PI * 2); ctx.arc(w / 2 + 9, h / 2 - 30, 3, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#c4956a';
-    ctx.fillRect(w/2-8, h/2-5, 16, 20);
+    ctx.fillRect(w / 2 - 8, h / 2 - 5, 16, 20);
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(w/2-40, h/2-30); ctx.lineTo(w/2-55, h/2-45); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(w/2+40, h/2-30); ctx.lineTo(w/2+55, h/2-45); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(w / 2 - 40, h / 2 - 30); ctx.lineTo(w / 2 - 55, h / 2 - 45); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(w / 2 + 40, h / 2 - 30); ctx.lineTo(w / 2 + 55, h / 2 - 45); ctx.stroke();
   }
 
-  function _drChangeMyMind(w, h) {
-    ctx.fillStyle = '#d4c8a0'; ctx.fillRect(0,0,w,h);
+  function _drChangeMyMind(ctx, w, h) {
+    ctx.fillStyle = '#d4c8a0'; ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#8b6b4a';
-    ctx.fillRect(0,h-60,w,60);
+    ctx.fillRect(0, h - 60, w, 60);
     ctx.strokeStyle = '#6b4b2a'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(0,h-60); ctx.lineTo(w,h-60); ctx.stroke();
-    var cx = w/2;
+    ctx.beginPath(); ctx.moveTo(0, h - 60); ctx.lineTo(w, h - 60); ctx.stroke();
+    var cx = w / 2;
     ctx.fillStyle = '#c4956a';
-    ctx.beginPath(); ctx.arc(cx, h-130, 28, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, h - 130, 28, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#333';
-    ctx.beginPath(); ctx.arc(cx-8, h-133, 3, 0, Math.PI*2); ctx.arc(cx+8, h-133, 3, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx - 8, h - 133, 3, 0, Math.PI * 2); ctx.arc(cx + 8, h - 133, 3, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#c4956a';
-    ctx.fillRect(cx-10, h-105, 20, 50);
+    ctx.fillRect(cx - 10, h - 105, 20, 50);
     ctx.fillStyle = '#fff';
-    roundRect(ctx, cx-70, h-200, 140, 50, 8); ctx.fill();
+    roundRect(ctx, cx - 70, h - 200, 140, 50, 8); ctx.fill();
     ctx.fillStyle = '#333';
     ctx.font = 'bold 13px Impact,Arial,sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('Change My Mind', cx, h-175);
+    ctx.fillText('Change My Mind', cx, h - 175);
   }
 
-  function _drThinkingAbout(w, h) {
-    var g = ctx.createLinearGradient(0,0,0,h);
-    g.addColorStop(0,'#1a1a2e'); g.addColorStop(1,'#0f0f1a');
-    ctx.fillStyle = g; ctx.fillRect(0,0,w,h);
+  function _drThinkingAbout(ctx, w, h) {
+    var g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#1a1a2e'); g.addColorStop(1, '#0f0f1a');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#2a2a4e';
-    ctx.fillRect(0,h-150,w,150);
+    ctx.fillRect(0, h - 150, w, 150);
     ctx.fillStyle = '#eee';
-    roundRect(ctx, w/4-50, h-80, 100, 30, 10); ctx.fill();
-    roundRect(ctx, w*3/4-50, h-80, 100, 30, 10); ctx.fill();
+    roundRect(ctx, w / 4 - 50, h - 80, 100, 30, 10); ctx.fill();
+    roundRect(ctx, w * 3 / 4 - 50, h - 80, 100, 30, 10); ctx.fill();
     ctx.fillStyle = '#c4a882';
-    ctx.beginPath(); ctx.arc(w/4, h-100, 25, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w / 4, h - 100, 25, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#333';
-    ctx.beginPath(); ctx.arc(w/4-7, h-105, 3, 0, Math.PI*2); ctx.arc(w/4+7, h-105, 3, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w / 4 - 7, h - 105, 3, 0, Math.PI * 2); ctx.arc(w / 4 + 7, h - 105, 3, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#c4956a';
-    ctx.beginPath(); ctx.arc(w*3/4, h-100, 28, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w * 3 / 4, h - 100, 28, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#333';
-    ctx.beginPath(); ctx.arc(w*3/4-8, h-105, 3, 0, Math.PI*2); ctx.arc(w*3/4+8, h-105, 3, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w * 3 / 4 - 8, h - 105, 3, 0, Math.PI * 2); ctx.arc(w * 3 / 4 + 8, h - 105, 3, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fff';
-    ctx.beginPath(); ctx.arc(w/4-50, h-150, 30, 0, Math.PI*2); ctx.fill();
-    ctx.beginPath(); ctx.arc(w*3/4+50, h-150, 30, 0, Math.PI*2); ctx.fill();
-    ctx.beginPath(); ctx.arc(w/4-20, h-120, 8, 0, Math.PI*2); ctx.fill();
-    ctx.beginPath(); ctx.arc(w*3/4+20, h-120, 8, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w / 4 - 50, h - 150, 30, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w * 3 / 4 + 50, h - 150, 30, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w / 4 - 20, h - 120, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w * 3 / 4 + 20, h - 120, 8, 0, Math.PI * 2); ctx.fill();
   }
 
-  function _drYoDawg(w, h) {
-    var g = ctx.createRadialGradient(w/2,h/2,10,w/2,h/2,300);
-    g.addColorStop(0,'#4a90d9'); g.addColorStop(1,'#2a5a8a');
-    ctx.fillStyle = g; ctx.fillRect(0,0,w,h);
+  function _drYoDawg(ctx, w, h) {
+    var g = ctx.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, 300);
+    g.addColorStop(0, '#4a90d9'); g.addColorStop(1, '#2a5a8a');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#6b4226';
-    ctx.beginPath(); ctx.arc(w/2, h/2-20, 80, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w / 2, h / 2 - 20, 80, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fff';
-    ctx.beginPath(); ctx.arc(w/2-25, h/2-40, 12, 0, Math.PI*2); ctx.arc(w/2+25, h/2-40, 12, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w / 2 - 25, h / 2 - 40, 12, 0, Math.PI * 2); ctx.arc(w / 2 + 25, h / 2 - 40, 12, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#222';
-    ctx.beginPath(); ctx.arc(w/2-25, h/2-40, 6, 0, Math.PI*2); ctx.arc(w/2+25, h/2-40, 6, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w / 2 - 25, h / 2 - 40, 6, 0, Math.PI * 2); ctx.arc(w / 2 + 25, h / 2 - 40, 6, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#222';
-    roundRect(ctx, w/2-20, h/2+10, 40, 15, 5); ctx.fill();
+    roundRect(ctx, w / 2 - 20, h / 2 + 10, 40, 15, 5); ctx.fill();
     ctx.fillStyle = '#6b4226';
-    ctx.beginPath(); ctx.arc(w/2+120, h/2+50, 30, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w / 2 + 120, h / 2 + 50, 30, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fff';
-    ctx.beginPath(); ctx.arc(w/2+115, h/2+42, 5, 0, Math.PI*2); ctx.arc(w/2+125, h/2+42, 5, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w / 2 + 115, h / 2 + 42, 5, 0, Math.PI * 2); ctx.arc(w / 2 + 125, h / 2 + 42, 5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#222';
-    ctx.beginPath(); ctx.arc(w/2+115, h/2+42, 2, 0, Math.PI*2); ctx.arc(w/2+125, h/2+42, 2, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w / 2 + 115, h / 2 + 42, 2, 0, Math.PI * 2); ctx.arc(w / 2 + 125, h / 2 + 42, 2, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#6b4226'; ctx.lineWidth = 8;
-    ctx.beginPath(); ctx.moveTo(w/2+40, h/2+30); ctx.lineTo(w/2+90, h/2+50); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(w / 2 + 40, h / 2 + 30); ctx.lineTo(w / 2 + 90, h / 2 + 50); ctx.stroke();
   }
 
-  function _drSamePicture(w, h) {
-    ctx.fillStyle = '#e8e0d0'; ctx.fillRect(0,0,w,h);
+  function _drSamePicture(ctx, w, h) {
+    ctx.fillStyle = '#e8e0d0'; ctx.fillRect(0, 0, w, h);
     var pw = 120, ph = 100;
     ctx.fillStyle = '#fff'; ctx.strokeStyle = '#333'; ctx.lineWidth = 2;
-    roundRect(ctx, w/4-pw/2, h/2-70, pw, ph, 5); ctx.fill(); ctx.stroke();
-    roundRect(ctx, w*3/4-pw/2, h/2-70, pw, ph, 5); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#87ceeb'; ctx.fillRect(w/4-pw/2+10, h/2-60, pw-20, 35);
-    ctx.fillStyle = '#228b22'; ctx.fillRect(w/4-pw/2+10, h/2-25, pw-20, 30);
-    ctx.fillStyle = '#87ceeb'; ctx.fillRect(w*3/4-pw/2+10, h/2-60, pw-20, 35);
-    ctx.fillStyle = '#228b22'; ctx.fillRect(w*3/4-pw/2+10, h/2-25, pw-20, 30);
+    roundRect(ctx, w / 4 - pw / 2, h / 2 - 70, pw, ph, 5); ctx.fill(); ctx.stroke();
+    roundRect(ctx, w * 3 / 4 - pw / 2, h / 2 - 70, pw, ph, 5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#87ceeb'; ctx.fillRect(w / 4 - pw / 2 + 10, h / 2 - 60, pw - 20, 35);
+    ctx.fillStyle = '#228b22'; ctx.fillRect(w / 4 - pw / 2 + 10, h / 2 - 25, pw - 20, 30);
+    ctx.fillStyle = '#87ceeb'; ctx.fillRect(w * 3 / 4 - pw / 2 + 10, h / 2 - 60, pw - 20, 35);
+    ctx.fillStyle = '#228b22'; ctx.fillRect(w * 3 / 4 - pw / 2 + 10, h / 2 - 25, pw - 20, 30);
     ctx.fillStyle = '#c4956a';
-    ctx.beginPath(); ctx.arc(w/2, h/2+70, 25, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w / 2, h / 2 + 70, 25, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#333';
-    ctx.beginPath(); ctx.arc(w/2-7, h/2+65, 3, 0, Math.PI*2); ctx.arc(w/2+7, h/2+65, 3, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w / 2 - 7, h / 2 + 65, 3, 0, Math.PI * 2); ctx.arc(w / 2 + 7, h / 2 + 65, 3, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#5b7dba';
-    ctx.fillRect(w/2-10, h/2+90, 20, 50);
+    ctx.fillRect(w / 2 - 10, h / 2 + 90, 20, 50);
     ctx.strokeStyle = '#c4956a'; ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.moveTo(w/2+5, h/2+90); ctx.lineTo(w/4+15, h/2-20); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(w/2+5, h/2+90); ctx.lineTo(w*3/4-15, h/2-20); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(w / 2 + 5, h / 2 + 90); ctx.lineTo(w / 4 + 15, h / 2 - 20); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(w / 2 + 5, h / 2 + 90); ctx.lineTo(w * 3 / 4 - 15, h / 2 - 20); ctx.stroke();
   }
 
-  function _drPigeon(w, h) {
-    var g = ctx.createLinearGradient(0,0,0,h);
-    g.addColorStop(0,'#87ceeb'); g.addColorStop(1,'#e0f0ff');
-    ctx.fillStyle = g; ctx.fillRect(0,0,w,h);
-    ctx.fillStyle = '#90ee90'; ctx.fillRect(0,h-50,w,50);
-    var bx = w-100, by = h/2;
+  function _drPigeon(ctx, w, h) {
+    var g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#87ceeb'); g.addColorStop(1, '#e0f0ff');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#90ee90'; ctx.fillRect(0, h - 50, w, 50);
+    var bx = w - 100, by = h / 2;
     ctx.fillStyle = '#ff6347';
-    ctx.beginPath(); ctx.ellipse(bx, by, 15, 25, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(bx, by, 15, 25, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#ff4500';
-    ctx.beginPath(); ctx.ellipse(bx-15, by-20, 25, 12, -0.3, 0, Math.PI*2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(bx-15, by+20, 25, 12, 0.3, 0, Math.PI*2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(bx+15, by-20, 25, 12, 0.3, 0, Math.PI*2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(bx+15, by+20, 25, 12, -0.3, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(bx - 15, by - 20, 25, 12, -0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(bx - 15, by + 20, 25, 12, 0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(bx + 15, by - 20, 25, 12, 0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(bx + 15, by + 20, 25, 12, -0.3, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#333'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(bx-5, by-25); ctx.lineTo(bx-15, by-45); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(bx+5, by-25); ctx.lineTo(bx+15, by-45); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(bx - 5, by - 25); ctx.lineTo(bx - 15, by - 45); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(bx + 5, by - 25); ctx.lineTo(bx + 15, by - 45); ctx.stroke();
     ctx.fillStyle = '#f0c8a0';
-    ctx.beginPath(); ctx.arc(120, h/2, 40, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(120, h / 2, 40, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fff';
-    ctx.beginPath(); ctx.ellipse(105, h/2-5, 12, 15, 0, 0, Math.PI*2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(135, h/2-5, 12, 15, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(105, h / 2 - 5, 12, 15, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(135, h / 2 - 5, 12, 15, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#222';
-    ctx.beginPath(); ctx.arc(105, h/2-5, 6, 0, Math.PI*2); ctx.fill();
-    ctx.beginPath(); ctx.arc(135, h/2-5, 6, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(105, h / 2 - 5, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(135, h / 2 - 5, 6, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#333'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(120, h/2+15, 8, 0.1, Math.PI-0.1); ctx.stroke();
+    ctx.beginPath(); ctx.arc(120, h / 2 + 15, 8, 0.1, Math.PI - 0.1); ctx.stroke();
     ctx.fillStyle = '#333';
     ctx.font = 'bold 20px Impact,Arial,sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('?', 120, h/2-35);
+    ctx.fillText('?', 120, h / 2 - 35);
   }
 
-  function _drThisIsFine(w, h) {
-    var g = ctx.createRadialGradient(w/2,h/2,10,w/2,h/2,350);
-    g.addColorStop(0,'#ff4500'); g.addColorStop(0.5,'#ff6600'); g.addColorStop(1,'#ffcc00');
-    ctx.fillStyle = g; ctx.fillRect(0,0,w,h);
-    var fl = [[0.15,0.3],[0.3,0.5],[0.5,0.2],[0.65,0.45],[0.8,0.3],[0.2,0.6],[0.45,0.7],[0.75,0.65]];
+  function _drThisIsFine(ctx, w, h) {
+    var g = ctx.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, 350);
+    g.addColorStop(0, '#ff4500'); g.addColorStop(0.5, '#ff6600'); g.addColorStop(1, '#ffcc00');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    var fl = [[0.15, 0.3], [0.3, 0.5], [0.5, 0.2], [0.65, 0.45], [0.8, 0.3], [0.2, 0.6], [0.45, 0.7], [0.75, 0.65]];
     for (var i = 0; i < fl.length; i++) {
       var fx = w * fl[i][0], fy = h * fl[i][1];
       ctx.fillStyle = i % 2 === 0 ? 'rgba(255,100,0,0.4)' : 'rgba(255,200,0,0.3)';
@@ -642,101 +616,40 @@ window.memeGenerator = function() {
       ctx.fill();
     }
     ctx.fillStyle = '#d4a060';
-    ctx.beginPath(); ctx.arc(w/2, h/2, 50, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w / 2, h / 2, 50, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#c49040';
-    ctx.beginPath(); ctx.ellipse(w/2-45, h/2-30, 15, 30, -0.3, 0, Math.PI*2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(w/2+45, h/2-30, 15, 30, 0.3, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(w / 2 - 45, h / 2 - 30, 15, 30, -0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(w / 2 + 45, h / 2 - 30, 15, 30, 0.3, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fff';
-    ctx.beginPath(); ctx.arc(w/2-15, h/2-10, 10, 0, Math.PI*2); ctx.fill();
-    ctx.beginPath(); ctx.arc(w/2+15, h/2-10, 10, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w / 2 - 15, h / 2 - 10, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w / 2 + 15, h / 2 - 10, 10, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#222';
-    ctx.beginPath(); ctx.arc(w/2-15, h/2-10, 5, 0, Math.PI*2); ctx.fill();
-    ctx.beginPath(); ctx.arc(w/2+15, h/2-10, 5, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w / 2 - 15, h / 2 - 10, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w / 2 + 15, h / 2 - 10, 5, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#333'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(w/2-15, h/2+20); ctx.lineTo(w/2+15, h/2+20); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(w / 2 - 15, h / 2 + 20); ctx.lineTo(w / 2 + 15, h / 2 + 20); ctx.stroke();
     ctx.fillStyle = '#8b4513';
-    roundRect(ctx, w/2-12, h/2+25, 24, 20, 3); ctx.fill();
+    roundRect(ctx, w / 2 - 12, h / 2 + 25, 24, 20, 3); ctx.fill();
     ctx.strokeStyle = '#6b3410'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(w/2+12, h/2+30); ctx.lineTo(w/2+25, h/2+28);
-    ctx.lineTo(w/2+25, h/2+38); ctx.lineTo(w/2+12, h/2+38); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(w / 2 + 12, h / 2 + 30); ctx.lineTo(w / 2 + 25, h / 2 + 28);
+    ctx.lineTo(w / 2 + 25, h / 2 + 38); ctx.lineTo(w / 2 + 12, h / 2 + 38); ctx.stroke();
     ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(w/2-5, h/2+25); ctx.quadraticCurveTo(w/2-10, h/2+15, w/2-5, h/2+5); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(w/2+5, h/2+25); ctx.quadraticCurveTo(w/2+10, h/2+15, w/2+5, h/2+5); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(w / 2 - 5, h / 2 + 25); ctx.quadraticCurveTo(w / 2 - 10, h / 2 + 15, w / 2 - 5, h / 2 + 5); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(w / 2 + 5, h / 2 + 25); ctx.quadraticCurveTo(w / 2 + 10, h / 2 + 15, w / 2 + 5, h / 2 + 5); ctx.stroke();
   }
 
-  function drawText(text, x, y, maxW, size, fill, stroke, sw, align, font) {
-    if (!text) return;
-    var caps = _getVal('sb_caps').checked;
-    var txt = caps ? text.toUpperCase() : text;
-    ctx.save();
-    ctx.font = 'bold ' + size + 'px ' + font + ',Arial,sans-serif';
-    ctx.textAlign = align || 'center';
-    ctx.textBaseline = 'middle';
-    var shColor = _getVal('sb_shadow_color').value;
-    var shBlur = parseInt(_getVal('sb_shadow_blur').value, 10);
-    var shOX = parseInt(_getVal('sb_shadow_ox').value, 10);
-    var shOY = parseInt(_getVal('sb_shadow_oy').value, 10);
-    var track = parseInt(_getVal('sb_track').value, 10);
-    if (shBlur > 0) {
-      ctx.shadowColor = shColor;
-      ctx.shadowBlur = shBlur;
-      ctx.shadowOffsetX = shOX;
-      ctx.shadowOffsetY = shOY;
-    }
-    if (sw > 0) {
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = sw;
-      ctx.lineJoin = 'round';
-      ctx.miterLimit = 2;
-    }
-    ctx.fillStyle = fill;
-    if (track === 0) {
-      var lines = wrapText(ctx, txt, maxW - 40);
-      var lh = size * 1.2;
-      var sy = y - (lines.length - 1) * lh / 2;
-      for (var i = 0; i < lines.length; i++) {
-        if (ctx.shadowBlur > 0) {
-          ctx.shadowColor = shColor; ctx.shadowBlur = shBlur;
-          ctx.shadowOffsetX = shOX; ctx.shadowOffsetY = shOY;
-        } else {
-          ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
-          ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
-        }
-        if (sw > 0) { ctx.strokeText(lines[i], x, sy + i * lh); }
-        ctx.fillText(lines[i], x, sy + i * lh);
-      }
-    } else {
-      drawTrackedText(txt, x, y, track, sw, align);
-    }
-    ctx.restore();
-  }
-
-  function drawTrackedText(text, x, y, track, sw, align) {
-    var chars = text.split('');
-    var totalW = 0;
-    var widths = [];
-    for (var i = 0; i < chars.length; i++) {
-      var w = ctx.measureText(chars[i]).width;
-      widths.push(w);
-      totalW += w + track;
-    }
-    totalW -= track;
-    var sx = x;
-    if (align === 'center') sx = x - totalW / 2;
-    else if (align === 'right') sx = x - totalW;
-    for (var j = 0; j < chars.length; j++) {
-      if (ctx.shadowBlur > 0) {
-        ctx.shadowColor = _getVal('sb_shadow_color').value;
-        ctx.shadowBlur = parseInt(_getVal('sb_shadow_blur').value, 10);
-        ctx.shadowOffsetX = parseInt(_getVal('sb_shadow_ox').value, 10);
-        ctx.shadowOffsetY = parseInt(_getVal('sb_shadow_oy').value, 10);
-      } else {
-        ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
-        ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
-      }
-      if (sw > 0) { ctx.strokeText(chars[j], sx, y); }
-      ctx.fillText(chars[j], sx, y);
-      sx += widths[j] + track;
+  function _drTemplate(ctx, name, w, h) {
+    switch (name) {
+      case 'classic': _drClassic(ctx, w, h); break;
+      case 'drake': _drDrake(ctx, w, h); break;
+      case 'distracted': _drDistracted(ctx, w, h); break;
+      case 'two_buttons': _drTwoButtons(ctx, w, h); break;
+      case 'change_my_mind': _drChangeMyMind(ctx, w, h); break;
+      case 'thinking_about': _drThinkingAbout(ctx, w, h); break;
+      case 'yo_dawg': _drYoDawg(ctx, w, h); break;
+      case 'same_picture': _drSamePicture(ctx, w, h); break;
+      case 'pigeon': _drPigeon(ctx, w, h); break;
+      case 'this_is_fine': _drThisIsFine(ctx, w, h); break;
     }
   }
 
@@ -753,11 +666,11 @@ window.memeGenerator = function() {
         current = test;
       }
     }
-    if (current) lines.push(current);
+    if (current) { lines.push(current); }
     return lines.length ? lines : [text];
   }
 
-  function drawImageFit(img, w, h, fit) {
+  function drawImageFit(ctx, img, w, h, fit) {
     if (fit === 'fill') { ctx.drawImage(img, 0, 0, w, h); return; }
     var iw = img.width, ih = img.height;
     var ir = iw / ih, cr = w / h;
@@ -772,339 +685,406 @@ window.memeGenerator = function() {
     ctx.drawImage(img, dx, dy, dw, dh);
   }
 
-  function drawSticker() {
-    var name = _getVal('sb_sticker').value;
-    if (!name) return;
-    var emoji = STICKERS[name];
-    if (!emoji) return;
-    var sz = parseInt(_getVal('sb_sticker_size').value, 10);
-    var px = parseInt(_getVal('sb_sticker_x').value, 10) / 100 * _W;
-    var py = parseInt(_getVal('sb_sticker_y').value, 10) / 100 * _H;
-    ctx.save();
-    ctx.font = sz + 'px serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(emoji, px, py);
-    ctx.restore();
-  }
+  return {
+    tpl: DEFAULTS.tpl,
+    top: DEFAULTS.top,
+    bottom: DEFAULTS.bottom,
+    font: DEFAULTS.font,
+    sizeTop: DEFAULTS.sizeTop,
+    sizeBot: DEFAULTS.sizeBot,
+    fill: DEFAULTS.fill,
+    stroke: DEFAULTS.stroke,
+    sw: DEFAULTS.sw,
+    align: DEFAULTS.align,
+    caps: DEFAULTS.caps,
+    fit: DEFAULTS.fit,
+    flipH: DEFAULTS.flipH,
+    flipV: DEFAULTS.flipV,
+    track: DEFAULTS.track,
+    gray: DEFAULTS.gray,
+    sepia: DEFAULTS.sepia,
+    invert: DEFAULTS.invert,
+    bright: DEFAULTS.bright,
+    contrast: DEFAULTS.contrast,
+    shColor: DEFAULTS.shColor,
+    shBlur: DEFAULTS.shBlur,
+    shOX: DEFAULTS.shOX,
+    shOY: DEFAULTS.shOY,
+    sticker: DEFAULTS.sticker,
+    stickerSize: DEFAULTS.stickerSize,
+    stickerX: DEFAULTS.stickerX,
+    stickerY: DEFAULTS.stickerY,
+    csize: DEFAULTS.csize,
+    exportFmt: DEFAULTS.exportFmt,
+    preset: DEFAULTS.preset,
+    dragOver: false,
+    imgLoaded: false,
+    copyOk: false,
+    history: [],
 
-  function gen() {
-    var name = _getVal('sb_tpl').value;
-    var w = _W, h = _H;
-    ctx.clearRect(0,0,w,h);
-    ctx.save();
-    if (_img) {
-      ctx.save();
-      var flipH = _getVal('sb_flip_h').checked;
-      var flipV = _getVal('sb_flip_v').checked;
-      if (flipH && flipV) { ctx.translate(w, h); ctx.scale(-1, -1); }
-      else if (flipH) { ctx.translate(w, 0); ctx.scale(-1, 1); }
-      else if (flipV) { ctx.translate(0, h); ctx.scale(1, -1); }
-      var filters = [];
-      if (_getVal('sb_gray').checked) filters.push('grayscale(1)');
-      if (_getVal('sb_sepia').checked) filters.push('sepia(1)');
-      if (_getVal('sb_invert').checked) filters.push('invert(1)');
-      filters.push('brightness(' + parseInt(_getVal('sb_bright').value,10) / 100 + ')');
-      filters.push('contrast(' + parseInt(_getVal('sb_contrast').value,10) / 100 + ')');
-      ctx.filter = filters.join(' ');
-      var fit = _getVal('sb_fit').value;
-      drawImageFit(_img, w, h, fit);
-      ctx.filter = 'none';
-      ctx.restore();
-    } else {
-      _drTemplate(name, w, h);
-    }
-    ctx.restore();
-    drawSticker();
-    var top = _getVal('sb_top').value;
-    var bottom = _getVal('sb_bottom').value;
-    var sizeTop = parseInt(_getVal('sb_size_top').value, 10);
-    var sizeBot = parseInt(_getVal('sb_size_bot').value, 10);
-    var fill = _getVal('sb_fill').value;
-    var stroke = _getVal('sb_stroke').value;
-    var sw = parseInt(_getVal('sb_stroke_w').value, 10);
-    var align = _getVal('sb_align').value;
-    var font = _getVal('sb_font').value;
-    if (top) drawText(top, w/2, 50, w, sizeTop, fill, stroke, sw, align, font);
-    if (bottom) drawText(bottom, w/2, h - 50, w, sizeBot, fill, stroke, sw, align, font);
-  }
-
-  function getMimeType() {
-    var fmt = _getVal('sb_export').value;
-    return fmt === 'jpg' ? 'image/jpeg' : fmt === 'webp' ? 'image/webp' : 'image/png';
-  }
-
-  function getExt() {
-    return _getVal('sb_export').value;
-  }
-
-  function downloadMeme() {
-    var mime = getMimeType();
-    var link = document.createElement('a');
-    link.download = 'meme.' + getExt();
-    if (mime === 'image/jpeg') {
-      link.href = cv.toDataURL(mime, 0.92);
-    } else {
-      link.href = cv.toDataURL(mime);
-    }
-    document.body.appendChild(link); link.click(); document.body.removeChild(link);
-    saveHist();
-  }
-
-  function copyMeme() {
-    cv.toBlob(function(blob) {
-      if (blob) {
-        navigator.clipboard.write([new ClipboardItem({[blob.type]: blob})]).then(function(){}, function(){});
-      }
-    }, getMimeType(), 0.92);
-    saveHist();
-  }
-
-  function setCanvasSize(w, h) {
-    _W = w; _H = h;
-    cv.width = w; cv.height = h;
-    gen();
-  }
-
-  function applyPreset(name) {
-    var p = COLOR_PRESETS[name];
-    if (!p) return;
-    _getVal('sb_fill').value = p.fill;
-    _getVal('sb_stroke').value = p.stroke;
-    gen();
-  }
-
-  function applyMemePreset(name) {
-    var p = MEME_PRESETS[name];
-    if (!p) return;
-    _getVal('sb_top').value = p.top;
-    _getVal('sb_bottom').value = p.bottom;
-    gen();
-  }
-
-  function saveHist() {
-    try {
-      var thumb = cv.toDataURL('image/jpeg', 0.15);
-      var state = {
-        template: _getVal('sb_tpl').value,
-        top: _getVal('sb_top').value,
-        bottom: _getVal('sb_bottom').value,
-        font: _getVal('sb_font').value,
-        fill: _getVal('sb_fill').value,
-        stroke: _getVal('sb_stroke').value,
-        sw: _getVal('sb_stroke_w').value,
-        align: _getVal('sb_align').value,
-        caps: _getVal('sb_caps').checked,
-        sizeTop: _getVal('sb_size_top').value,
-        sizeBot: _getVal('sb_size_bot').value,
-        track: _getVal('sb_track').value,
-        sticker: _getVal('sb_sticker').value,
-        stickerSize: _getVal('sb_sticker_size').value,
-        stickerX: _getVal('sb_sticker_x').value,
-        stickerY: _getVal('sb_sticker_y').value,
-        thumb: thumb
-      };
-      if (_img && _img.src && _img.src.length < 200000) {
-        state.imgData = _img.src;
-      }
-      var hist = JSON.parse(localStorage.getItem(_histKey) || '[]');
-      hist.unshift(state);
-      if (hist.length > 6) hist = hist.slice(0, 6);
-      localStorage.setItem(_histKey, JSON.stringify(hist));
-      renderHist();
-    } catch(e) {}
-  }
-
-  function renderHist() {
-    var el = _getVal('sb_hist');
-    try {
-      var hist = JSON.parse(localStorage.getItem(_histKey) || '[]');
-      if (!hist.length) { el.innerHTML = '<p class="text-xs text-base-content/40 col-span-full text-center py-4">No saved memes yet</p>'; return; }
-      var html = '';
-      for (var i = 0; i < hist.length; i++) {
-        var h = hist[i];
-        html += '<div class="card bg-base-200 border border-base-300 overflow-hidden">';
-        html += '<img src="' + h.thumb + '" alt="Meme preview" width="300" height="250" class="w-full aspect-[6/5] object-cover cursor-pointer" data-action="meme-restore-hist" data-index="' + i + '">';
-        html += '<div class="p-2 flex gap-1">';
-        html += '<button type="button" class="btn btn-ghost btn-xs flex-1 text-xs" data-action="meme-restore-hist" data-index="' + i + '">Load</button>';
-        html += '<button type="button" class="btn btn-ghost btn-xs btn-square text-error" data-action="meme-del-hist" data-index="' + i + '" aria-label="Delete"><svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>';
-        html += '</div></div>';
-      }
-      el.innerHTML = html;
-    } catch(e) { el.innerHTML = ''; }
-  }
-
-  function restoreHist(idx) {
-    try {
-      var hist = JSON.parse(localStorage.getItem(_histKey) || '[]');
-      var h = hist[idx];
-      if (!h) return;
-      _getVal('sb_tpl').value = h.template;
-      _getVal('sb_top').value = h.top || '';
-      _getVal('sb_bottom').value = h.bottom || '';
-      _getVal('sb_font').value = h.font || 'Impact';
-      _getVal('sb_fill').value = h.fill || '#ffffff';
-      _getVal('sb_stroke').value = h.stroke || '#000000';
-      _getVal('sb_stroke_w').value = h.sw || 4;
-      _getVal('sb_stroke_w_val').textContent = h.sw || 4;
-      _getVal('sb_align').value = h.align || 'center';
-      _getVal('sb_caps').checked = h.caps !== undefined ? h.caps : true;
-      _getVal('sb_size_top').value = h.sizeTop || 48;
-      _getVal('sb_size_bot').value = h.sizeBot || 48;
-      _getVal('sb_size_top_val').textContent = h.sizeTop || 48;
-      _getVal('sb_size_bot_val').textContent = h.sizeBot || 48;
-      _getVal('sb_track').value = h.track || 0;
-      _getVal('sb_track_val').textContent = h.track || 0;
-      _getVal('sb_sticker').value = h.sticker || '';
-      _getVal('sb_sticker_size').value = h.stickerSize || 48;
-      _getVal('sb_sticker_size_val').textContent = h.stickerSize || 48;
-      _getVal('sb_sticker_x').value = h.stickerX || 50;
-      _getVal('sb_sticker_x_val').textContent = h.stickerX || 50;
-      _getVal('sb_sticker_y').value = h.stickerY || 50;
-      _getVal('sb_sticker_y_val').textContent = h.stickerY || 50;
-      if (h.imgData) {
-        var img = new Image();
-        img.onload = function() { _img = img; gen(); };
-        img.src = h.imgData;
+    init: function() {
+      var self = this;
+      this.loadHist();
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function() { self.gen(); });
       } else {
-        _img = null;
-        gen();
+        this.gen();
       }
-    } catch(e) { _img = null; gen(); }
-  }
+    },
 
-  function delHist(idx) {
-    try {
-      var hist = JSON.parse(localStorage.getItem(_histKey) || '[]');
-      hist.splice(idx, 1);
-      localStorage.setItem(_histKey, JSON.stringify(hist));
-      renderHist();
-    } catch(e) {}
-  }
+    getCtx: function() {
+      var cv = this.$refs.cv;
+      return cv ? cv.getContext('2d') : null;
+    },
 
-  function clearHist() {
-    localStorage.removeItem(_histKey);
-    renderHist();
-  }
+    onTemplateChange: function() {
+      _img = null;
+      this.imgLoaded = false;
+      this.preset = MEME_PRESETS[this.tpl] ? this.tpl : '';
+      if (this.preset) {
+        this.applyMemePreset(this.preset);
+      } else {
+        this.gen();
+      }
+    },
 
-  // Delegated data-action dispatcher (CSP-safe, keeps function names: gen, saveHist, resetAll)
-  document.addEventListener('click', function(e) {
-    var el = e.target.closest ? e.target.closest('[data-action]') : null;
-    if (!el) return;
-    var a = el.getAttribute('data-action');
-    if (a === 'gen') gen();
-    else if (a === 'save-hist') saveHist();
-    else if (a === 'reset-all') resetAll();
-  });
+    onCanvasSizeChange: function() {
+      var parts = (this.csize || '600x500').split('x');
+      this.setCanvasSize(parseInt(parts[0], 10) || 600, parseInt(parts[1], 10) || 500);
+    },
 
-  _getVal('sb_tpl').onchange = function() {
-    _img = null;
-    _getVal('sb_preset').value = '';
-    var presetMatch = {classic:'classic',drake:'drake',distracted:'distracted',two_buttons:'two_buttons',change_my_mind:'change_my_mind',thinking_about:'thinking_about',yo_dawg:'yo_dawg',same_picture:'same_picture',pigeon:'pigeon',this_is_fine:'this_is_fine'};
-    _getVal('sb_preset').value = presetMatch[this.value] || '';
-    applyMemePreset(_getVal('sb_preset').value);
-    gen();
-  };
-  _getVal('sb_top').oninput = gen;
-  _getVal('sb_bottom').oninput = gen;
-  _getVal('sb_font').onchange = gen;
-  _getVal('sb_size_top').oninput = function() { _getVal('sb_size_top_val').textContent = this.value; gen(); };
-  _getVal('sb_size_bot').oninput = function() { _getVal('sb_size_bot_val').textContent = this.value; gen(); };
-  _getVal('sb_fill').oninput = gen;
-  _getVal('sb_stroke').oninput = gen;
-  _getVal('sb_stroke_w').oninput = function() { _getVal('sb_stroke_w_val').textContent = this.value; gen(); };
-  _getVal('sb_align').onchange = gen;
-  _getVal('sb_caps').onchange = gen;
-  _getVal('sb_fit').onchange = gen;
-  _getVal('sb_flip_h').onchange = gen;
-  _getVal('sb_flip_v').onchange = gen;
-  _getVal('sb_track').oninput = function() { _getVal('sb_track_val').textContent = this.value; gen(); };
-  _getVal('sb_gray').onchange = gen;
-  _getVal('sb_sepia').onchange = gen;
-  _getVal('sb_invert').onchange = gen;
-  _getVal('sb_bright').oninput = function() { _getVal('sb_bright_val').textContent = this.value; gen(); };
-  _getVal('sb_contrast').oninput = function() { _getVal('sb_contrast_val').textContent = this.value; gen(); };
-  _getVal('sb_shadow_color').oninput = gen;
-  _getVal('sb_shadow_blur').oninput = function() { _getVal('sb_shadow_blur_val').textContent = this.value; gen(); };
-  _getVal('sb_shadow_ox').oninput = function() { _getVal('sb_shadow_ox_val').textContent = this.value; gen(); };
-  _getVal('sb_shadow_oy').oninput = function() { _getVal('sb_shadow_oy_val').textContent = this.value; gen(); };
-  _getVal('sb_sticker').onchange = gen;
-  _getVal('sb_sticker_size').oninput = function() { _getVal('sb_sticker_size_val').textContent = this.value; gen(); };
-  _getVal('sb_sticker_x').oninput = function() { _getVal('sb_sticker_x_val').textContent = this.value; gen(); };
-  _getVal('sb_sticker_y').oninput = function() { _getVal('sb_sticker_y_val').textContent = this.value; gen(); };
-  _getVal('sb_csize').onchange = function() {
-    var parts = this.value.split('x');
-    setCanvasSize(parseInt(parts[0], 10), parseInt(parts[1], 10));
-  };
-  _getVal('sb_preset').onchange = function() {
-    if (this.value) applyMemePreset(this.value);
-  };
+    setCanvasSize: function(w, h) {
+      _W = w;
+      _H = h;
+      var cv = this.$refs.cv;
+      if (cv) { cv.width = w; cv.height = h; }
+      this.gen();
+    },
 
-  _getVal('sb_drop').onclick = function() { _getVal('sb_file').click(); };
-  _getVal('sb_file').onchange = function() {
-    if (this.files && this.files[0]) {
+    loadImageFile: function(file) {
+      if (!file || !file.type || !file.type.startsWith('image/')) { return; }
+      var self = this;
       var reader = new FileReader();
       reader.onload = function(e) {
         var img = new Image();
         img.onload = function() {
           _img = img;
-          _getVal('sb_drop').innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" class="mx-auto h-6 w-6 text-success" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg><p class="mt-1 text-sm text-success">Image loaded</p>';
-          gen();
+          self.imgLoaded = true;
+          self.gen();
         };
         img.src = e.target.result;
       };
-      reader.readAsDataURL(this.files[0]);
-    }
-  };
-
-  _getVal('sb_drop').ondragover = function(e) { e.preventDefault(); this.style.borderColor = 'var(--p)'; };
-  _getVal('sb_drop').ondragleave = function(e) { e.preventDefault(); this.style.borderColor = ''; };
-  _getVal('sb_drop').ondrop = function(e) {
-    e.preventDefault(); this.style.borderColor = '';
-    var file = e.dataTransfer.files[0];
-    if (file && file.type.startsWith('image/')) {
-      var reader = new FileReader();
-      reader.onload = function(ev) {
-        var img = new Image();
-        img.onload = function() {
-          _img = img;
-          _getVal('sb_drop').innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" class="mx-auto h-6 w-6 text-success" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg><p class="mt-1 text-sm text-success">Image loaded</p>';
-          gen();
-        };
-        img.src = ev.target.result;
-      };
       reader.readAsDataURL(file);
-    }
-  };
+    },
 
-  _saveDefaults();
-  renderHist();
-  if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(function() { gen(); });
-  } else {
-    gen();
-  }
-  window.gen = gen;
-  window.downloadMeme = downloadMeme;
-  window.copyMeme = copyMeme;
-  window.saveHist = saveHist;
-  window.applyPreset = applyPreset;
-  window.applyMemePreset = applyMemePreset;
-  window.resetAll = resetAll;
-  window.restoreHist = restoreHist;
-  window.delHist = delHist;
-  window.clearHist = clearHist;
+    onFileChange: function(e) {
+      var files = e && e.target ? e.target.files : null;
+      if (files && files[0]) { this.loadImageFile(files[0]); }
+    },
 
+    onDrop: function(e) {
+      this.dragOver = false;
+      var files = e && e.dataTransfer ? e.dataTransfer.files : null;
+      if (files && files[0]) { this.loadImageFile(files[0]); }
+    },
 
-  return {
-    init: function() {
-      if (typeof calc === 'function') calc();
-      else if (typeof generate === 'function') generate();
-      else if (typeof gen === 'function') gen();
-      else if (typeof render === 'function') render();
-      else if (typeof update === 'function') update();
-      else if (typeof calculate === 'function') calculate();
-      else if (typeof build === 'function') build();
+    resetAll: function() {
+      _img = null;
+      this.imgLoaded = false;
+      this.tpl = DEFAULTS.tpl;
+      this.top = DEFAULTS.top;
+      this.bottom = DEFAULTS.bottom;
+      this.font = DEFAULTS.font;
+      this.sizeTop = DEFAULTS.sizeTop;
+      this.sizeBot = DEFAULTS.sizeBot;
+      this.fill = DEFAULTS.fill;
+      this.stroke = DEFAULTS.stroke;
+      this.sw = DEFAULTS.sw;
+      this.align = DEFAULTS.align;
+      this.caps = DEFAULTS.caps;
+      this.fit = DEFAULTS.fit;
+      this.flipH = DEFAULTS.flipH;
+      this.flipV = DEFAULTS.flipV;
+      this.track = DEFAULTS.track;
+      this.gray = DEFAULTS.gray;
+      this.sepia = DEFAULTS.sepia;
+      this.invert = DEFAULTS.invert;
+      this.bright = DEFAULTS.bright;
+      this.contrast = DEFAULTS.contrast;
+      this.shColor = DEFAULTS.shColor;
+      this.shBlur = DEFAULTS.shBlur;
+      this.shOX = DEFAULTS.shOX;
+      this.shOY = DEFAULTS.shOY;
+      this.sticker = DEFAULTS.sticker;
+      this.stickerSize = DEFAULTS.stickerSize;
+      this.stickerX = DEFAULTS.stickerX;
+      this.stickerY = DEFAULTS.stickerY;
+      this.csize = DEFAULTS.csize;
+      this.exportFmt = DEFAULTS.exportFmt;
+      this.preset = DEFAULTS.preset;
+      if (this.$refs.fileInput) { this.$refs.fileInput.value = ''; }
+      var parts = DEFAULTS.csize.split('x');
+      this.setCanvasSize(parseInt(parts[0], 10), parseInt(parts[1], 10));
+    },
+
+    drawTrackedText: function(ctx, text, x, y, track, sw, align) {
+      var chars = text.split('');
+      var totalW = 0;
+      var widths = [];
+      for (var i = 0; i < chars.length; i++) {
+        var w = ctx.measureText(chars[i]).width;
+        widths.push(w);
+        totalW += w + track;
+      }
+      totalW -= track;
+      var sx = x;
+      if (align === 'center') { sx = x - totalW / 2; }
+      else if (align === 'right') { sx = x - totalW; }
+      var shBlur = parseInt(this.shBlur, 10) || 0;
+      var shOX = parseInt(this.shOX, 10) || 0;
+      var shOY = parseInt(this.shOY, 10) || 0;
+      for (var j = 0; j < chars.length; j++) {
+        if (shBlur > 0) {
+          ctx.shadowColor = this.shColor;
+          ctx.shadowBlur = shBlur;
+          ctx.shadowOffsetX = shOX;
+          ctx.shadowOffsetY = shOY;
+        } else {
+          ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
+          ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+        }
+        if (sw > 0) { ctx.strokeText(chars[j], sx, y); }
+        ctx.fillText(chars[j], sx, y);
+        sx += widths[j] + track;
+      }
+    },
+
+    drawText: function(ctx, text, x, y, maxW, size, fill, stroke, sw, align, font) {
+      if (!text) { return; }
+      var txt = this.caps ? text.toUpperCase() : text;
+      ctx.save();
+      ctx.font = 'bold ' + size + 'px ' + font + ',Arial,sans-serif';
+      ctx.textAlign = align || 'center';
+      ctx.textBaseline = 'middle';
+      var shColor = this.shColor;
+      var shBlur = parseInt(this.shBlur, 10) || 0;
+      var shOX = parseInt(this.shOX, 10) || 0;
+      var shOY = parseInt(this.shOY, 10) || 0;
+      var track = parseInt(this.track, 10) || 0;
+      if (shBlur > 0) {
+        ctx.shadowColor = shColor;
+        ctx.shadowBlur = shBlur;
+        ctx.shadowOffsetX = shOX;
+        ctx.shadowOffsetY = shOY;
+      }
+      if (sw > 0) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = sw;
+        ctx.lineJoin = 'round';
+        ctx.miterLimit = 2;
+      }
+      ctx.fillStyle = fill;
+      if (track === 0) {
+        var lines = wrapText(ctx, txt, maxW - 40);
+        var lh = size * 1.2;
+        var sy = y - (lines.length - 1) * lh / 2;
+        for (var i = 0; i < lines.length; i++) {
+          if (shBlur > 0) {
+            ctx.shadowColor = shColor; ctx.shadowBlur = shBlur;
+            ctx.shadowOffsetX = shOX; ctx.shadowOffsetY = shOY;
+          } else {
+            ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
+            ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+          }
+          if (sw > 0) { ctx.strokeText(lines[i], x, sy + i * lh); }
+          ctx.fillText(lines[i], x, sy + i * lh);
+        }
+      } else {
+        this.drawTrackedText(ctx, txt, x, y, track, sw, align);
+      }
+      ctx.restore();
+    },
+
+    drawSticker: function(ctx) {
+      if (!this.sticker) { return; }
+      var emoji = STICKERS[this.sticker];
+      if (!emoji) { return; }
+      var sz = parseInt(this.stickerSize, 10) || 48;
+      var px = (parseInt(this.stickerX, 10) || 50) / 100 * _W;
+      var py = (parseInt(this.stickerY, 10) || 50) / 100 * _H;
+      ctx.save();
+      ctx.font = sz + 'px serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(emoji, px, py);
+      ctx.restore();
+    },
+
+    gen: function() {
+      var ctx = this.getCtx();
+      if (!ctx) { return; }
+      var w = _W, h = _H;
+      ctx.clearRect(0, 0, w, h);
+      ctx.save();
+      if (_img) {
+        ctx.save();
+        if (this.flipH && this.flipV) { ctx.translate(w, h); ctx.scale(-1, -1); }
+        else if (this.flipH) { ctx.translate(w, 0); ctx.scale(-1, 1); }
+        else if (this.flipV) { ctx.translate(0, h); ctx.scale(1, -1); }
+        var filters = [];
+        if (this.gray) { filters.push('grayscale(1)'); }
+        if (this.sepia) { filters.push('sepia(1)'); }
+        if (this.invert) { filters.push('invert(1)'); }
+        filters.push('brightness(' + ((parseInt(this.bright, 10) || 100) / 100) + ')');
+        filters.push('contrast(' + ((parseInt(this.contrast, 10) || 100) / 100) + ')');
+        ctx.filter = filters.join(' ');
+        drawImageFit(ctx, _img, w, h, this.fit);
+        ctx.filter = 'none';
+        ctx.restore();
+      } else {
+        _drTemplate(ctx, this.tpl, w, h);
+      }
+      ctx.restore();
+      this.drawSticker(ctx);
+      var sizeTop = parseInt(this.sizeTop, 10) || 48;
+      var sizeBot = parseInt(this.sizeBot, 10) || 48;
+      var sw = parseInt(this.sw, 10);
+      if (isNaN(sw)) { sw = 4; }
+      if (this.top) { this.drawText(ctx, this.top, w / 2, 50, w, sizeTop, this.fill, this.stroke, sw, this.align, this.font); }
+      if (this.bottom) { this.drawText(ctx, this.bottom, w / 2, h - 50, w, sizeBot, this.fill, this.stroke, sw, this.align, this.font); }
+    },
+
+    getMimeType: function() {
+      return this.exportFmt === 'jpg' ? 'image/jpeg' : this.exportFmt === 'webp' ? 'image/webp' : 'image/png';
+    },
+
+    downloadMeme: function() {
+      var cv = this.$refs.cv;
+      var link = this.$refs.dlLink;
+      if (!cv || !link) { return; }
+      var mime = this.getMimeType();
+      link.download = 'meme.' + (this.exportFmt || 'png');
+      link.href = mime === 'image/jpeg' ? cv.toDataURL(mime, 0.92) : cv.toDataURL(mime);
+      link.click();
+      this.saveHist();
+    },
+
+    copyMeme: function() {
+      var cv = this.$refs.cv;
+      if (!cv || !navigator.clipboard || typeof ClipboardItem === 'undefined') { return; }
+      var self = this;
+      cv.toBlob(function(blob) {
+        if (blob) {
+          navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]).then(function() {
+            self.copyOk = true;
+            if (_copyTimer) { clearTimeout(_copyTimer); }
+            _copyTimer = setTimeout(function() { self.copyOk = false; }, 1800);
+          }, function() {});
+        }
+      }, this.getMimeType(), 0.92);
+      this.saveHist();
+    },
+
+    applyPreset: function(name) {
+      var p = COLOR_PRESETS[name];
+      if (!p) { return; }
+      this.fill = p.fill;
+      this.stroke = p.stroke;
+      this.gen();
+    },
+
+    applyMemePreset: function(name) {
+      var p = MEME_PRESETS[name];
+      if (!p) { return; }
+      this.top = p.top;
+      this.bottom = p.bottom;
+      this.gen();
+    },
+
+    loadHist: function() {
+      try {
+        this.history = JSON.parse(localStorage.getItem(_histKey) || '[]');
+      } catch (e) {
+        this.history = [];
+      }
+    },
+
+    saveHist: function() {
+      var cv = this.$refs.cv;
+      if (!cv) { return; }
+      try {
+        var thumb = cv.toDataURL('image/jpeg', 0.15);
+        var state = {
+          template: this.tpl,
+          top: this.top,
+          bottom: this.bottom,
+          font: this.font,
+          fill: this.fill,
+          stroke: this.stroke,
+          sw: this.sw,
+          align: this.align,
+          caps: this.caps,
+          sizeTop: this.sizeTop,
+          sizeBot: this.sizeBot,
+          track: this.track,
+          sticker: this.sticker,
+          stickerSize: this.stickerSize,
+          stickerX: this.stickerX,
+          stickerY: this.stickerY,
+          thumb: thumb
+        };
+        if (_img && _img.src && _img.src.length < 200000) {
+          state.imgData = _img.src;
+        }
+        var hist = this.history.slice();
+        hist.unshift(state);
+        if (hist.length > 6) { hist = hist.slice(0, 6); }
+        this.history = hist;
+        localStorage.setItem(_histKey, JSON.stringify(hist));
+      } catch (e) {}
+    },
+
+    restoreHist: function(idx) {
+      var h = this.history[idx];
+      if (!h) { return; }
+      var self = this;
+      this.tpl = h.template || 'classic';
+      this.top = h.top || '';
+      this.bottom = h.bottom || '';
+      this.font = h.font || 'Impact';
+      this.fill = h.fill || '#ffffff';
+      this.stroke = h.stroke || '#000000';
+      this.sw = h.sw !== undefined ? h.sw : 4;
+      this.align = h.align || 'center';
+      this.caps = h.caps !== undefined ? h.caps : true;
+      this.sizeTop = h.sizeTop || 48;
+      this.sizeBot = h.sizeBot || 48;
+      this.track = h.track || 0;
+      this.sticker = h.sticker || '';
+      this.stickerSize = h.stickerSize || 48;
+      this.stickerX = h.stickerX || 50;
+      this.stickerY = h.stickerY || 50;
+      if (h.imgData) {
+        var img = new Image();
+        img.onload = function() { _img = img; self.imgLoaded = true; self.gen(); };
+        img.src = h.imgData;
+      } else {
+        _img = null;
+        this.imgLoaded = false;
+        this.gen();
+      }
+    },
+
+    delHist: function(idx) {
+      var hist = this.history.slice();
+      hist.splice(idx, 1);
+      this.history = hist;
+      try { localStorage.setItem(_histKey, JSON.stringify(hist)); } catch (e) {}
+    },
+
+    clearHist: function() {
+      this.history = [];
+      try { localStorage.removeItem(_histKey); } catch (e) {}
     }
   };
 };

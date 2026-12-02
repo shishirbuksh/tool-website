@@ -99,166 +99,249 @@
 {% endblock %}
 {% block content %}
 {{ tool_hero_section("refresh-cw", "Writing Tool", "AI PARAPHRASING", "TOOL", seo_data.description if seo_data else "Rewrite text with 4 modes — Standard, Fluent, Formal, Creative. Side-by-side diff, highlighted changes, synonym picker, TTS, vocabulary stats, grammar checks, custom rules, session history, and more. Free, private, no sign-up.") }}
-<div x-data="paraphrasingTool()" class="flex flex-col lg:flex-row gap-6 reveal" style="animation-delay:0.2s">
+<div x-data="paraphrasingTool()" @keydown.window="onWindowKeydown($event)" @beforeunload.window="autosaveSave()" class="flex flex-col lg:flex-row gap-6 reveal" style="animation-delay:0.2s">
+  <a x-ref="dlLink" hidden></a>
   <div class="lg:w-5/12 xl:max-w-sm shrink-0 space-y-6">
     <div class="pt-card">
       <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("file-text","w-4 h-4",16)|safe }} Input</h2>
-      <textarea id="ptInput" class="pt-textarea" placeholder="Paste or type your text here..." maxlength="12000" spellcheck="true" aria-label="Text to paraphrase"></textarea>
+      <textarea id="ptInput" x-ref="ptInput" x-model="inputText" @input="onInputChange()" @keydown="onInputKeydown($event)" class="pt-textarea" placeholder="Paste or type your text here..." maxlength="12000" spellcheck="true" aria-label="Text to paraphrase"></textarea>
       <div class="flex items-center justify-between mt-2">
-        <span class="text-[10px] font-bold opacity-40"><span id="ptWordCount">0</span> words &middot; <span id="ptCharCount">0</span> chars</span>
+        <span class="text-[10px] font-bold opacity-40"><span id="ptWordCount" x-text="wordCount">0</span> words &middot; <span id="ptCharCount" x-text="charCount">0</span> chars</span>
         <div class="flex gap-2">
-          <button type="button" class="pt-sample-text" id="ptUploadBtn">Upload .txt</button>
-          <button type="button" class="pt-sample-text" id="ptSample">Load sample</button>
+          <button type="button" class="pt-sample-text" id="ptUploadBtn" @click="$refs.ptFileInput.click()">Upload .txt</button>
+          <button type="button" class="pt-sample-text" id="ptSample" @click="loadSample()">Load sample</button>
         </div>
       </div>
-      <input type="file" id="ptFileInput" accept=".txt" class="pt-hidden">
+      <input type="file" x-ref="ptFileInput" id="ptFileInput" accept=".txt" class="pt-hidden" @change="onFileUpload($event)">
     </div>
     <div class="pt-card">
       <span class="pt-label">Rewrite Mode</span>
       <div class="pt-mode-wrap" id="ptModes" role="radiogroup" aria-label="Rewrite mode">
-        <button type="button" class="pt-mode on" data-mode="standard" role="radio" aria-checked="true">Standard</button>
-        <button type="button" class="pt-mode" data-mode="fluent" role="radio" aria-checked="false">Fluent</button>
-        <button type="button" class="pt-mode" data-mode="formal" role="radio" aria-checked="false">Formal</button>
-        <button type="button" class="pt-mode" data-mode="creative" role="radio" aria-checked="false">Creative</button>
-        <button type="button" class="pt-mode" data-mode="aggressive" role="radio" aria-checked="false">Aggressive</button>
+        <button type="button" class="pt-mode" :class="{ on: activeMode === 'standard' }" role="radio" :aria-checked="activeMode === 'standard' ? 'true' : 'false'" @click="setMode('standard')">Standard</button>
+        <button type="button" class="pt-mode" :class="{ on: activeMode === 'fluent' }" role="radio" :aria-checked="activeMode === 'fluent' ? 'true' : 'false'" @click="setMode('fluent')">Fluent</button>
+        <button type="button" class="pt-mode" :class="{ on: activeMode === 'formal' }" role="radio" :aria-checked="activeMode === 'formal' ? 'true' : 'false'" @click="setMode('formal')">Formal</button>
+        <button type="button" class="pt-mode" :class="{ on: activeMode === 'creative' }" role="radio" :aria-checked="activeMode === 'creative' ? 'true' : 'false'" @click="setMode('creative')">Creative</button>
+        <button type="button" class="pt-mode" :class="{ on: activeMode === 'aggressive' }" role="radio" :aria-checked="activeMode === 'aggressive' ? 'true' : 'false'" @click="setMode('aggressive')">Aggressive</button>
       </div>
-      <p class="text-[10px] font-bold opacity-40" id="ptModeDesc">Balanced rewording with synonym replacement</p>
-      <button type="button" class="pt-btn w-full mt-2" id="ptRewriteBtn">{{ lucide_icon("shuffle","w-4 h-4",16)|safe }} Rewrite</button>
+      <p class="text-[10px] font-bold opacity-40" id="ptModeDesc" x-text="modeDesc">Balanced rewording with synonym replacement</p>
+      <button type="button" class="pt-btn w-full mt-2" id="ptRewriteBtn" @click="handleRewrite()">{{ lucide_icon("shuffle","w-4 h-4",16)|safe }} Rewrite</button>
     </div>
     <details class="pt-card" id="ptRulesPanel">
       <summary class="text-sm font-black uppercase tracking-widest cursor-pointer select-none flex items-center gap-2">{{ lucide_icon("sliders","w-4 h-4",16)|safe }} Custom Rules</summary>
       <div class="mt-2 space-y-1">
         <p class="text-[11px] font-bold opacity-40">Words to always replace (word → replacement)</p>
-        <div id="ptRulesList"></div>
-        <div class="pt-rule-row"><input type="text" id="ptRuleWord" placeholder="word" aria-label="Word to replace"><input type="text" id="ptRuleRepl" placeholder="replace with" aria-label="Replacement word"><button type="button" id="ptRuleAdd">+</button></div>
+        <div id="ptRulesList">
+          <template x-for="rule in ruleEntries" :key="rule.word">
+            <div class="pt-rule-row">
+              <span style="flex:1;font-size:11px;font-weight:600" x-text="rule.word + ' → ' + rule.repl"></span>
+              <button type="button" class="pt-del-rule" @click="deleteRule(rule.word)">×</button>
+            </div>
+          </template>
+        </div>
+        <div class="pt-rule-row"><input type="text" id="ptRuleWord" x-model="ruleWordInput" placeholder="word" aria-label="Word to replace"><input type="text" id="ptRuleRepl" x-model="ruleReplInput" placeholder="replace with" aria-label="Replacement word"><button type="button" id="ptRuleAdd" @click="addRule()">+</button></div>
         <p class="pt-label mt-3" style="margin-bottom:2px">Never replace these words</p>
-        <div id="ptNeverList" class="flex flex-wrap gap-1 mb-1"></div>
-        <div class="pt-rule-row"><input type="text" id="ptNeverWord" placeholder="add word to skip" aria-label="Word to skip paraphrasing"><button type="button" id="ptNeverAdd">+</button></div>
+        <div id="ptNeverList" class="flex flex-wrap gap-1 mb-1">
+          <template x-for="nw in neverEntries" :key="nw">
+            <span class="pt-rule-row" style="display:inline-flex;margin-right:4px">
+              <span style="font-size:10px;font-weight:600;margin-right:2px" x-text="nw"></span>
+              <button type="button" style="font-size:12px;padding:0 2px;color:var(--color-error);background:none;border:none;cursor:pointer" class="pt-del-never" @click="deleteNever(nw)">×</button>
+            </span>
+          </template>
+        </div>
+        <div class="pt-rule-row"><input type="text" id="ptNeverWord" x-model="neverWordInput" placeholder="add word to skip" aria-label="Word to skip paraphrasing"><button type="button" id="ptNeverAdd" @click="addNever()">+</button></div>
       </div>
     </details>
     <details class="pt-card" id="ptPresetsPanel">
       <summary class="text-sm font-black uppercase tracking-widest cursor-pointer select-none flex items-center gap-2">{{ lucide_icon("bookmark","w-4 h-4",16)|safe }} Presets</summary>
       <div class="mt-2 space-y-1">
         <p class="text-[11px] font-bold opacity-40">Save current mode + rules as a preset</p>
-        <div class="pt-rule-row"><input type="text" id="ptPresetName" placeholder="preset name" aria-label="Paraphrase preset name"><button type="button" id="ptPresetSave">Save</button></div>
-        <div id="ptPresetList" class="pt-preset-list"><p class="text-[10px] font-bold opacity-40 py-1">No presets yet.</p></div>
+        <div class="pt-rule-row"><input type="text" id="ptPresetName" x-model="presetNameInput" placeholder="preset name" aria-label="Paraphrase preset name"><button type="button" id="ptPresetSave" @click="savePreset()">Save</button></div>
+        <div id="ptPresetList" class="pt-preset-list">
+          <template x-if="presets.length === 0">
+            <p class="text-[10px] font-bold opacity-40 py-1">No presets yet.</p>
+          </template>
+          <template x-for="(pr, pIdx) in presets" :key="pIdx">
+            <div class="pt-preset-item" @click="applyPreset(pIdx)">
+              <span><span x-text="pr.name"></span> <span class="opacity-40" x-text="'(' + pr.mode + ')'"></span></span>
+              <button type="button" class="del" @click.stop="deletePreset(pIdx)">×</button>
+            </div>
+          </template>
+        </div>
       </div>
     </details>
     <div class="pt-bar">
-      <button type="button" class="pt-btn-ghost" id="ptUndo">{{ lucide_icon("rotate-ccw","w-3 h-3",14)|safe }} Undo</button>
-      <button type="button" class="pt-btn-ghost" id="ptRedo">{{ lucide_icon("rotate-cw","w-3 h-3",14)|safe }} Redo</button>
-      <button type="button" class="pt-btn-ghost" id="ptReset">{{ lucide_icon("trash-2","w-3 h-3",14)|safe }} Reset</button>
-      <button type="button" class="pt-btn-ghost" id="ptCopyAll">{{ lucide_icon("copy","w-3 h-3",14)|safe }} Copy</button>
-      <button type="button" class="pt-btn-ghost" id="ptDownloadTxt">{{ lucide_icon("file-down","w-3 h-3",14)|safe }} .txt</button>
-      <button type="button" class="pt-btn-ghost" id="ptDownloadDocx">{{ lucide_icon("file-text","w-3 h-3",14)|safe }} .doc</button>
-      <button type="button" class="pt-btn-ghost" id="ptDownloadPdf">{{ lucide_icon("printer","w-3 h-3",14)|safe }} PDF</button>
+      <button type="button" class="pt-btn-ghost" id="ptUndo" :disabled="historyIdx <= 0" @click="undo()">{{ lucide_icon("rotate-ccw","w-3 h-3",14)|safe }} Undo</button>
+      <button type="button" class="pt-btn-ghost" id="ptRedo" :disabled="historyIdx >= historyLen - 1 || historyLen === 0" @click="redo()">{{ lucide_icon("rotate-cw","w-3 h-3",14)|safe }} Redo</button>
+      <button type="button" class="pt-btn-ghost" id="ptReset" @click="resetAll()">{{ lucide_icon("trash-2","w-3 h-3",14)|safe }} Reset</button>
+      <button type="button" class="pt-btn-ghost" id="ptCopyAll" @click="copyAll()">{{ lucide_icon("copy","w-3 h-3",14)|safe }} Copy</button>
+      <button type="button" class="pt-btn-ghost" id="ptDownloadTxt" @click="downloadTxt()">{{ lucide_icon("file-down","w-3 h-3",14)|safe }} .txt</button>
+      <button type="button" class="pt-btn-ghost" id="ptDownloadDocx" @click="downloadDoc()">{{ lucide_icon("file-text","w-3 h-3",14)|safe }} .doc</button>
+      <button type="button" class="pt-btn-ghost" id="ptDownloadPdf" @click="downloadPdf()">{{ lucide_icon("printer","w-3 h-3",14)|safe }} PDF</button>
     </div>
     <details class="pt-card">
       <summary class="text-sm font-black uppercase tracking-widest cursor-pointer select-none flex items-center gap-2">{{ lucide_icon("clock","w-4 h-4",16)|safe }} Session History</summary>
-      <div class="pt-session-list" id="ptSessionList"><p class="text-[10px] font-bold opacity-40 py-1">No history yet.</p></div>
+      <div class="pt-session-list" id="ptSessionList">
+        <template x-if="sessions.length === 0">
+          <p class="text-[10px] font-bold opacity-40 py-1">No history yet.</p>
+        </template>
+        <template x-for="(se, sIdx) in sessionsReversed" :key="sIdx">
+          <button type="button" class="pt-session-item" @click="restoreSession(se)">
+            <div x-text="se.preview"></div>
+            <div class="sm" x-text="se.meta"></div>
+          </button>
+        </template>
+      </div>
     </details>
   </div>
   <div class="flex-1 min-w-0 space-y-6">
     <div class="pt-card">
       <div class="flex items-center justify-between mb-3">
         <h2 class="text-sm font-black flex items-center gap-2">{{ lucide_icon("eye","w-4 h-4",16)|safe }} Result</h2>
-        <span class="text-[11px] font-bold opacity-40" id="ptChangedPct"></span>
+        <span class="text-[11px] font-bold opacity-40" id="ptChangedPct" x-text="changedPctText"></span>
       </div>
       <div class="pt-stats">
-        <div><div class="num" id="ptOrigWords">0</div><div class="lbl">Original Words</div></div>
-        <div><div class="num" id="ptNewWords">0</div><div class="lbl">Rewritten Words</div></div>
-        <div><div class="num" id="ptChanged">0</div><div class="lbl">Words Changed</div></div>
-        <div><div class="num" id="ptReadTime">0</div><div class="lbl">Reading Time</div></div>
+        <div><div class="num" id="ptOrigWords" x-text="origWordsStat">0</div><div class="lbl">Original Words</div></div>
+        <div><div class="num" id="ptNewWords" x-text="newWordsStat">0</div><div class="lbl">Rewritten Words</div></div>
+        <div><div class="num" id="ptChanged" x-text="changedWordsStat">0</div><div class="lbl">Words Changed</div></div>
+        <div><div class="num" id="ptReadTime" x-text="readTimeStat">0s</div><div class="lbl">Reading Time</div></div>
       </div>
-      <div id="ptReadability" class="pt-readability pt-hidden">
-        <div><div class="rlb">Original Score</div><div class="rlv" id="ptOrigRead">0</div></div>
-        <div><div class="rlb">Rewritten Score</div><div class="rlv" id="ptNewRead">0</div></div>
+      <div id="ptReadability" class="pt-readability" :class="{ 'pt-hidden': !showReadability }">
+        <div><div class="rlb">Original Score</div><div id="ptOrigRead" :class="'rlv ' + origReadCls" x-text="origReadText">0</div></div>
+        <div><div class="rlb">Rewritten Score</div><div id="ptNewRead" :class="'rlv ' + newReadCls" x-text="newReadText">0</div></div>
       </div>
-      <div id="ptVocab" class="pt-vocab pt-hidden"></div>
+      <div id="ptVocab" class="pt-vocab" :class="{ 'pt-hidden': !showVocab }">
+        <div><div class="vl">Unique Words</div><div class="vv" x-text="vocabStat.unique">0</div></div>
+        <div><div class="vl">Type-Token Ratio</div><div class="vv" x-text="vocabStat.ttr">0</div></div>
+        <div><div class="vl">Avg Word Len</div><div class="vv" x-text="vocabStat.avgWord">0</div></div>
+        <div><div class="vl">Avg Sent Len</div><div class="vv" x-text="vocabStat.avgSent">0</div></div>
+      </div>
       <div class="pt-output" id="ptOutput" role="region" aria-live="polite" aria-label="Rewritten text">
-        <p class="text-base-content/30 text-center py-8 text-sm font-bold">Click Rewrite to see the paraphrased text here.</p>
+        <template x-if="!hasResult">
+          <p class="text-base-content/30 text-center py-8 text-sm font-bold">Click Rewrite to see the paraphrased text here.</p>
+        </template>
+        <template x-if="hasResult && displayTokens.length === 0">
+          <span class="text-base-content/40">No rewritten text generated.</span>
+        </template>
+        <template x-for="(dt, dIdx) in displayTokens" :key="dIdx">
+          <span :class="dt.changed ? 'changed' : null" @click.stop="dt.changed && openSynPicker(dt.sIdx, dt.tIdx, $event)" x-text="dt.text"></span>
+        </template>
       </div>
-      <div id="ptGrammarFlags" class="pt-grammar pt-hidden"></div>
-      <div id="ptWritingScore" class="pt-hidden">
+      <div id="ptGrammarFlags" class="pt-grammar" :class="{ 'pt-hidden': grammarFlags.length === 0 }">
+        <template x-for="(gf, gIdx) in grammarFlags" :key="gIdx">
+          <div>
+            <div class="gl" x-text="gf.header"></div>
+            <div class="gt"><span x-text="gf.suggestion"></span><template x-if="gf.snippet"> <span class="gl" x-text="'&quot;' + gf.snippet + '&quot;'"></span></template></div>
+          </div>
+        </template>
+      </div>
+      <div id="ptWritingScore" :class="{ 'pt-hidden': !wsInfo.show }">
         <div class="pt-score-wrap" id="ptScoreWrap">
-          <div class="pt-score-ring" id="ptScoreRing"><div class="pt-score-ring-inner"><span id="ptScoreVal">0</span></div></div>
-          <div class="pt-score-labels" id="ptScoreLabel">Writing quality score</div>
+          <div class="pt-score-ring" id="ptScoreRing" :style="wsInfo.ringStyle"><div class="pt-score-ring-inner"><span id="ptScoreVal" x-text="wsInfo.score">0</span></div></div>
+          <div class="pt-score-labels" id="ptScoreLabel" x-text="wsInfo.label">Writing quality score</div>
         </div>
-        <div id="ptFreq" class="pt-freq pt-hidden"></div>
-        <div id="ptSentiment" class="pt-sentiment pt-hidden"></div>
-        <div id="ptSentVar" class="pt-sv pt-hidden"></div>
+        <div id="ptFreq" class="pt-freq" :class="{ 'pt-hidden': wsInfo.freq.length === 0 }">
+          <div class="pt-label" style="margin-bottom:4px">Most Used Words</div>
+          <template x-for="fq in wsInfo.freq" :key="fq.word">
+            <div class="pt-freq-row">
+              <span class="pt-freq-word" x-text="fq.word"></span>
+              <span class="pt-freq-bar" :style="'width:' + fq.pct + '%'"></span>
+              <span class="pt-freq-count" x-text="fq.count"></span>
+            </div>
+          </template>
+        </div>
+        <div id="ptSentiment" class="pt-sentiment" :class="{ 'pt-hidden': !wsInfo.showSentiment }">
+          <div><div class="sl">Positive</div><div class="sv pos" x-text="wsInfo.posPct + '%'"></div></div>
+          <div><div class="sl">Negative</div><div class="sv neg" x-text="wsInfo.negPct + '%'"></div></div>
+          <div><div class="sl">Neutral</div><div class="sv neu" x-text="wsInfo.neuPct + '%'"></div></div>
+        </div>
+        <div id="ptSentVar" class="pt-sv" :class="{ 'pt-hidden': !wsInfo.showSentVar }">
+          <div><div class="sl">Short (&le;8)</div><div class="sv" x-text="wsInfo.short"></div></div>
+          <div><div class="sl">Medium (9&ndash;15)</div><div class="sv" x-text="wsInfo.med"></div></div>
+          <div><div class="sl">Long (&gt;15)</div><div class="sv" x-text="wsInfo.long"></div></div>
+        </div>
       </div>
       <div class="pt-tts-row" id="ptTtsRow">
-        <button type="button" class="pt-tts-btn" id="ptTtsOrig">{{ lucide_icon("volume-2","w-3 h-3",12)|safe }} Read Original</button>
-        <button type="button" class="pt-tts-btn" id="ptTtsNew">{{ lucide_icon("volume-2","w-3 h-3",12)|safe }} Read Rewritten</button>
-        <button type="button" class="pt-tts-btn" id="ptTtsStop">Stop</button>
-        <select id="ptTtsVoice" aria-label="Voice"></select>
+        <button type="button" class="pt-tts-btn" :class="{ speaking: ttsTarget === 'orig' }" id="ptTtsOrig" @click="speakOriginal()">{{ lucide_icon("volume-2","w-3 h-3",12)|safe }} Read Original</button>
+        <button type="button" class="pt-tts-btn" :class="{ speaking: ttsTarget === 'new' }" id="ptTtsNew" @click="speakRewritten()">{{ lucide_icon("volume-2","w-3 h-3",12)|safe }} Read Rewritten</button>
+        <button type="button" class="pt-tts-btn" id="ptTtsStop" @click="stopTts()">Stop</button>
+        <select id="ptTtsVoice" x-model="selectedVoiceIdx" aria-label="Voice">
+          <template x-for="v in enVoices" :key="v.idx">
+            <option :value="String(v.idx)" :selected="String(v.idx) === String(selectedVoiceIdx)" x-text="v.label"></option>
+          </template>
+        </select>
       </div>
     </div>
     <div class="pt-card">
       <div class="flex items-center justify-between mb-2">
         <h2 class="text-sm font-black flex items-center gap-2">{{ lucide_icon("split-square-horizontal","w-4 h-4",16)|safe }} Side-by-Side</h2>
         <div class="flex gap-1.5">
-          <button type="button" class="btn btn-ghost btn-xs" id="ptViewSplit">Split</button>
-          <button type="button" class="btn btn-ghost btn-xs btn-primary" id="ptViewInline">Inline</button>
+          <button type="button" class="btn btn-ghost btn-xs" :class="{ 'btn-primary': splitView }" id="ptViewSplit" @click="splitView = true">Split</button>
+          <button type="button" class="btn btn-ghost btn-xs" :class="{ 'btn-primary': !splitView }" id="ptViewInline" @click="splitView = false">Inline</button>
         </div>
       </div>
-      <div id="ptCompare" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div id="ptCompare" class="grid gap-3" :class="splitView ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 md:grid-cols-2'">
         <div>
           <span class="pt-label" style="margin-bottom:4px">Original <span class="text-[11px] opacity-30">(click sentence to rewrite)</span></span>
-          <div class="pt-output" id="ptOrigPreview" style="min-height:100px;font-size:.8rem"><span class="text-base-content/40">No text yet.</span></div>
+          <div class="pt-output" id="ptOrigPreview" style="min-height:100px;font-size:.8rem">
+            <template x-if="!hasResult">
+              <span class="text-base-content/40">No text yet.</span>
+            </template>
+            <template x-for="(os, oIdx) in origSentsList" :key="oIdx">
+              <span>
+                <span x-show="oIdx > 0"> </span>
+                <span class="pt-sent">
+                  <span x-text="os.text"></span>
+                  <template x-if="os.canRewrite">
+                    <button type="button" class="pt-sent-rewrite" @click.stop="rewriteSingleSentence(oIdx)">{{ lucide_icon("refresh-cw","w-2.5 h-2.5",10)|safe }} R</button>
+                  </template>
+                </span>
+              </span>
+            </template>
+          </div>
         </div>
         <div>
           <span class="pt-label" style="margin-bottom:4px">Rewritten</span>
-          <div class="pt-output" id="ptNewPreview" style="min-height:100px;font-size:.8rem"><span class="text-base-content/40">No text yet.</span></div>
+          <div class="pt-output" id="ptNewPreview" style="min-height:100px;font-size:.8rem">
+            <template x-if="!hasResult">
+              <span class="text-base-content/40">No text yet.</span>
+            </template>
+            <template x-if="hasResult && displayTokens.length === 0">
+              <span class="text-base-content/40">No rewritten text generated.</span>
+            </template>
+            <template x-for="(dt2, dIdx2) in displayTokens" :key="'p-' + dIdx2">
+              <span :class="dt2.changed ? 'changed' : null" x-text="dt2.text"></span>
+            </template>
+          </div>
         </div>
       </div>
     </div>
   </div>
+  <div id="ptSynPicker" class="pt-syn-picker" :class="{ open: synOpen }" :style="'left:' + synLeft + 'px;top:' + synTop + 'px'" @click.outside="synOpen = false" role="dialog" aria-label="Synonym picker">
+    <div class="pt-syn-head" x-text="'Synonyms for &quot;' + synWord + '&quot;'"></div>
+    <template x-for="syn in synChoices" :key="syn">
+      <button type="button" class="pt-syn-item" :class="{ active: syn.toLowerCase() === synCurrent.toLowerCase() }" x-text="syn" @click="applySynonym(syn)"></button>
+    </template>
+  </div>
+  <div id="ptToast" class="pt-toast" :class="{ show: toastVisible }" x-text="toastMsg" role="status" aria-live="polite"></div>
 </div>
 <noscript><div class="max-w-xl mx-auto my-12 p-8 bg-base-200 rounded-xl text-center"><p class="text-lg font-bold mb-2">JavaScript Required</p><p class="text-sm opacity-60">This paraphrasing tool runs entirely in your browser. Please enable JavaScript to use it.</p></div></noscript>
-<div id="ptSynPicker" class="pt-syn-picker" role="dialog" aria-label="Synonym picker"></div>
-<div id="ptToast" class="pt-toast" role="status" aria-live="polite"></div>
 {{ tool_section_end() }}
 {% endblock %}
 {% block scripts %}
 <script nonce="{{ nonce }}">
 window.paraphrasingTool = function() {
-
   'use strict';
-  var input = document.getElementById('ptInput'), output = document.getElementById('ptOutput'), toast = document.getElementById('ptToast');
-  var wordC = document.getElementById('ptWordCount'), charC = document.getElementById('ptCharCount');
-  var origW = document.getElementById('ptOrigWords'), newW = document.getElementById('ptNewWords'), changedW = document.getElementById('ptChanged');
-  var readTime = document.getElementById('ptReadTime'), changedPct = document.getElementById('ptChangedPct');
-  var origPrev = document.getElementById('ptOrigPreview'), newPrev = document.getElementById('ptNewPreview');
-  var rewriteBtn = document.getElementById('ptRewriteBtn'), resetBtn = document.getElementById('ptReset'), copyBtn = document.getElementById('ptCopyAll');
-  var sampleBtn = document.getElementById('ptSample'), uploadBtn = document.getElementById('ptUploadBtn'), fileInput = document.getElementById('ptFileInput');
-  var modeDesc = document.getElementById('ptModeDesc');
-  var undoBtn = document.getElementById('ptUndo'), redoBtn = document.getElementById('ptRedo');
-  var dlTxt = document.getElementById('ptDownloadTxt'), dlDocx = document.getElementById('ptDownloadDocx');
-  var synPicker = document.getElementById('ptSynPicker');
-  var readabilityEl = document.getElementById('ptReadability'), origReadEl = document.getElementById('ptOrigRead'), newReadEl = document.getElementById('ptNewRead');
-  var vocabEl = document.getElementById('ptVocab'), grammarEl = document.getElementById('ptGrammarFlags');
-  var ttsOrigBtn = document.getElementById('ptTtsOrig'), ttsNewBtn = document.getElementById('ptTtsNew'), ttsStopBtn = document.getElementById('ptTtsStop');
-  var ttsVoice = document.getElementById('ptTtsVoice');
-  var ruleWord = document.getElementById('ptRuleWord'), ruleRepl = document.getElementById('ptRuleRepl'), ruleAdd = document.getElementById('ptRuleAdd');
-  var neverWord = document.getElementById('ptNeverWord'), neverAdd = document.getElementById('ptNeverAdd');
-  var rulesList = document.getElementById('ptRulesList'), neverList = document.getElementById('ptNeverList');
-  var sessionList = document.getElementById('ptSessionList');
-  var presetName = document.getElementById('ptPresetName'), presetSave = document.getElementById('ptPresetSave'), presetList = document.getElementById('ptPresetList');
-  var scoreVal = document.getElementById('ptScoreVal'), scoreRing = document.getElementById('ptScoreRing'), scoreLabel = document.getElementById('ptScoreLabel');
-  var writingScoreEl = document.getElementById('ptWritingScore'), freqEl = document.getElementById('ptFreq');
-  var sentimentEl = document.getElementById('ptSentiment'), sentVarEl = document.getElementById('ptSentVar');
-  var dlPdf = document.getElementById('ptDownloadPdf');
 
   var activeMode = 'standard';
   var thesaurus = {};
   var thesaurusLoaded = false;
   var lastOriginal = '';
   var lastResult = null;
-  var customRules = {}; /* word -> replacement */
-  var neverWords = {}; /* word -> true */
-  var currentSynEl = null;
+  var customRules = {};
+  var neverWords = {};
+  var synTarget = null;
+  var toastTimer = null;
+  var autosaveTimer = null;
 
   var modeLabels = {
     standard: 'Balanced rewording with synonym replacement',
@@ -270,253 +353,69 @@ window.paraphrasingTool = function() {
 
   var sampleText = 'Artificial intelligence is transforming how we work and live. Machine learning algorithms can analyze large amounts of data and find patterns that humans might miss. Many businesses are using AI to improve their customer service, automate repetitive tasks, and make better decisions based on data analysis. However, there are also concerns about job displacement and privacy that need to be addressed as the technology continues to develop. The rapid advancement of this technology means that we must carefully consider both its benefits and its risks. Due to the fact that AI systems are becoming more powerful, governments around the world are beginning to establish regulations. It is important for all of us to stay informed about these developments.';
 
-  /* ── TTS ── */
-  var ttsSynth = window.speechSynthesis;
+  var ttsSynth = typeof window !== 'undefined' ? window.speechSynthesis : null;
   var ttsUtterance = null;
-  var ttsSpeaking = false;
-
-  function loadVoices(){
-    var voices=ttsSynth.getVoices();
-    ttsVoice.innerHTML='';
-    voices.forEach(function(v,i){
-      if(v.lang.startsWith('en')){
-        var opt=document.createElement('option');
-        opt.value=i;opt.textContent=v.name+' ('+v.lang+')';
-        ttsVoice.appendChild(opt);
-      }
-    });
-  }
-  if(ttsSynth){
-    loadVoices();
-    if(ttsSynth.onvoiceschanged!==undefined)ttsSynth.onvoiceschanged=loadVoices;
-  }
-
-  function speakText(text,btn){
-    if(!ttsSynth||!text)return;
-    ttsSynth.cancel();
-    ttsUtterance=new SpeechSynthesisUtterance(text);
-    var idx=parseInt(ttsVoice.value,10);
-    var voices=ttsSynth.getVoices();
-    if(!isNaN(idx)&&voices[idx])ttsUtterance.voice=voices[idx];
-    ttsUtterance.rate=1;
-    ttsUtterance.onstart=function(){ttsSpeaking=true;[ttsOrigBtn,ttsNewBtn].forEach(function(b){if(b)b.classList.remove('speaking')});if(btn)btn.classList.add('speaking');};
-    ttsUtterance.onend=function(){ttsSpeaking=false;if(btn)btn.classList.remove('speaking');};
-    ttsSynth.speak(ttsUtterance);
-  }
-
-  ttsOrigBtn.addEventListener('click',function(){
-    if(lastOriginal)speakText(lastOriginal,this);else toastMsg('No text to read.');
-  });
-  ttsNewBtn.addEventListener('click',function(){
-    var t=output.textContent;
-    if(t&&t.indexOf('Click Rewrite')===-1&&t.indexOf('No text')===-1)speakText(t,this);else toastMsg('No rewritten text to read.');
-  });
-  ttsStopBtn.addEventListener('click',function(){if(ttsSynth)ttsSynth.cancel();[ttsOrigBtn,ttsNewBtn].forEach(function(b){if(b)b.classList.remove('speaking')});ttsSpeaking=false;});
-
-  /* ── Undo/redo history ── */
   var history = [];
   var historyIdx = -1;
   var MAX_HISTORY = 50;
 
-  function cloneResult(r){
-    if(!r)return r;
-    var c=[];
-    for(var ci=0;ci<r.length;ci++){
-      var tokens=[];
-      for(var tj=0;tj<r[ci].tokens.length;tj++){
-        var t=r[ci].tokens[tj];
-        tokens.push({text:t.text,isWord:t.isWord,changed:t.changed,target:t.target,original:t.original});
+  function escHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function cloneResult(r) {
+    if (!r) return r;
+    var c = [];
+    for (var ci = 0; ci < r.length; ci++) {
+      var tokens = [];
+      for (var tj = 0; tj < r[ci].tokens.length; tj++) {
+        var t = r[ci].tokens[tj];
+        tokens.push({ text: t.text, isWord: t.isWord, changed: t.changed, target: t.target, original: t.original });
       }
-      c.push({sentence:r[ci].sentence,tokens:tokens});
+      c.push({ sentence: r[ci].sentence, tokens: tokens });
     }
     return c;
   }
 
-  function pushHistory(orig, result){
-    if(historyIdx < history.length - 1) history = history.slice(0, historyIdx + 1);
-    history.push({original: orig, result: cloneResult(result)});
-    if(history.length > MAX_HISTORY) history.shift();
-    historyIdx = history.length - 1;
-    updateUndoRedo();
+  function saveRulesStorage() {
+    try { localStorage.setItem('pt-rules', JSON.stringify({ rules: customRules, never: neverWords })); } catch (e) {}
   }
 
-  function undo(){
-    if(historyIdx <= 0) return;
-    historyIdx--;
-    var state = history[historyIdx];
-    lastOriginal = state.original;
-    lastResult = state.result;
-    input.value = state.original;
-    updateCounts();renderDiff(state.original, state.result);
-    toastMsg('Undo');
+  function loadRulesStorage() {
+    try {
+      var d = JSON.parse(localStorage.getItem('pt-rules'));
+      if (d) {
+        customRules = d.rules || {};
+        neverWords = d.never || {};
+      }
+    } catch (e) {}
   }
 
-  function redo(){
-    if(historyIdx >= history.length - 1) return;
-    historyIdx++;
-    var state = history[historyIdx];
-    lastOriginal = state.original;
-    lastResult = state.result;
-    input.value = state.original;
-    updateCounts();renderDiff(state.original, state.result);
-    toastMsg('Redo');
+  function loadPresetsStorage() {
+    try {
+      var p = JSON.parse(localStorage.getItem('pt-presets') || '[]');
+      return Array.isArray(p) ? p : [];
+    } catch (e) {
+      return [];
+    }
   }
 
-  function updateUndoRedo(){
-    undoBtn.disabled = historyIdx <= 0;
-    redoBtn.disabled = historyIdx >= history.length - 1 || history.length === 0;
+  function savePresetsStorage(p) {
+    try { localStorage.setItem('pt-presets', JSON.stringify(p)); } catch (e) {}
   }
 
-  function escHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
-
-  /* ── Toast ── */
-  function toastMsg(m){
-    toast.textContent = m; toast.classList.add('show');
-    setTimeout(function(){toast.classList.remove('show')}, 2200);
+  function loadSessionsStorage() {
+    try {
+      var s = JSON.parse(localStorage.getItem('pt-sessions') || '[]');
+      return Array.isArray(s) ? s : [];
+    } catch (e) {
+      return [];
+    }
   }
 
-  /* ── Word/char count ── */
-  function updateCounts(){
-    var t = input.value.trim();
-    wordC.textContent = t ? t.split(/\s+/).length : 0;
-    charC.textContent = t.length;
+  function saveSessionsStorage(s) {
+    try { localStorage.setItem('pt-sessions', JSON.stringify(s.slice(-10))); } catch (e) {}
   }
-  input.addEventListener('input', updateCounts);
-
-  /* ── Mode switcher ── */
-  document.querySelectorAll('#ptModes .pt-mode').forEach(function(btn){
-    btn.addEventListener('click', function(){
-      document.querySelectorAll('#ptModes .pt-mode').forEach(function(b){b.classList.remove('on');b.setAttribute('aria-checked','false')});
-      this.classList.add('on');this.setAttribute('aria-checked','true');
-      activeMode = this.dataset.mode;
-      modeDesc.textContent = modeLabels[activeMode] || '';
-    });
-  });
-
-  /* ── Custom rules ── */
-  function renderRules(){
-    rulesList.innerHTML='';
-    Object.keys(customRules).forEach(function(w){
-      var d=document.createElement('div');d.className='pt-rule-row';
-      d.innerHTML='<span style="flex:1;font-size:11px;font-weight:600">'+escHtml(w)+' → '+escHtml(customRules[w])+'</span><button type="button" data-rule="'+escHtml(w)+'" class="pt-del-rule">×</button>';
-      rulesList.appendChild(d);
-    });
-    var d3=document.querySelectorAll('.pt-del-rule');
-    d3.forEach(function(b){b.addEventListener('click',function(){delete customRules[this.dataset.rule];renderRules();saveRules();});});
-  }
-
-  function renderNever(){
-    neverList.innerHTML='';
-    Object.keys(neverWords).forEach(function(w){
-      var s=document.createElement('span');s.className='pt-rule-row';s.style.display='inline-flex';s.style.marginRight='4px';
-      s.innerHTML='<span style="font-size:10px;font-weight:600;margin-right:2px">'+escHtml(w)+'</span><button type="button" style="font-size:12px;padding:0 2px;color:var(--color-error);background:none;border:none;cursor:pointer" data-never="'+escHtml(w)+'" class="pt-del-never">×</button>';
-      neverList.appendChild(s);
-    });
-    var d4=document.querySelectorAll('.pt-del-never');
-    d4.forEach(function(b){b.addEventListener('click',function(){delete neverWords[this.dataset.never];renderNever();saveRules();});});
-  }
-
-  ruleAdd.addEventListener('click',function(){
-    var w=ruleWord.value.trim().toLowerCase(),r=ruleRepl.value.trim();
-    if(!w||!r)return;
-    customRules[w]=r;
-    ruleWord.value='';ruleRepl.value='';
-    renderRules();saveRules();
-  });
-  neverAdd.addEventListener('click',function(){
-    var w=neverWord.value.trim().toLowerCase();
-    if(!w)return;
-    neverWords[w]=true;
-    neverWord.value='';
-    renderNever();saveRules();
-  });
-
-  function saveRules(){
-    try{localStorage.setItem('pt-rules',JSON.stringify({rules:customRules,never:neverWords}));}catch(e){}
-  }
-  function loadRules(){
-    try{
-      var d=JSON.parse(localStorage.getItem('pt-rules'));
-      if(d){customRules=d.rules||{};neverWords=d.never||{};renderRules();renderNever();}
-    }catch(e){}
-  }
-  loadRules();
-
-  /* ── Preset manager ── */
-  function loadPresets(){
-    try{return JSON.parse(localStorage.getItem('pt-presets')||'[]');}catch(e){return[];}
-  }
-  function savePresets(p){
-    try{localStorage.setItem('pt-presets',JSON.stringify(p));}catch(e){}
-  }
-  function renderPresets(){
-    var p=loadPresets();
-    presetList.innerHTML='';
-    if(!p.length){presetList.innerHTML='<p class="text-[10px] font-bold opacity-40 py-1">No presets yet.</p>';return;}
-    p.forEach(function(pr,i){
-      var d=document.createElement('div');d.className='pt-preset-item';
-      d.innerHTML='<span>'+escHtml(pr.name)+' <span class="opacity-40">('+escHtml(pr.mode)+')</span></span><button type="button" class="del" data-idx="'+i+'">×</button>';
-      d.addEventListener('click',function(e){
-        if(e.target.classList.contains('del'))return;
-        activeMode=pr.mode;
-        document.querySelectorAll('#ptModes .pt-mode').forEach(function(b){b.classList.remove('on');b.setAttribute('aria-checked','false')});
-        var modeBtn=document.querySelector('#ptModes .pt-mode[data-mode="'+pr.mode+'"]');
-        if(modeBtn){modeBtn.classList.add('on');modeBtn.setAttribute('aria-checked','true');}
-        modeDesc.textContent=modeLabels[pr.mode]||'';
-        customRules={};if(pr.rules){Object.keys(pr.rules).forEach(function(k){customRules[k]=pr.rules[k]});}
-        neverWords={};if(pr.never){Object.keys(pr.never).forEach(function(k){neverWords[k]=true});}
-        renderRules();renderNever();toastMsg('Preset "'+pr.name+'" loaded');
-      });
-      var delBtn=d.querySelector('.del');
-      if(delBtn){delBtn.addEventListener('click',function(e){e.stopPropagation();var idx=parseInt(this.dataset.idx,10);var p2=loadPresets();p2.splice(idx,1);savePresets(p2);renderPresets();});}
-      presetList.appendChild(d);
-    });
-  }
-  presetSave.addEventListener('click',function(){
-    var name=presetName.value.trim();
-    if(!name){toastMsg('Enter a preset name');return;}
-    var p=loadPresets();
-    p.push({name:name,mode:activeMode,rules:JSON.parse(JSON.stringify(customRules)),never:JSON.parse(JSON.stringify(neverWords))});
-    savePresets(p);renderPresets();presetName.value='';toastMsg('Preset saved');
-  });
-  renderPresets();
-
-  /* ── Session history ── */
-  function loadSessions(){
-    try{return JSON.parse(localStorage.getItem('pt-sessions')||'[]');}catch(e){return[];}
-  }
-  function saveSessions(s){
-    try{localStorage.setItem('pt-sessions',JSON.stringify(s.slice(-10)));}catch(e){}
-  }
-  function addSession(orig,rewritten,mode){
-    var s=loadSessions();
-    s.push({original:orig,rewritten:rewritten,mode:mode,date:new Date().toISOString()});
-    saveSessions(s);
-    renderSessions();
-  }
-  function renderSessions(){
-    var s=loadSessions();
-    sessionList.innerHTML='';
-    if(!s.length){sessionList.innerHTML='<p class="text-[10px] font-bold opacity-40 py-1">No history yet.</p>';return;}
-    s.slice().reverse().forEach(function(se,i){
-      var d=document.createElement('button');d.className='pt-session-item';d.type='button';
-      var preview=se.original.slice(0,80)+(se.original.length>80?'...':'');
-      d.innerHTML='<div>'+escHtml(preview)+'</div><div class="sm">'+escHtml(se.mode)+' &middot; '+new Date(se.date).toLocaleString()+'</div>';
-      d.addEventListener('click',function(){
-        input.value=se.original;
-        updateCounts();
-        if(se.rewritten&&Array.isArray(se.rewritten)){
-          lastOriginal=se.original;
-          lastResult=se.rewritten;
-          renderDiff(se.original,se.rewritten);
-          pushHistory(se.original,se.rewritten);
-        }
-        toastMsg('Session restored');
-      });
-      sessionList.appendChild(d);
-    });
-  }
-  renderSessions();
 
   /* ── Aggressive mode helpers ── */
   function rewriteAggressive(text){
@@ -744,206 +643,175 @@ window.paraphrasingTool = function() {
     return{total:total,unique:uniq,ttr:ttr,avgWord:avgWord,avgSent:avgSent};
   }
 
-  /* ── Side-by-side view toggle ── */
-  document.getElementById('ptViewSplit').addEventListener('click',function(){
-    document.getElementById('ptCompare').classList.remove('grid-cols-1','md:grid-cols-2');
-    document.getElementById('ptCompare').classList.add('grid-cols-1','sm:grid-cols-2');
-    document.getElementById('ptViewSplit').classList.add('btn-primary');
-    document.getElementById('ptViewInline').classList.remove('btn-primary');
-  });
-  document.getElementById('ptViewInline').addEventListener('click',function(){
-    document.getElementById('ptCompare').classList.remove('grid-cols-2','sm:grid-cols-2');
-    document.getElementById('ptCompare').classList.add('grid-cols-1','md:grid-cols-2');
-    document.getElementById('ptViewInline').classList.add('btn-primary');
-    document.getElementById('ptViewSplit').classList.remove('btn-primary');
-  });
-
   /* ── Writing quality analysis ── */
-  function calcWritingScore(text){
-    if(!text||text.trim().split(/\s+/).length<5)return null;
-    var words=text.trim().split(/\s+/);
-    var total=words.length;
-    var flesch=fleschScore(text);
-    var vs=vocabStats(text);
-    var gf=checkGrammar(text);
-    var passiveCount=0;
-    gf.forEach(function(g){if(g.type==='passive')passiveCount++;});
-    var sents=splitSentences(text);
-    var short=0,med=0,long=0;
-    sents.forEach(function(s){var c=s.split(/\s+/).length;if(c<=8)short++;else if(c<=15)med++;else long++;});
-    var variety=sents.length>=3?1-Math.abs(short-long)/sents.length:0;
-    var fleschScore=Math.min(1,Math.max(0,flesch/100));
-    var ttrScore=Math.min(vs.ttr*2,1);
-    var passiveScore=Math.max(0,1-passiveCount*0.1);
-    var varietyScore=Math.max(0,variety);
-    var score=Math.round((fleschScore*0.35+ttrScore*0.25+passiveScore*0.2+varietyScore*0.2)*100);
-    return{score:score,flesch:fleschScore,ttr:vs.ttr,passive:passiveCount,variety:variety,short:short,med:med,long:long,totalSents:sents.length,totalWords:total};
-  }
-
-  function renderWritingScore(text){
-    var ws=calcWritingScore(text);
-    if(!ws){writingScoreEl.classList.add('pt-hidden');return;}
-    writingScoreEl.classList.remove('pt-hidden');
-    scoreVal.textContent=ws.score;
-    var color=ws.score>=75?'var(--color-success)':ws.score>=45?'var(--color-warning)':'var(--color-error)';
-    scoreRing.style.background='conic-gradient('+color+' '+ws.score+'%,var(--color-base-300) 0)';
-    var label=ws.score>=80?'Excellent':ws.score>=60?'Good':ws.score>=40?'Fair':'Needs work';
-    scoreLabel.textContent=label+' writing quality \u00b7 '+ws.totalWords+' words, '+ws.totalSents+' sentences';
-
-    /* Word frequency */
-    var freqWords=text.toLowerCase().match(/[a-z]+/g)||[];
-    var freq={};
-    var common=['the','a','an','and','or','but','in','on','at','to','for','of','with','by','from','is','are','was','were','be','been','it','its','this','that','these','those','i','you','he','she','we','they','me','him','her','us','them','my','your','his','their','our','not','no','will','can','do','did','has','have','had','all','some','any','each','every','both','more','most','other','such','only','very','just','also','than','then','now','up','out','about','into','over','after'];
-    freqWords.forEach(function(w){if(w.length>2&&common.indexOf(w)===-1)freq[w]=(freq[w]||0)+1;});
-    var sorted=Object.keys(freq).sort(function(a,b){return freq[b]-freq[a]}).slice(0,8);
-    var maxCount=sorted.length?freq[sorted[0]]:1;
-    if(sorted.length){
-      freqEl.classList.remove('pt-hidden');
-      freqEl.innerHTML='<div class="pt-label" style="margin-bottom:4px">Most Used Words</div>';
-      sorted.forEach(function(w){
-        var pct=Math.round(freq[w]/maxCount*100);
-        var row=document.createElement('div');row.className='pt-freq-row';
-        row.innerHTML='<span class="pt-freq-word">'+w+'</span><span class="pt-freq-bar" style="width:'+Math.max(8,pct)+'%"></span><span class="pt-freq-count">'+freq[w]+'</span>';
-        freqEl.appendChild(row);
-      });
-    }else freqEl.classList.add('pt-hidden');
-
-    /* Sentiment */
-    var posWords=['good','great','excellent','happy','love','wonderful','beautiful','amazing','fantastic','positive','benefit','helpful','important','better','best','success','achievement','progress','opportunity','advantage','bright','joy','pleasure','delight','perfect','superb','outstanding','remarkable','impressive','brilliant','lovely','nice','glad','welcome','thank','thanks'];
-    var negWords=['bad','terrible','awful','horrible','hate','ugly','negative','harmful','damage','danger','risk','threat','problem','issue','difficult','hard','pain','suffer','crisis','failure','loss','poor','worst','wrong','sorry','sad','angry','fear','worry','anxious','stress','pressure','painful','hurt','kill','death','deadly','toxic','poison','disaster','catastrophe','tragic','terrible','dreadful'];
-    var posCount=0,negCount=0;
-    freqWords.forEach(function(w){
-      if(posWords.indexOf(w)>-1)posCount++;
-      if(negWords.indexOf(w)>-1)negCount++;
+  function calcWritingScore(text) {
+    if (!text || text.trim().split(/\s+/).length < 5) return null;
+    var words = text.trim().split(/\s+/);
+    var total = words.length;
+    var flesch = fleschScore(text);
+    var vs = vocabStats(text);
+    var gf = checkGrammar(text);
+    var passiveCount = 0;
+    gf.forEach(function(g) { if (g.type === 'passive') passiveCount++; });
+    var sents = splitSentences(text);
+    var short = 0, med = 0, long = 0;
+    sents.forEach(function(s) {
+      var c = s.split(/\s+/).length;
+      if (c <= 8) short++;
+      else if (c <= 15) med++;
+      else long++;
     });
-    var totalSent=freqWords.length||1;
-    var posPct=Math.round(posCount/totalSent*100);
-    var negPct=Math.round(negCount/totalSent*100);
-    var neuPct=100-posPct-negPct;
-    if(posCount||negCount){
-      sentimentEl.classList.remove('pt-hidden');
-      sentimentEl.innerHTML='<div><div class="sl">Positive</div><div class="sv pos">'+posPct+'%</div></div><div><div class="sl">Negative</div><div class="sv neg">'+negPct+'%</div></div><div><div class="sl">Neutral</div><div class="sv neu">'+neuPct+'%</div></div>';
-    }else sentimentEl.classList.add('pt-hidden');
-
-    /* Sentence variety */
-    if(ws.totalSents>=3){
-      sentVarEl.classList.remove('pt-hidden');
-      sentVarEl.innerHTML='<div><div class="sl">Short (\u22648)</div><div class="sv">'+ws.short+'</div></div><div><div class="sl">Medium (9\u201315)</div><div class="sv">'+ws.med+'</div></div><div><div class="sl">Long (>15)</div><div class="sv">'+ws.long+'</div></div>';
-    }else sentVarEl.classList.add('pt-hidden');
+    var variety = sents.length >= 3 ? 1 - Math.abs(short - long) / sents.length : 0;
+    var fScore = Math.min(1, Math.max(0, flesch / 100));
+    var ttrScore = Math.min(vs.ttr * 2, 1);
+    var passiveScore = Math.max(0, 1 - passiveCount * 0.1);
+    var varietyScore = Math.max(0, variety);
+    var score = Math.round((fScore * 0.35 + ttrScore * 0.25 + passiveScore * 0.2 + varietyScore * 0.2) * 100);
+    return { score: score, flesch: fScore, ttr: vs.ttr, passive: passiveCount, variety: variety, short: short, med: med, long: long, totalSents: sents.length, totalWords: total };
   }
 
-  /* ── Render ── */
-  function renderDiff(original,result){
+  function buildWritingScoreState(text) {
+    var ws = calcWritingScore(text);
+    if (!ws) {
+      return { show: false, score: 0, ringStyle: '', label: 'Writing quality score', freq: [], showSentiment: false, posPct: 0, negPct: 0, neuPct: 100, showSentVar: false, short: 0, med: 0, long: 0 };
+    }
+    var color = ws.score >= 75 ? 'var(--color-success)' : ws.score >= 45 ? 'var(--color-warning)' : 'var(--color-error)';
+    var ringStyle = 'conic-gradient(' + color + ' ' + ws.score + '%,var(--color-base-300) 0)';
+    var labelWord = ws.score >= 80 ? 'Excellent' : ws.score >= 60 ? 'Good' : ws.score >= 40 ? 'Fair' : 'Needs work';
+    var label = labelWord + ' writing quality · ' + ws.totalWords + ' words, ' + ws.totalSents + ' sentences';
+
+    var freqWords = text.toLowerCase().match(/[a-z]+/g) || [];
+    var freq = {};
+    var common = ['the', 'a', 'an', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for', 'of', 'with', 'by', 'from', 'is', 'are', 'was', 'were', 'be', 'been', 'it', 'its', 'this', 'that', 'these', 'those', 'i', 'you', 'he', 'she', 'we', 'they', 'me', 'him', 'her', 'us', 'them', 'my', 'your', 'his', 'their', 'our', 'not', 'no', 'will', 'can', 'do', 'did', 'has', 'have', 'had', 'all', 'some', 'any', 'each', 'every', 'both', 'more', 'most', 'other', 'such', 'only', 'very', 'just', 'also', 'than', 'then', 'now', 'up', 'out', 'about', 'into', 'over', 'after'];
+    freqWords.forEach(function(w) { if (w.length > 2 && common.indexOf(w) === -1) freq[w] = (freq[w] || 0) + 1; });
+    var sorted = Object.keys(freq).sort(function(a, b) { return freq[b] - freq[a]; }).slice(0, 8);
+    var maxCount = sorted.length ? freq[sorted[0]] : 1;
+    var freqList = sorted.map(function(w) {
+      return { word: w, count: freq[w], pct: Math.max(8, Math.round(freq[w] / maxCount * 100)) };
+    });
+
+    var posWords = ['good', 'great', 'excellent', 'happy', 'love', 'wonderful', 'beautiful', 'amazing', 'fantastic', 'positive', 'benefit', 'helpful', 'important', 'better', 'best', 'success', 'achievement', 'progress', 'opportunity', 'advantage', 'bright', 'joy', 'pleasure', 'delight', 'perfect', 'superb', 'outstanding', 'remarkable', 'impressive', 'brilliant', 'lovely', 'nice', 'glad', 'welcome', 'thank', 'thanks'];
+    var negWords = ['bad', 'terrible', 'awful', 'horrible', 'hate', 'ugly', 'negative', 'harmful', 'damage', 'danger', 'risk', 'threat', 'problem', 'issue', 'difficult', 'hard', 'pain', 'suffer', 'crisis', 'failure', 'loss', 'poor', 'worst', 'wrong', 'sorry', 'sad', 'angry', 'fear', 'worry', 'anxious', 'stress', 'pressure', 'painful', 'hurt', 'kill', 'death', 'deadly', 'toxic', 'poison', 'disaster', 'catastrophe', 'tragic', 'terrible', 'dreadful'];
+    var posCount = 0, negCount = 0;
+    freqWords.forEach(function(w) {
+      if (posWords.indexOf(w) > -1) posCount++;
+      if (negWords.indexOf(w) > -1) negCount++;
+    });
+    var totalSent = freqWords.length || 1;
+    var posPct = Math.round(posCount / totalSent * 100);
+    var negPct = Math.round(negCount / totalSent * 100);
+    var neuPct = 100 - posPct - negPct;
+
+    return {
+      show: true,
+      score: ws.score,
+      ringStyle: ringStyle,
+      label: label,
+      freq: freqList,
+      showSentiment: !!(posCount || negCount),
+      posPct: posPct,
+      negPct: negPct,
+      neuPct: neuPct,
+      showSentVar: ws.totalSents >= 3,
+      short: ws.short,
+      med: ws.med,
+      long: ws.long
+    };
+  }
+
+  function applyDiffState(self, original, result) {
     lastOriginal = original;
     lastResult = result;
-    if(!result){
-      output.innerHTML='<p class="text-base-content/30 text-center py-8 text-sm font-bold">Click Rewrite to see the paraphrased text here.</p>';
-      origPrev.innerHTML='<span class="text-base-content/40">No text yet.</span>';
-      newPrev.innerHTML='<span class="text-base-content/40">No text yet.</span>';
-      origW.textContent='0';newW.textContent='0';changedW.textContent='0';readTime.textContent='0s';changedPct.textContent='';
-      readabilityEl.classList.add('pt-hidden');vocabEl.classList.add('pt-hidden');grammarEl.classList.add('pt-hidden');writingScoreEl.classList.add('pt-hidden');
+    if (!result) {
+      self.hasResult = false;
+      self.displayTokens = [];
+      self.origSentsList = [];
+      self.rewrittenPlain = '';
+      self.origWordsStat = 0;
+      self.newWordsStat = 0;
+      self.changedWordsStat = 0;
+      self.readTimeStat = '0s';
+      self.changedPctText = '';
+      self.showReadability = false;
+      self.showVocab = false;
+      self.grammarFlags = [];
+      self.wsInfo = { show: false, score: 0, ringStyle: '', label: 'Writing quality score', freq: [], showSentiment: false, posPct: 0, negPct: 0, neuPct: 100, showSentVar: false, short: 0, med: 0, long: 0 };
       return;
     }
-    var origWords=original.trim().split(/\s+/).length;
-    var totalWords=0,changed=0;
-    var html='',htmlNew='';
-    for(var i=0;i<result.length;i++){
-      var r=result[i];
-      for(var j=0;j<r.tokens.length;j++){
-        var t=r.tokens[j];
-        if(!t.isWord){html+=escHtml(t.text);htmlNew+=escHtml(t.text);continue;}
+
+    self.hasResult = true;
+    var origWords = original.trim().split(/\s+/).length;
+    var totalWords = 0, changed = 0;
+    var tokensOut = [];
+    var plainParts = [];
+    for (var i = 0; i < result.length; i++) {
+      var r = result[i];
+      for (var j = 0; j < r.tokens.length; j++) {
+        var t = r.tokens[j];
+        plainParts.push(t.text);
+        if (!t.isWord) {
+          tokensOut.push({ text: t.text, changed: false, sIdx: i, tIdx: j });
+          continue;
+        }
         totalWords++;
-        if(t.changed){
-          var data='data-word="'+t.original.replace(/"/g,'&quot;')+'" data-repl="'+t.text.replace(/"/g,'&quot;')+'"';
-          html+='<span class="changed" '+data+'>'+escHtml(t.text)+'</span>';
-          htmlNew+='<span class="changed" '+data+'>'+escHtml(t.text)+'</span>';
+        if (t.changed) {
+          tokensOut.push({ text: t.text, changed: true, sIdx: i, tIdx: j });
           changed++;
-        }else{
-          html+=escHtml(t.text);
-          htmlNew+=escHtml(t.text);
+        } else {
+          tokensOut.push({ text: t.text, changed: false, sIdx: i, tIdx: j });
         }
       }
     }
 
-    var origSents=splitSentences(original);
-    var origHtml='';
-    for(var si=0;si<origSents.length;si++){
-      if(si>0)origHtml+=' ';
-      if(si<result.length){
-        origHtml+='<span class="pt-sent" data-sidx="'+si+'">'+escHtml(origSents[si])+'<button type="button" class="pt-sent-rewrite" data-sidx="'+si+'">{{ lucide_icon("refresh-cw","w-2.5 h-2.5",10)|safe }} R</button></span>';
-      }else{
-        origHtml+='<span class="pt-sent">'+escHtml(origSents[si])+'</span>';
-      }
+    var plainText = plainParts.join('');
+    self.displayTokens = tokensOut;
+    self.rewrittenPlain = plainText;
+
+    var origSents = splitSentences(original);
+    self.origSentsList = origSents.map(function(s, si) {
+      return { text: s, canRewrite: si < result.length };
+    });
+
+    self.origWordsStat = origWords;
+    self.newWordsStat = totalWords;
+    self.changedWordsStat = changed;
+    var pct = origWords ? Math.round(changed / origWords * 100) : 0;
+    self.changedPctText = pct + '% of words changed';
+    var rt = Math.max(1, Math.ceil(totalWords / 200));
+    self.readTimeStat = rt + ' min';
+
+    if (origWords >= 2) {
+      var origS = fleschScore(original);
+      var newS = fleschScore(plainText);
+      var oL = readLabel(origS), nL = readLabel(newS);
+      self.origReadText = Math.round(origS) + ' — ' + oL.label;
+      self.origReadCls = oL.cls;
+      self.newReadText = Math.round(newS) + ' — ' + nL.label;
+      self.newReadCls = nL.cls;
+      self.showReadability = true;
+    } else {
+      self.showReadability = false;
     }
 
-    var newWCount=totalWords;
-    output.innerHTML=html||'<span class="text-base-content/40">No rewritten text generated.</span>';
-    origPrev.innerHTML=origHtml||'<span class="text-base-content/40">No text yet.</span>';
-    newPrev.innerHTML=htmlNew||'<span class="text-base-content/40">No rewritten text generated.</span>';
-    origW.textContent=origWords;
-    newW.textContent=newWCount;
-    changedW.textContent=changed;
-    var pct=origWords?Math.round(changed/origWords*100):0;
-    changedPct.textContent=pct+'% of words changed';
-    var rt=Math.max(1,Math.ceil(newWCount/200));
-    readTime.textContent=rt+' min';
+    if (origWords >= 2) {
+      self.vocabStat = vocabStats(plainText);
+      self.showVocab = true;
+    } else {
+      self.showVocab = false;
+    }
 
-    /* Readability */
-    if(origWords>=2){
-      var origS=fleschScore(original);
-      var newS=fleschScore(output.textContent);
-      var oL=readLabel(origS),nL=readLabel(newS);
-      origReadEl.textContent=Math.round(origS)+' — '+oL.label;
-      origReadEl.className='rlv '+oL.cls;
-      newReadEl.textContent=Math.round(newS)+' — '+nL.label;
-      newReadEl.className='rlv '+nL.cls;
-      readabilityEl.classList.remove('pt-hidden');
-    }else readabilityEl.classList.add('pt-hidden');
+    if (origWords >= 2) {
+      var gf = checkGrammar(plainText);
+      self.grammarFlags = gf.map(function(g) {
+        var icon = g.type === 'passive' ? '🔇 ' : g.type === 'wordy' ? '📝 ' : '💡 ';
+        var label = g.type === 'passive' ? 'Passive Voice' : g.type === 'wordy' ? 'Wordy Phrase' : 'Style Tip';
+        return { header: icon + label, suggestion: g.suggestion, snippet: g.snippet };
+      });
+    } else {
+      self.grammarFlags = [];
+    }
 
-    /* Vocabulary stats */
-    if(origWords>=2){
-      var vs=vocabStats(output.textContent);
-      vocabEl.innerHTML='<div><div class="vl">Unique Words</div><div class="vv">'+vs.unique+'</div></div><div><div class="vl">Type-Token Ratio</div><div class="vv">'+vs.ttr+'</div></div><div><div class="vl">Avg Word Len</div><div class="vv">'+vs.avgWord+'</div></div><div><div class="vl">Avg Sent Len</div><div class="vv">'+vs.avgSent+'</div></div>';
-      vocabEl.classList.remove('pt-hidden');
-    }else vocabEl.classList.add('pt-hidden');
-
-    /* Grammar flags */
-    if(origWords>=2){
-      var gf=checkGrammar(output.textContent);
-      if(gf.length){
-        grammarEl.innerHTML='';
-        gf.forEach(function(g){
-          var d=document.createElement('div');
-          var icon=g.type==='passive'?'🔇 ':g.type==='wordy'?'📝 ':'💡 ';
-          var label=g.type==='passive'?'Passive Voice':g.type==='wordy'?'Wordy Phrase':'Style Tip';
-          d.innerHTML='<div class="gl">'+icon+label+'</div><div class="gt">'+escHtml(g.suggestion)+(g.snippet?' <span class="gl">"'+escHtml(g.snippet)+'"</span>':'')+'</div>';
-          grammarEl.appendChild(d);
-        });
-        grammarEl.classList.remove('pt-hidden');
-      }else grammarEl.classList.add('pt-hidden');
-    }else grammarEl.classList.add('pt-hidden');
-
-    /* Writing quality */
-    renderWritingScore(output.textContent);
-
-    /* Bind synonym picker */
-    output.querySelectorAll('.changed').forEach(function(el){
-      el.addEventListener('click',function(e){e.stopPropagation();showSynPicker(this,e);});
-    });
-    /* Bind sentence rewrite */
-    origPrev.querySelectorAll('.pt-sent-rewrite').forEach(function(btn){
-      btn.addEventListener('click',function(e){e.stopPropagation();var idx=parseInt(this.dataset.sidx,10);rewriteSingleSentence(idx);});
-    });
-  }
-
-  function rewriteSingleSentence(sidx){
-    if(!lastResult||!lastResult[sidx])return;
-    var origSent=lastResult[sidx].sentence;
-    var newTokens=rewriteSentence(origSent);
-    lastResult[sidx].tokens=newTokens;
-    renderDiff(lastOriginal,lastResult);
-    pushHistory(lastOriginal,lastResult);
-    toastMsg('Sentence rewritten');
+    self.wsInfo = buildWritingScoreState(plainText);
   }
 
   /* ── Flesch score ── */
@@ -977,196 +845,500 @@ window.paraphrasingTool = function() {
     return{label:'Very Difficult',cls:'low'};
   }
 
-  /* ── Synonym picker ── */
-  function showSynPicker(el,e){
-    currentSynEl=el;
-    var word=el.getAttribute('data-word')||'';
-    var current=el.getAttribute('data-repl')||el.textContent;
-    var all=getAllSynonyms(word);
-    if(customRules[word]){toastMsg('This word uses a custom rule');return;}
-    if(!all||all.length<2)return;
-    synPicker.innerHTML='';
-    var head=document.createElement('div');head.className='pt-syn-head';head.textContent='Synonyms for "'+word+'"';
-    synPicker.appendChild(head);
-    all.forEach(function(syn){
-      var btn=document.createElement('button');btn.className='pt-syn-item'+(syn.toLowerCase()===current.toLowerCase()?' active':'');
-      btn.textContent=syn;
-      btn.addEventListener('click',function(){
-        synPicker.classList.remove('open');
-        replaceSynonym(el,word,current,syn);
-      });
-      synPicker.appendChild(btn);
-    });
-    var closeHandler=function(ev){
-      if(!synPicker.contains(ev.target)){synPicker.classList.remove('open');document.removeEventListener('click',closeHandler);}
-    };
-    setTimeout(function(){document.addEventListener('click',closeHandler);},10);
-    var rect=el.getBoundingClientRect();
-    synPicker.style.left=Math.min(rect.left,window.innerWidth-260)+'px';
-    synPicker.style.top=(rect.bottom+4)+'px';
-    synPicker.classList.add('open');
+  var fallbackThesaurus = { improve: { standard: ['enhance', 'upgrade', 'refine', 'better', 'optimize'] }, use: { standard: ['utilize', 'employ', 'apply', 'leverage', 'harness'] }, get: { standard: ['obtain', 'acquire', 'receive', 'secure', 'attain'] }, make: { standard: ['create', 'produce', 'generate', 'construct', 'develop'] }, change: { standard: ['modify', 'adjust', 'alter', 'transform', 'convert'] }, help: { standard: ['assist', 'support', 'aid', 'facilitate', 'benefit'] }, need: { standard: ['require', 'necessitate', 'demand', 'call for'] }, show: { standard: ['demonstrate', 'indicate', 'reveal', 'display', 'illustrate'] }, think: { standard: ['believe', 'consider', 'deem', 'reckon', 'suppose'] }, know: { standard: ['understand', 'recognize', 'comprehend', 'grasp', 'realize'] }, give: { standard: ['provide', 'offer', 'supply', 'grant', 'contribute'] }, take: { standard: ['require', 'necessitate', 'involve', 'entail'] }, find: { standard: ['discover', 'locate', 'identify', 'uncover', 'detect'] }, keep: { standard: ['maintain', 'retain', 'preserve', 'sustain', 'uphold'] }, start: { standard: ['begin', 'initiate', 'commence', 'launch', 'embark'] }, stop: { standard: ['cease', 'halt', 'terminate', 'discontinue', 'conclude'] }, try: { standard: ['attempt', 'endeavor', 'strive', 'seek', 'undertake'] }, look: { standard: ['examine', 'inspect', 'observe', 'survey', 'scrutinize'] }, tell: { standard: ['inform', 'notify', 'advise', 'apprise', 'brief'] }, ask: { standard: ['inquire', 'request', 'question', 'query', 'solicit'] }, answer: { standard: ['respond', 'reply', 'react', 'counter', 'retort'] }, explain: { standard: ['clarify', 'elaborate', 'elucidate', 'expound', 'illustrate'] }, work: { standard: ['function', 'operate', 'perform', 'labor', 'toil'] }, build: { standard: ['construct', 'assemble', 'erect', 'fabricate', 'establish'] }, grow: { standard: ['expand', 'develop', 'increase', 'evolve', 'flourish'] }, reduce: { standard: ['decrease', 'lessen', 'diminish', 'curtail', 'minimize'] }, increase: { standard: ['boost', 'amplify', 'augment', 'escalate', 'expand'] }, support: { standard: ['back', 'uphold', 'advocate', 'endorse', 'champion'] }, include: { standard: ['contain', 'comprise', 'encompass', 'incorporate', 'cover'] }, focus: { standard: ['concentrate', 'center', 'specialize', 'target', 'zoom'] }, manage: { standard: ['handle', 'administer', 'oversee', 'supervise', 'direct'] }, plan: { standard: ['devise', 'formulate', 'orchestrate', 'coordinate', 'scheme'] }, check: { standard: ['verify', 'confirm', 'validate', 'inspect', 'audit'] }, ensure: { standard: ['guarantee', 'assure', 'secure', 'certify', 'insure'] }, avoid: { standard: ['evade', 'bypass', 'shun', 'circumvent', 'dodge'] }, allow: { standard: ['permit', 'authorize', 'enable', 'sanction', 'approve'] }, prevent: { standard: ['hinder', 'inhibit', 'obstruct', 'impede', 'thwart'] }, cause: { standard: ['trigger', 'provoke', 'generate', 'spark', 'instigate'] }, follow: { standard: ['pursue', 'track', 'monitor', 'trace', 'shadow'] }, lead: { standard: ['guide', 'direct', 'steer', 'conduct', 'navigate'] }, result: { standard: ['outcome', 'consequence', 'effect', 'ramification'] }, problem: { standard: ['issue', 'challenge', 'difficulty', 'obstacle', 'dilemma'] }, solution: { standard: ['answer', 'fix', 'remedy', 'resolution'] }, example: { standard: ['instance', 'illustration', 'case', 'sample', 'prototype'] }, part: { standard: ['portion', 'segment', 'component', 'element', 'fraction'] }, way: { standard: ['method', 'approach', 'technique', 'means', 'strategy'] }, kind: { standard: ['type', 'sort', 'variety', 'category', 'class'] }, important: { standard: ['significant', 'crucial', 'vital', 'essential', 'critical'] }, good: { standard: ['fine', 'great', 'excellent', 'positive', 'satisfactory'] }, bad: { standard: ['poor', 'negative', 'unfortunate', 'inferior', 'substandard'] }, big: { standard: ['large', 'massive', 'significant', 'substantial', 'vast'] }, small: { standard: ['little', 'minor', 'tiny', 'compact', 'modest'] }, new: { standard: ['fresh', 'novel', 'modern', 'contemporary', 'recent'] }, old: { standard: ['ancient', 'vintage', 'former', 'outdated', 'elderly'] }, fast: { standard: ['quick', 'rapid', 'swift', 'speedy', 'brisk'] }, slow: { standard: ['gradual', 'leisurely', 'sluggish', 'moderate', 'deliberate'] }, easy: { standard: ['simple', 'effortless', 'straightforward', 'smooth', 'facile'] }, hard: { standard: ['difficult', 'challenging', 'demanding', 'arduous', 'tough'] }, clear: { standard: ['obvious', 'evident', 'apparent', 'transparent', 'distinct'] }, true: { standard: ['accurate', 'correct', 'precise', 'exact', 'valid'] }, full: { standard: ['complete', 'entire', 'total', 'comprehensive', 'thorough'] }, open: { standard: ['accessible', 'available', 'unrestricted', 'exposed'] }, happy: { standard: ['pleased', 'delighted', 'content', 'satisfied', 'elated'] }, sad: { standard: ['unhappy', 'sorrowful', 'gloomy', 'melancholy', 'dismal'] }, strong: { standard: ['powerful', 'robust', 'potent', 'sturdy', 'solid'] }, weak: { standard: ['fragile', 'feeble', 'frail', 'vulnerable', 'delicate'] }, simple: { standard: ['basic', 'plain', 'elementary', 'fundamental'] }, complex: { standard: ['complicated', 'intricate', 'elaborate', 'sophisticated'] }, possible: { standard: ['feasible', 'viable', 'achievable', 'attainable'] }, special: { standard: ['unique', 'distinctive', 'exceptional', 'remarkable', 'notable'] }, popular: { standard: ['common', 'trendy', 'fashionable', 'prevalent', 'widespread'] }, rich: { standard: ['wealthy', 'affluent', 'prosperous', 'opulent', 'lavish'] }, poor: { standard: ['impoverished', 'needy', 'deprived', 'destitute'] }, often: { standard: ['frequently', 'commonly', 'regularly', 'repeatedly'] }, always: { standard: ['constantly', 'continually', 'perpetually', 'incessantly'] }, never: { standard: ['rarely', 'seldom', 'hardly', 'scarcely'] }, very: { standard: ['extremely', 'highly', 'remarkably', 'exceptionally'] }, really: { standard: ['truly', 'genuinely', 'actually', 'sincerely'] }, now: { standard: ['currently', 'presently', 'immediately', 'at once'] } };
+
+  function loadFallbackThesaurus() {
+    thesaurus = fallbackThesaurus;
+    thesaurusLoaded = true;
+    console.warn('Using fallback thesaurus');
   }
 
-  function replaceSynonym(el,original,oldRepl,newWord){
-    el.textContent=newWord;
-    el.setAttribute('data-repl',newWord);
-    newPrev.querySelectorAll('.changed').forEach(function(nel){
-      if(nel.getAttribute('data-word')===original&&nel.getAttribute('data-repl')===oldRepl){
-        nel.textContent=newWord;nel.setAttribute('data-repl',newWord);
+  return {
+    inputText: '',
+    activeMode: 'standard',
+    modeDesc: modeLabels.standard,
+    ruleWordInput: '',
+    ruleReplInput: '',
+    neverWordInput: '',
+    ruleEntries: [],
+    neverEntries: [],
+    presetNameInput: '',
+    presets: [],
+    sessions: [],
+    historyIdx: -1,
+    historyLen: 0,
+    hasResult: false,
+    displayTokens: [],
+    origSentsList: [],
+    rewrittenPlain: '',
+    origWordsStat: 0,
+    newWordsStat: 0,
+    changedWordsStat: 0,
+    readTimeStat: '0s',
+    changedPctText: '',
+    showReadability: false,
+    origReadText: '0',
+    origReadCls: '',
+    newReadText: '0',
+    newReadCls: '',
+    showVocab: false,
+    vocabStat: { unique: 0, ttr: 0, avgWord: 0, avgSent: 0 },
+    grammarFlags: [],
+    wsInfo: { show: false, score: 0, ringStyle: '', label: 'Writing quality score', freq: [], showSentiment: false, posPct: 0, negPct: 0, neuPct: 100, showSentVar: false, short: 0, med: 0, long: 0 },
+    enVoices: [],
+    selectedVoiceIdx: '',
+    ttsTarget: '',
+    splitView: false,
+    synOpen: false,
+    synLeft: 0,
+    synTop: 0,
+    synWord: '',
+    synCurrent: '',
+    synChoices: [],
+    toastVisible: false,
+    toastMsg: '',
+
+    get wordCount() {
+      var t = (this.inputText || '').trim();
+      return t ? t.split(/\s+/).length : 0;
+    },
+
+    get charCount() {
+      return (this.inputText || '').trim().length;
+    },
+
+    get sessionsReversed() {
+      return this.sessions.slice().reverse().map(function(se) {
+        var preview = se.original.slice(0, 80) + (se.original.length > 80 ? '...' : '');
+        return {
+          original: se.original,
+          rewritten: se.rewritten,
+          preview: preview,
+          meta: se.mode + ' · ' + new Date(se.date).toLocaleString()
+        };
+      });
+    },
+
+    init: function() {
+      var self = this;
+      loadRulesStorage();
+      self.syncRulesView();
+      self.presets = loadPresetsStorage();
+      self.sessions = loadSessionsStorage();
+      self.refreshVoices();
+      if (ttsSynth && ttsSynth.onvoiceschanged !== undefined) {
+        ttsSynth.onvoiceschanged = function() { self.refreshVoices(); };
       }
-    });
-    var found=false;
-    if(lastResult){
-      for(var ri=0;ri<lastResult.length;ri++){
-        for(var ti=0;ti<lastResult[ri].tokens.length;ti++){
-          var tk=lastResult[ri].tokens[ti];
-          if(tk.changed&&tk.original===original&&tk.text===oldRepl){
-            tk.text=newWord;
-            found=true;
+      self.autosaveLoad();
+
+      var xhr = new XMLHttpRequest();
+      xhr.open('GET', '/static/data/thesaurus.json', true);
+      xhr.onload = function() {
+        if (xhr.status === 200) {
+          try {
+            thesaurus = JSON.parse(xhr.responseText);
+            thesaurusLoaded = true;
+          } catch (e) {
+            loadFallbackThesaurus();
+          }
+        } else {
+          loadFallbackThesaurus();
+        }
+      };
+      xhr.onerror = loadFallbackThesaurus;
+      xhr.send();
+    },
+
+    toast: function(m) {
+      var self = this;
+      self.toastMsg = m;
+      self.toastVisible = true;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function() { self.toastVisible = false; }, 2200);
+    },
+
+    refreshVoices: function() {
+      if (!ttsSynth) return;
+      var voices = ttsSynth.getVoices();
+      var list = [];
+      for (var i = 0; i < voices.length; i++) {
+        if (voices[i].lang && voices[i].lang.indexOf('en') === 0) {
+          list.push({ idx: i, label: voices[i].name + ' (' + voices[i].lang + ')' });
+        }
+      }
+      this.enVoices = list;
+      if (list.length > 0 && !this.selectedVoiceIdx) {
+        this.selectedVoiceIdx = String(list[0].idx);
+      }
+    },
+
+    speakText: function(text, which) {
+      var self = this;
+      if (!ttsSynth || !text) return;
+      ttsSynth.cancel();
+      ttsUtterance = new SpeechSynthesisUtterance(text);
+      var idx = parseInt(self.selectedVoiceIdx, 10);
+      var voices = ttsSynth.getVoices();
+      if (!isNaN(idx) && voices[idx]) ttsUtterance.voice = voices[idx];
+      ttsUtterance.rate = 1;
+      ttsUtterance.onstart = function() { self.ttsTarget = which; };
+      ttsUtterance.onend = function() { self.ttsTarget = ''; };
+      ttsSynth.speak(ttsUtterance);
+    },
+
+    speakOriginal: function() {
+      if (lastOriginal) this.speakText(lastOriginal, 'orig');
+      else this.toast('No text to read.');
+    },
+
+    speakRewritten: function() {
+      if (this.hasResult && this.rewrittenPlain) this.speakText(this.rewrittenPlain, 'new');
+      else this.toast('No rewritten text to read.');
+    },
+
+    stopTts: function() {
+      if (ttsSynth) ttsSynth.cancel();
+      this.ttsTarget = '';
+    },
+
+    syncUndoRedo: function() {
+      this.historyIdx = historyIdx;
+      this.historyLen = history.length;
+    },
+
+    pushHist: function(orig, result) {
+      if (historyIdx < history.length - 1) history = history.slice(0, historyIdx + 1);
+      history.push({ original: orig, result: cloneResult(result) });
+      if (history.length > MAX_HISTORY) history.shift();
+      historyIdx = history.length - 1;
+      this.syncUndoRedo();
+    },
+
+    undo: function() {
+      if (historyIdx <= 0) return;
+      historyIdx--;
+      var st = history[historyIdx];
+      this.inputText = st.original;
+      this.syncUndoRedo();
+      applyDiffState(this, st.original, st.result);
+      this.toast('Undo');
+    },
+
+    redo: function() {
+      if (historyIdx >= history.length - 1) return;
+      historyIdx++;
+      var st = history[historyIdx];
+      this.inputText = st.original;
+      this.syncUndoRedo();
+      applyDiffState(this, st.original, st.result);
+      this.toast('Redo');
+    },
+
+    setMode: function(mode) {
+      activeMode = mode;
+      this.activeMode = mode;
+      this.modeDesc = modeLabels[mode] || '';
+    },
+
+    syncRulesView: function() {
+      this.ruleEntries = Object.keys(customRules).map(function(w) { return { word: w, repl: customRules[w] }; });
+      this.neverEntries = Object.keys(neverWords);
+    },
+
+    addRule: function() {
+      var w = (this.ruleWordInput || '').trim().toLowerCase();
+      var r = (this.ruleReplInput || '').trim();
+      if (!w || !r) return;
+      customRules[w] = r;
+      this.ruleWordInput = '';
+      this.ruleReplInput = '';
+      this.syncRulesView();
+      saveRulesStorage();
+    },
+
+    deleteRule: function(word) {
+      delete customRules[word];
+      this.syncRulesView();
+      saveRulesStorage();
+    },
+
+    addNever: function() {
+      var w = (this.neverWordInput || '').trim().toLowerCase();
+      if (!w) return;
+      neverWords[w] = true;
+      this.neverWordInput = '';
+      this.syncRulesView();
+      saveRulesStorage();
+    },
+
+    deleteNever: function(word) {
+      delete neverWords[word];
+      this.syncRulesView();
+      saveRulesStorage();
+    },
+
+    savePreset: function() {
+      var name = (this.presetNameInput || '').trim();
+      if (!name) {
+        this.toast('Enter a preset name');
+        return;
+      }
+      var p = loadPresetsStorage();
+      p.push({ name: name, mode: activeMode, rules: JSON.parse(JSON.stringify(customRules)), never: JSON.parse(JSON.stringify(neverWords)) });
+      savePresetsStorage(p);
+      this.presets = loadPresetsStorage();
+      this.presetNameInput = '';
+      this.toast('Preset saved');
+    },
+
+    applyPreset: function(idx) {
+      var pr = this.presets[idx];
+      if (!pr) return;
+      this.setMode(pr.mode);
+      customRules = {};
+      if (pr.rules) {
+        Object.keys(pr.rules).forEach(function(k) { customRules[k] = pr.rules[k]; });
+      }
+      neverWords = {};
+      if (pr.never) {
+        Object.keys(pr.never).forEach(function(k) { neverWords[k] = true; });
+      }
+      this.syncRulesView();
+      this.toast('Preset "' + pr.name + '" loaded');
+    },
+
+    deletePreset: function(idx) {
+      var p = loadPresetsStorage();
+      p.splice(idx, 1);
+      savePresetsStorage(p);
+      this.presets = loadPresetsStorage();
+    },
+
+    addSession: function(orig, rewritten, mode) {
+      var s = loadSessionsStorage();
+      s.push({ original: orig, rewritten: rewritten, mode: mode, date: new Date().toISOString() });
+      saveSessionsStorage(s);
+      this.sessions = loadSessionsStorage();
+    },
+
+    restoreSession: function(se) {
+      this.inputText = se.original;
+      if (se.rewritten && Array.isArray(se.rewritten)) {
+        applyDiffState(this, se.original, se.rewritten);
+        this.pushHist(se.original, se.rewritten);
+      }
+      this.toast('Session restored');
+    },
+
+    rewriteSingleSentence: function(sidx) {
+      if (!lastResult || !lastResult[sidx]) return;
+      var origSent = lastResult[sidx].sentence;
+      lastResult[sidx].tokens = rewriteSentence(origSent);
+      applyDiffState(this, lastOriginal, lastResult);
+      this.pushHist(lastOriginal, lastResult);
+      this.toast('Sentence rewritten');
+    },
+
+    openSynPicker: function(sIdx, tIdx, e) {
+      if (!lastResult || !lastResult[sIdx] || !lastResult[sIdx].tokens[tIdx]) return;
+      var tk = lastResult[sIdx].tokens[tIdx];
+      var word = tk.original || '';
+      var current = tk.text || '';
+      var all = getAllSynonyms(word);
+      if (customRules[word]) {
+        this.toast('This word uses a custom rule');
+        return;
+      }
+      if (!all || all.length < 2) return;
+      synTarget = { sIdx: sIdx, tIdx: tIdx, original: word, oldRepl: current };
+      var rect = e.currentTarget.getBoundingClientRect();
+      this.synLeft = Math.min(rect.left, window.innerWidth - 260);
+      this.synTop = rect.bottom + 4;
+      this.synWord = word;
+      this.synCurrent = current;
+      this.synChoices = all;
+      this.synOpen = true;
+    },
+
+    applySynonym: function(newWord) {
+      this.synOpen = false;
+      if (!synTarget || !lastResult) return;
+      var orig = synTarget.original;
+      var oldRepl = synTarget.oldRepl;
+      var found = false;
+      for (var ri = 0; ri < lastResult.length; ri++) {
+        for (var ti = 0; ti < lastResult[ri].tokens.length; ti++) {
+          var tk = lastResult[ri].tokens[ti];
+          if (tk.changed && tk.original === orig && tk.text === oldRepl) {
+            tk.text = newWord;
+            found = true;
           }
         }
       }
-    }
-    if(found){
-      pushHistory(lastOriginal,lastResult);
-      renderDiff(lastOriginal,lastResult);
-    }
-    toastMsg('Synonym updated');
-  }
-
-  /* ── Main handler ── */
-  function handleRewrite(){
-    var text=input.value.trim();
-    if(!text){toastMsg('Please enter some text to rewrite.');return;}
-    if(text.split(/\s+/).length>2000){toastMsg('Text is too long (max 2,000 words).');return;}
-    if(!thesaurusLoaded&&!Object.keys(customRules).length){toastMsg('Thesaurus not loaded yet.');return;}
-    var result=rewrite(text);
-    renderDiff(text,result);
-    pushHistory(text,result);
-    addSession(text,result,activeMode);
-    toastMsg('Text rewritten!');
-  }
-
-  function reset(){
-    input.value='';updateCounts();renderDiff('',null);
-    history=[];historyIdx=-1;updateUndoRedo();
-    if(ttsSynth)ttsSynth.cancel();
-    [ttsOrigBtn,ttsNewBtn].forEach(function(b){if(b)b.classList.remove('speaking')});
-    toastMsg('Reset');
-  }
-
-  /* ── File upload ── */
-  uploadBtn.addEventListener('click',function(){fileInput.click();});
-  fileInput.addEventListener('change',function(){
-    var file=this.files[0];if(!file)return;
-    var reader=new FileReader();
-    reader.onload=function(e){input.value=e.target.result;updateCounts();toastMsg('File loaded ('+file.name+')');};
-    reader.readAsText(file);this.value='';
-  });
-
-  /* ── Export ── */
-  function download(filename,content,mime){
-    var blob=new Blob([content],{type:mime});
-    var url=URL.createObjectURL(blob);
-    var a=document.createElement('a');a.href=url;a.download=filename;
-    document.body.appendChild(a);a.click();document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  }
-
-  dlTxt.addEventListener('click',function(){
-    var text=output.textContent;
-    if(!text||text.indexOf('Click Rewrite')>-1||text.indexOf('No text')>-1||text.indexOf('No rewritten')>-1){toastMsg('Nothing to export.');return;}
-    download('paraphrased.txt',text,'text/plain');
-    toastMsg('Downloaded as .txt');
-  });
-
-  dlDocx.addEventListener('click',function(){
-    var text=output.textContent;
-    if(!text||text.indexOf('Click Rewrite')>-1||text.indexOf('No text')>-1||text.indexOf('No rewritten')>-1){toastMsg('Nothing to export.');return;}
-    var paras=text.split(/\n+/).filter(function(p){return p.trim()});var docBody='<'+'h1>Paraphrased Text<'+'/h1><p>Generated by StoryBrain AI &mdash; '+new Date().toLocaleDateString()+'</p><hr>';for(var pi=0;pi<paras.length;pi++){docBody+='<p>'+escHtml(paras[pi])+'</p>';}var html='<html><head><meta charset="utf-8"><style>body{font-family:Calibri,sans-serif;font-size:12pt;line-height:1.6;margin:2em}p{margin:0 0 1em 0}</style></head><body>'+docBody+'</body></html>';
-    download('paraphrased.doc',html,'application/msword');
-    toastMsg('Downloaded as .doc');
-  });
-
-  dlPdf.addEventListener('click',function(){
-    var text=output.textContent;
-    if(!text||text.indexOf('Click Rewrite')>-1||text.indexOf('No text')>-1||text.indexOf('No rewritten')>-1){toastMsg('Nothing to export.');return;}
-    var w=window.open('','_blank');
-    if(!w){toastMsg('Popup blocked. Please allow popups for PDF export.');return;}
-    w.document.write('<html><head><title>Paraphrased Text</title><style>body{font-family:Georgia,serif;font-size:12pt;line-height:1.8;max-width:700px;margin:2em auto;padding:0 1em}h1{font-size:18pt}h2{font-size:14pt;color:#555}hr{margin:1em 0}p{margin:0 0 1em 0}@media print{body{margin:0}}</style></head><body>');
-    w.document.write('<'+'h1>Paraphrased Text<'+'/h1><h2>Generated by StoryBrain AI &mdash; '+new Date().toLocaleDateString()+'</h2><hr>');
-    var paras=text.split(/\n+/).filter(function(p){return p.trim()});
-    for(var pi=0;pi<paras.length;pi++)w.document.write('<p>'+escHtml(paras[pi])+'</p>');
-    w.document.write('</body></html>');
-    w.document.close();w.focus();w.print();
-  });
-
-  copyBtn.addEventListener('click',function(){
-    var text=output.textContent;
-    if(!text||text.indexOf('Click Rewrite')>-1||text.indexOf('No text')>-1||text.indexOf('No rewritten')>-1){toastMsg('Nothing to copy.');return;}
-    navigator.clipboard.writeText(text).then(function(){toastMsg('Copied!')}).catch(function(){toastMsg('Copy failed')});
-  });
-
-  /* ── Events ── */
-  sampleBtn.addEventListener('click',function(){input.value=sampleText;updateCounts();toastMsg('Sample text loaded');});
-  rewriteBtn.addEventListener('click',handleRewrite);
-  resetBtn.addEventListener('click',reset);
-  undoBtn.addEventListener('click',undo);
-  redoBtn.addEventListener('click',redo);
-
-  input.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();handleRewrite();}});
-  document.addEventListener('keydown',function(e){
-    if(document.activeElement && document.activeElement !== input && (document.activeElement.tagName==='INPUT' || document.activeElement.tagName==='TEXTAREA')) return;
-    if((e.ctrlKey||e.metaKey)&&e.key==='z'&&!e.shiftKey){e.preventDefault();undo();}
-    if((e.ctrlKey||e.metaKey)&&e.key==='z'&&e.shiftKey){e.preventDefault();redo();}
-    if((e.ctrlKey||e.metaKey)&&e.key==='y'){e.preventDefault();redo();}
-  });
-
-  /* ── Auto-save draft ── */
-  function autosaveSave(){
-    try{localStorage.setItem('pt-draft',input.value);}catch(e){}
-  }
-  function autosaveLoad(){
-    try{
-      var d=localStorage.getItem('pt-draft');
-      if(d&&d!==input.value&&d.trim()){
-        if(confirm('Restore your previous draft?')){input.value=d;updateCounts();}
+      if (found) {
+        this.pushHist(lastOriginal, lastResult);
+        applyDiffState(this, lastOriginal, lastResult);
       }
-    }catch(e){}
-  }
-  var autosaveTimer=null;
-  input.addEventListener('input',function(){clearTimeout(autosaveTimer);autosaveTimer=setTimeout(autosaveSave,800);});
+      this.toast('Synonym updated');
+    },
 
-  window.addEventListener('beforeunload',function(){autosaveSave();});
+    handleRewrite: function() {
+      var text = (this.inputText || '').trim();
+      if (!text) {
+        this.toast('Please enter some text to rewrite.');
+        return;
+      }
+      if (text.split(/\s+/).length > 2000) {
+        this.toast('Text is too long (max 2,000 words).');
+        return;
+      }
+      if (!thesaurusLoaded && !Object.keys(customRules).length) {
+        this.toast('Thesaurus not loaded yet.');
+        return;
+      }
+      var result = rewrite(text);
+      applyDiffState(this, text, result);
+      this.pushHist(text, result);
+      this.addSession(text, result, activeMode);
+      this.toast('Text rewritten!');
+    },
 
-  /* ── Init ── */
-  renderDiff('',null);
-  updateUndoRedo();
-  autosaveLoad();
+    resetAll: function() {
+      this.inputText = '';
+      applyDiffState(this, '', null);
+      history = [];
+      historyIdx = -1;
+      this.syncUndoRedo();
+      this.stopTts();
+      this.toast('Reset');
+    },
 
-  var fallbackThesaurus={improve:{standard:['enhance','upgrade','refine','better','optimize']},use:{standard:['utilize','employ','apply','leverage','harness']},get:{standard:['obtain','acquire','receive','secure','attain']},make:{standard:['create','produce','generate','construct','develop']},change:{standard:['modify','adjust','alter','transform','convert']},help:{standard:['assist','support','aid','facilitate','benefit']},need:{standard:['require','necessitate','demand','call for']},show:{standard:['demonstrate','indicate','reveal','display','illustrate']},think:{standard:['believe','consider','deem','reckon','suppose']},know:{standard:['understand','recognize','comprehend','grasp','realize']},give:{standard:['provide','offer','supply','grant','contribute']},take:{standard:['require','necessitate','involve','entail']},find:{standard:['discover','locate','identify','uncover','detect']},keep:{standard:['maintain','retain','preserve','sustain','uphold']},start:{standard:['begin','initiate','commence','launch','embark']},stop:{standard:['cease','halt','terminate','discontinue','conclude']},try:{standard:['attempt','endeavor','strive','seek','undertake']},look:{standard:['examine','inspect','observe','survey','scrutinize']},tell:{standard:['inform','notify','advise','apprise','brief']},ask:{standard:['inquire','request','question','query','solicit']},answer:{standard:['respond','reply','react','counter','retort']},explain:{standard:['clarify','elaborate','elucidate','expound','illustrate']},work:{standard:['function','operate','perform','labor','toil']},build:{standard:['construct','assemble','erect','fabricate','establish']},grow:{standard:['expand','develop','increase','evolve','flourish']},reduce:{standard:['decrease','lessen','diminish','curtail','minimize']},increase:{standard:['boost','amplify','augment','escalate','expand']},support:{standard:['back','uphold','advocate','endorse','champion']},include:{standard:['contain','comprise','encompass','incorporate','cover']},focus:{standard:['concentrate','center','specialize','target','zoom']},manage:{standard:['handle','administer','oversee','supervise','direct']},plan:{standard:['devise','formulate','orchestrate','coordinate','scheme']},check:{standard:['verify','confirm','validate','inspect','audit']},ensure:{standard:['guarantee','assure','secure','certify','insure']},avoid:{standard:['evade','bypass','shun','circumvent','dodge']},allow:{standard:['permit','authorize','enable','sanction','approve']},prevent:{standard:['hinder','inhibit','obstruct','impede','thwart']},cause:{standard:['trigger','provoke','generate','spark','instigate']},follow:{standard:['pursue','track','monitor','trace','shadow']},lead:{standard:['guide','direct','steer','conduct','navigate']},result:{standard:['outcome','consequence','effect','ramification']},problem:{standard:['issue','challenge','difficulty','obstacle','dilemma']},solution:{standard:['answer','fix','remedy','resolution']},example:{standard:['instance','illustration','case','sample','prototype']},part:{standard:['portion','segment','component','element','fraction']},way:{standard:['method','approach','technique','means','strategy']},kind:{standard:['type','sort','variety','category','class']},important:{standard:['significant','crucial','vital','essential','critical']},good:{standard:['fine','great','excellent','positive','satisfactory']},bad:{standard:['poor','negative','unfortunate','inferior','substandard']},big:{standard:['large','massive','significant','substantial','vast']},small:{standard:['little','minor','tiny','compact','modest']},new:{standard:['fresh','novel','modern','contemporary','recent']},old:{standard:['ancient','vintage','former','outdated','elderly']},fast:{standard:['quick','rapid','swift','speedy','brisk']},slow:{standard:['gradual','leisurely','sluggish','moderate','deliberate']},easy:{standard:['simple','effortless','straightforward','smooth','facile']},hard:{standard:['difficult','challenging','demanding','arduous','tough']},clear:{standard:['obvious','evident','apparent','transparent','distinct']},true:{standard:['accurate','correct','precise','exact','valid']},full:{standard:['complete','entire','total','comprehensive','thorough']},open:{standard:['accessible','available','unrestricted','exposed']},happy:{standard:['pleased','delighted','content','satisfied','elated']},sad:{standard:['unhappy','sorrowful','gloomy','melancholy','dismal']},strong:{standard:['powerful','robust','potent','sturdy','solid']},weak:{standard:['fragile','feeble','frail','vulnerable','delicate']},simple:{standard:['basic','plain','elementary','fundamental']},complex:{standard:['complicated','intricate','elaborate','sophisticated']},possible:{standard:['feasible','viable','achievable','attainable']},special:{standard:['unique','distinctive','exceptional','remarkable','notable']},popular:{standard:['common','trendy','fashionable','prevalent','widespread']},rich:{standard:['wealthy','affluent','prosperous','opulent','lavish']},poor:{standard:['impoverished','needy','deprived','destitute']},often:{standard:['frequently','commonly','regularly','repeatedly']},always:{standard:['constantly','continually','perpetually','incessantly']},never:{standard:['rarely','seldom','hardly','scarcely']},very:{standard:['extremely','highly','remarkably','exceptionally']},really:{standard:['truly','genuinely','actually','sincerely']},now:{standard:['currently','presently','immediately','at once']}};
+    loadSample: function() {
+      this.inputText = sampleText;
+      this.toast('Sample text loaded');
+    },
 
-  function loadFallbackThesaurus(){thesaurus=fallbackThesaurus;thesaurusLoaded=true;console.warn('Using fallback thesaurus');}
+    onFileUpload: function(e) {
+      var self = this;
+      var file = e.target.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function(ev) {
+        self.inputText = ev.target.result;
+        self.toast('File loaded (' + file.name + ')');
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    },
 
-  var xhr=new XMLHttpRequest();
-  xhr.open('GET','/static/data/thesaurus.json',true);
-  xhr.onload=function(){
-    if(xhr.status===200){try{thesaurus=JSON.parse(xhr.responseText);thesaurusLoaded=true;}catch(e){loadFallbackThesaurus();}}
-    else{loadFallbackThesaurus();}
-  };
-  xhr.onerror=loadFallbackThesaurus;
-  xhr.send();
+    downloadBlob: function(filename, content, mime) {
+      var blob = new Blob([content], { type: mime });
+      var url = URL.createObjectURL(blob);
+      var a = this.$refs.dlLink;
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    },
 
+    downloadTxt: function() {
+      var text = this.rewrittenPlain;
+      if (!this.hasResult || !text) {
+        this.toast('Nothing to export.');
+        return;
+      }
+      this.downloadBlob('paraphrased.txt', text, 'text/plain');
+      this.toast('Downloaded as .txt');
+    },
 
-  return {
-    init: function() {
-      if (typeof calc === 'function') calc();
-      else if (typeof generate === 'function') generate();
-      else if (typeof gen === 'function') gen();
-      else if (typeof render === 'function') render();
-      else if (typeof update === 'function') update();
-      else if (typeof calculate === 'function') calculate();
-      else if (typeof build === 'function') build();
+    downloadDoc: function() {
+      var text = this.rewrittenPlain;
+      if (!this.hasResult || !text) {
+        this.toast('Nothing to export.');
+        return;
+      }
+      var paras = text.split(/\n+/).filter(function(p) { return p.trim(); });
+      var docBody = '<' + 'h2>Paraphrased Text<' + '/h2><p>Generated by StoryBrain AI &mdash; ' + new Date().toLocaleDateString() + '</p><hr>';
+      for (var pi = 0; pi < paras.length; pi++) docBody += '<p>' + escHtml(paras[pi]) + '</p>';
+      var html = '<html><head><meta charset="utf-8"><style>body{font-family:Calibri,sans-serif;font-size:12pt;line-height:1.6;margin:2em}p{margin:0 0 1em 0}</style></head><body>' + docBody + '</body></html>';
+      this.downloadBlob('paraphrased.doc', html, 'application/msword');
+      this.toast('Downloaded as .doc');
+    },
+
+    downloadPdf: function() {
+      var text = this.rewrittenPlain;
+      if (!this.hasResult || !text) {
+        this.toast('Nothing to export.');
+        return;
+      }
+      var w = window.open('', '_blank');
+      if (!w) {
+        this.toast('Popup blocked. Please allow popups for PDF export.');
+        return;
+      }
+      w.document.write('<html><head><title>Paraphrased Text</title><style>body{font-family:Georgia,serif;font-size:12pt;line-height:1.8;max-width:700px;margin:2em auto;padding:0 1em}h2{font-size:18pt}h3{font-size:14pt;color:#555}hr{margin:1em 0}p{margin:0 0 1em 0}@media print{body{margin:0}}</style></head><body>');
+      w.document.write('<' + 'h2>Paraphrased Text<' + '/h2><h3>Generated by StoryBrain AI &mdash; ' + new Date().toLocaleDateString() + '</h3><hr>');
+      var paras = text.split(/\n+/).filter(function(p) { return p.trim(); });
+      for (var pi = 0; pi < paras.length; pi++) w.document.write('<p>' + escHtml(paras[pi]) + '</p>');
+      w.document.write('</body></html>');
+      w.document.close();
+      w.focus();
+      w.print();
+    },
+
+    copyAll: function() {
+      var self = this;
+      var text = self.rewrittenPlain;
+      if (!self.hasResult || !text) {
+        self.toast('Nothing to copy.');
+        return;
+      }
+      navigator.clipboard.writeText(text).then(function() { self.toast('Copied!'); }).catch(function() { self.toast('Copy failed'); });
+    },
+
+    onInputChange: function() {
+      var self = this;
+      clearTimeout(autosaveTimer);
+      autosaveTimer = setTimeout(function() { self.autosaveSave(); }, 800);
+    },
+
+    onInputKeydown: function(e) {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        this.handleRewrite();
+      }
+    },
+
+    onWindowKeydown: function(e) {
+      var t = e.target;
+      if (t && t !== this.$refs.ptInput && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+      if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        this.undo();
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'z' && e.shiftKey) {
+        e.preventDefault();
+        this.redo();
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'y') {
+        e.preventDefault();
+        this.redo();
+      }
+    },
+
+    autosaveSave: function() {
+      try { localStorage.setItem('pt-draft', this.inputText || ''); } catch (e) {}
+    },
+
+    autosaveLoad: function() {
+      try {
+        var d = localStorage.getItem('pt-draft');
+        if (d && d !== this.inputText && d.trim()) {
+          if (confirm('Restore your previous draft?')) {
+            this.inputText = d;
+          }
+        }
+      } catch (e) {}
     }
   };
 };

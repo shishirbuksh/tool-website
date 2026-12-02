@@ -227,2076 +227,1655 @@
 {% endblock %}
 {% block content %}
 {{ tool_hero_section("file-text", "Developer & SEO", "PDF Metadata Editor", "EDITOR", seo_data.description if seo_data else "View and edit PDF metadata right in your browser. Update title, author, subject, and keywords — then download an updated copy. No upload, no signup needed.") }}
-<div x-data="pdfMetadataEditor()" class="container-site px-4 pb-24">
-<div id="meToast" class="me-toast" role="status" aria-live="polite" aria-atomic="true"></div>
+<div x-data="pdfMetadataEditor()" @keydown.window="onWindowKeydown($event)" class="container-site px-4 pb-24">
+<a x-ref="dlLink" hidden aria-hidden="true"></a>
+<textarea x-ref="copyHelper" style="position:fixed;left:-9999px;opacity:0" aria-hidden="true"></textarea>
+<input type="file" x-ref="importInput" accept=".csv,.json" @change="onImportFileChange($event)" style="display:none" aria-hidden="true">
+<div id="meToast" class="me-toast" :class="{ 'show': toastVisible }" role="status" aria-live="polite" aria-atomic="true" x-text="toastMsg"></div>
 <div class="me-top-bar">
 <div class="me-batch-toggle">
-  <button type="button" class="me-batch-toggle-btn active" data-mode="single" id="meModeSingle" aria-pressed="true">Single File</button>
-  <button type="button" class="me-batch-toggle-btn" data-mode="batch" id="meModeBatch" aria-pressed="false">Batch Mode</button>
+  <button type="button" class="me-batch-toggle-btn" :class="{ 'active': mode === 'single' }" id="meModeSingle" :aria-pressed="String(mode === 'single')" @click="switchMode('single')">Single File</button>
+  <button type="button" class="me-batch-toggle-btn" :class="{ 'active': mode === 'batch' }" id="meModeBatch" :aria-pressed="String(mode === 'batch')" @click="switchMode('batch')">Batch Mode</button>
 </div>
 
 </div>
 <div class="flex flex-col lg:flex-row gap-6 reveal" style="animation-delay:0.2s">
 <div class="w-full lg:w-2/5">
 <div class="me-card">
-<div id="meDropzone" class="me-dropzone" role="button" tabindex="0" aria-label="Drop PDF file here or click to upload">
+<div id="meDropzone" class="me-dropzone" :class="{ 'dragover': isDragover }" role="button" tabindex="0" aria-label="Drop PDF file here or click to upload" @click="$refs.fileInput.click()" @keydown.enter.prevent="$refs.fileInput.click()" @keydown.space.prevent="$refs.fileInput.click()" @dragover.prevent="isDragover = true" @dragleave="isDragover = false" @drop.prevent="onDropzoneDrop($event)">
 <svg class="me-dz-icon" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
 <div class="me-dz-text">Drop a PDF here or click to browse</div>
 <div class="me-dz-hint">PDF files up to 50MB</div>
 </div>
-<div id="meFileInfo" class="me-filename" style="display:none;margin-top:8px"></div>
-<div id="meHashInfo" class="me-card-sm mt-2" style="display:none;font-size:.55rem;font-weight:600;opacity:.6"></div>
-<input type="file" id="meFileInput" accept=".pdf,application/pdf" multiple style="display:none" aria-hidden="true">
+<div id="meFileInfo" class="me-filename" x-show="fileInfoText" x-cloak style="display:block;margin-top:8px" x-text="fileInfoText"></div>
+<div id="meHashInfo" class="me-card-sm mt-2" x-show="hashInfoText" x-cloak style="font-size:.55rem;font-weight:600;opacity:.6" x-text="hashInfoText"></div>
+<input type="file" id="meFileInput" x-ref="fileInput" @change="onFileInputChange($event)" accept=".pdf,application/pdf" multiple style="display:none" aria-hidden="true">
 </div>
-<div id="meStats" class="me-card mt-4" style="display:none">
+<div id="meStats" class="me-card mt-4" x-show="showStats" x-cloak>
 <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2"><svg class="w-4 h-4" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg> Document Info</h2>
-<div class="me-stat"><span>Pages</span><span class="me-stat-val" id="mePages">--</span></div>
-<div class="me-stat"><span>PDF Version</span><span class="me-stat-val" id="meVersion">--</span></div>
-  <div class="me-stat"><span>File Size</span><span class="me-stat-val" id="meFileSize">--</span></div>
-  <div id="meQuickStats" class="me-quick-stats" style="display:none">
-    <span class="me-quick-stat"><span class="me-qs-label">Words</span><span class="me-qs-val" id="meWordCount">--</span></span>
-    <span class="me-quick-stat"><span class="me-qs-label">Chars</span><span class="me-qs-val" id="meCharCount">--</span></span>
-    <span class="me-quick-stat"><span class="me-qs-label">SHA-256</span><span class="me-qs-val" id="meFileHash">--</span></span>
-    <span class="me-quick-stat"><span class="me-qs-label">Images</span><span class="me-qs-val" id="meImageCount">--</span></span>
+<div class="me-stat"><span>Pages</span><span class="me-stat-val" id="mePages" x-text="pagesCount">--</span></div>
+<div class="me-stat"><span>PDF Version</span><span class="me-stat-val" id="meVersion" x-text="pdfVersion">--</span></div>
+  <div class="me-stat"><span>File Size</span><span class="me-stat-val" id="meFileSize" x-text="fileSizeText">--</span></div>
+  <div id="meQuickStats" x-show="showQuickStats" x-cloak class="me-quick-stats">
+    <span class="me-quick-stat"><span class="me-qs-label">Words</span><span class="me-qs-val" id="meWordCount" x-text="wordCount">--</span></span>
+    <span class="me-quick-stat"><span class="me-qs-label">Chars</span><span class="me-qs-val" id="meCharCount" x-text="charCount">--</span></span>
+    <span class="me-quick-stat"><span class="me-qs-label">SHA-256</span><span class="me-qs-val" id="meFileHash" :title="fileHashFull" x-text="fileHashShort">--</span></span>
+    <span class="me-quick-stat"><span class="me-qs-label">Images</span><span class="me-qs-val" id="meImageCount" x-text="imageCount">--</span></span>
   </div>
-  <div id="meThumbWrap" class="me-thumb-wrap" style="display:none">
-  <div id="meThumbLoading" class="me-thumb-loading">Loading thumbnail...</div>
-  <canvas id="meThumbCanvas" style="display:none"></canvas>
-  <div id="meThumbError" class="me-thumb-error" style="display:none">Preview not available</div>
+  <div id="meThumbWrap" class="me-thumb-wrap" x-show="thumbStatus !== 'none'" x-cloak>
+  <div id="meThumbLoading" class="me-thumb-loading" x-show="thumbStatus === 'loading'">Loading thumbnail...</div>
+  <canvas id="meThumbCanvas" x-ref="thumbCanvas" x-show="thumbStatus === 'ready'"></canvas>
+  <div id="meThumbError" class="me-thumb-error" x-show="thumbStatus === 'error'">Preview not available</div>
 </div>
 </div>
 <div id="meTemplates" class="me-card mt-4">
   <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2"><svg class="w-4 h-4" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg> Templates</h2>
   <div class="me-tmpl-section">
     <div class="me-tmpl-row">
-      <select id="meTmplSelect" class="me-tmpl-select" aria-label="Metadata template preset"><option value="">Load Template&#8230;</select>
-      <button type="button" id="meTmplSaveBtn" class="me-sec" style="padding:.4rem .5rem;font-size:.6rem">Save</button>
+      <select id="meTmplSelect" x-model="tmplSelectIdx" @change="if (tmplSelectIdx !== '') applyTemplate(parseInt(tmplSelectIdx, 10))" class="me-tmpl-select" aria-label="Metadata template preset">
+        <option value="" :selected="tmplSelectIdx === ''">Load Template&#8230;</option>
+        <template x-for="(t, idx) in templates" :key="idx">
+          <option :value="String(idx)" :selected="tmplSelectIdx === String(idx)" x-text="t.name"></option>
+        </template>
+      </select>
+      <button type="button" id="meTmplSaveBtn" @click="saveTemplate()" class="me-sec" style="padding:.4rem .5rem;font-size:.6rem">Save</button>
     </div>
-    <div id="meTmplList" class="me-tmpl-list"></div>
+    <div id="meTmplList" class="me-tmpl-list">
+      <template x-for="(t, idx) in templates" :key="idx">
+        <div class="me-tmpl-item">
+          <span class="me-tmpl-name" @click="applyTemplate(idx)" x-text="t.name"></span>
+          <button type="button" class="me-tmpl-del" @click.stop="deleteTemplate(idx)" :aria-label="'Delete template ' + t.name">✕</button>
+        </div>
+      </template>
+    </div>
   </div>
 </div>
 <div id="meHistory" class="me-card mt-4">
   <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2"><svg class="w-4 h-4" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> History</h2>
-  <div id="meHistList" class="me-hist-list"></div>
-  <button type="button" id="meHistClearBtn" class="me-sec" style="margin-top:8px;width:100%" aria-label="Clear all PDF edit history">Clear History</button>
+  <div id="meHistList" class="me-hist-list">
+    <div x-show="history.length === 0" class="me-empty" style="padding:8px;font-size:.55rem">No history yet</div>
+    <template x-for="(entry, idx) in history" :key="idx">
+      <div class="me-hist-item" @click="showHistoryToast(entry)">
+        <div class="me-hist-name" x-text="entry.filename"></div>
+        <div class="me-hist-meta" x-text="histMeta(entry)"></div>
+        <div class="me-hist-date" x-text="histDate(entry.timestamp)"></div>
+      </div>
+    </template>
+  </div>
+  <button type="button" id="meHistClearBtn" @click="clearHistory()" class="me-sec" style="margin-top:8px;width:100%" aria-label="Clear all PDF edit history">Clear History</button>
 </div>
 <div id="mePresets" class="me-card mt-4">
   <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2"><svg class="w-4 h-4" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg> Presets</h2>
   <div class="me-preset-section">
-    <div class="me-preset-chips" id="mePresetChips"></div>
-    <button type="button" id="mePresetSaveBtn" class="me-preset-save" style="margin-top:8px" aria-label="Save current metadata as a named preset">+ Save as Preset</button>
+    <div class="me-preset-chips" id="mePresetChips">
+      <template x-for="p in allPresets()" :key="p.name">
+        <button type="button" class="me-preset-chip" :class="{ 'me-preset-chip-custom': p.custom }" @click="applyPreset(p.name)">
+          <span x-text="p.name"></span>
+          <span x-show="p.custom" class="me-preset-del" @click.stop="deletePreset(p.name)" :aria-label="'Delete preset ' + p.name">&times;</span>
+        </button>
+      </template>
+    </div>
+    <button type="button" id="mePresetSaveBtn" @click="saveCurrentAsPreset()" class="me-preset-save" style="margin-top:8px" aria-label="Save current metadata as a named preset">+ Save as Preset</button>
   </div>
 </div>
 </div>
 <div class="w-full lg:w-3/5">
-<div id="meEditor" style="display:none">
+<div id="meEditor" x-show="showEditor && mode === 'single'" x-cloak>
 <div class="me-card">
 <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2"><svg class="w-4 h-4" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg> Metadata <span class="me-kbd-hint"><svg class="me-kbd-icon" tabindex="0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg><span class="me-kbd-tooltip"><kbd>Ctrl+Z</kbd> Undo · <kbd>Ctrl+Shift+D</kbd> Download</span></span></h2>
 <div class="me-compare-bar">
-  <button type="button" id="meCompareToggle" class="me-compare-toggle" aria-expanded="false">Compare</button>
-  <button type="button" id="meRawToggle" class="me-raw-toggle" aria-expanded="false">Raw Data</button>
+  <button type="button" id="meCompareToggle" class="me-compare-toggle" :class="{ 'active': compareOpen }" :aria-expanded="String(compareOpen)" @click="toggleCompare()">Compare</button>
+  <button type="button" id="meRawToggle" class="me-raw-toggle" :class="{ 'active': rawOpen }" :aria-expanded="String(rawOpen)" @click="toggleRawViewer()">Raw Data</button>
 </div>
-<div id="meComparePanel" class="me-compare-panel"></div>
-<div id="meRawViewer" class="me-raw-viewer">
-  <div class="me-raw-bar"><span class="me-raw-label">Raw PDF Metadata (JSON)</span><button type="button" id="meRawCopyBtn" class="me-raw-copy">Copy Raw Data</button></div>
-  <textarea id="meRawTextarea" class="me-raw-textarea" readonly placeholder="Raw metadata JSON will appear here..." aria-label="Raw PDF metadata JSON"></textarea>
+<div id="meComparePanel" class="me-compare-panel" :class="{ 'show': compareOpen }">
+  <template x-if="compareOpen">
+    <table class="me-compare-table">
+      <thead><tr><th scope="col">Field</th><th scope="col">Original</th><th scope="col">Current</th></tr></thead>
+      <tbody>
+        <template x-for="row in compareRows()" :key="row.label">
+          <tr :class="row.changed ? 'me-compare-changed' : ''">
+            <td x-text="row.label"></td>
+            <td x-text="row.orig"></td>
+            <td x-text="row.curr"></td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+  </template>
 </div>
-<div id="meProgressWrap" class="me-progress-wrap" style="display:none"><div id="meProgressBar" class="me-progress-bar"></div></div>
+<div id="meRawViewer" class="me-raw-viewer" :class="{ 'show': rawOpen }">
+  <div class="me-raw-bar"><span class="me-raw-label">Raw PDF Metadata (JSON)</span><button type="button" id="meRawCopyBtn" @click="copyRawData()" class="me-raw-copy">Copy Raw Data</button></div>
+  <textarea id="meRawTextarea" x-model="rawJsonText" class="me-raw-textarea" readonly placeholder="Raw metadata JSON will appear here..." aria-label="Raw PDF metadata JSON"></textarea>
+</div>
+<div id="meProgressWrap" x-show="showProgressBar" x-cloak class="me-progress-wrap"><div id="meProgressBar" class="me-progress-bar" :class="{ 'active': progressPct < 100 }" :style="'width:' + progressPct + '%'"></div></div>
 <div class="me-meta-grid">
-<div><label class="me-label" for="meTitle">Title</label><div class="me-input-wrap"><input type="text" id="meTitle" class="me-input" placeholder="Document title"><button type="button" id="meAutoFillBtn" class="me-autofill-btn" title="Auto-fill from filename">Auto</button></div><div id="meValidationTitle" class="me-validation-msg"></div></div>
-<div><label class="me-label" for="meAuthor">Author</label><input type="text" id="meAuthor" class="me-input" placeholder="Author name"><div id="meValidationAuthor" class="me-validation-msg"></div></div>
-<div><label class="me-label" for="meSubject">Subject</label><input type="text" id="meSubject" class="me-input" placeholder="Document subject"><div id="meValidationSubject" class="me-validation-msg"></div></div>
-<div><label class="me-label" for="meKeywords">Keywords</label><input type="text" id="meKeywords" class="me-input" placeholder="keyword1, keyword2"><div id="meValidationKeywords" class="me-validation-msg"></div></div>
-<div class="me-meta-full"><label class="me-label" for="meProducer">Producer</label><input type="text" id="meProducer" class="me-input" disabled placeholder="Producing application"></div>
-<div class="me-meta-full"><label class="me-label" for="meCreator">Creator</label><input type="text" id="meCreator" class="me-input" disabled placeholder="Creating application"></div>
-<div class="me-meta-full"><label class="me-label" for="meCreated">Created</label><input type="text" id="meCreated" class="me-input" disabled placeholder="Creation date"></div>
-<div class="me-meta-full"><label class="me-label" for="meModified">Modified</label><input type="text" id="meModified" class="me-input" disabled placeholder="Modification date"></div>
+<div><label class="me-label" for="meTitle">Title<span class="me-dirty-dot" :class="{ 'show': dirtyFields.title }"></span></label><div class="me-input-wrap"><input type="text" id="meTitle" x-model="title" @focus="pushUndo()" @input="onFieldInput('title', 'Title')" @keydown.ctrl.enter="downloadPDF()" class="me-input" :class="{ 'modified': title !== initialValues.title, 'me-input-warning': !!validations.Title }" placeholder="Document title"><button type="button" id="meAutoFillBtn" @click="autoFillFromFilename()" class="me-autofill-btn" title="Auto-fill from filename">Auto</button></div><div id="meValidationTitle" class="me-validation-msg" :class="{ 'warn': !!validations.Title }" x-text="validations.Title"></div></div>
+<div><label class="me-label" for="meAuthor">Author<span class="me-dirty-dot" :class="{ 'show': dirtyFields.author }"></span></label><input type="text" id="meAuthor" x-model="author" @focus="pushUndo()" @input="onFieldInput('author', 'Author')" @keydown.ctrl.enter="downloadPDF()" class="me-input" :class="{ 'modified': author !== initialValues.author, 'me-input-warning': !!validations.Author }" placeholder="Author name"><div id="meValidationAuthor" class="me-validation-msg" :class="{ 'warn': !!validations.Author }" x-text="validations.Author"></div></div>
+<div><label class="me-label" for="meSubject">Subject<span class="me-dirty-dot" :class="{ 'show': dirtyFields.subject }"></span></label><input type="text" id="meSubject" x-model="subject" @focus="pushUndo()" @input="onFieldInput('subject', 'Subject')" @keydown.ctrl.enter="downloadPDF()" class="me-input" :class="{ 'modified': subject !== initialValues.subject, 'me-input-warning': !!validations.Subject }" placeholder="Document subject"><div id="meValidationSubject" class="me-validation-msg" :class="{ 'warn': !!validations.Subject }" x-text="validations.Subject"></div></div>
+<div><label class="me-label" for="meKeywords">Keywords<span class="me-dirty-dot" :class="{ 'show': dirtyFields.keywords }"></span></label><input type="text" id="meKeywords" x-model="keywords" @focus="pushUndo()" @input="onFieldInput('keywords', 'Keywords')" @keydown.ctrl.enter="downloadPDF()" class="me-input" :class="{ 'modified': keywords !== initialValues.keywords, 'me-input-warning': !!validations.Keywords }" placeholder="keyword1, keyword2"><div id="meValidationKeywords" class="me-validation-msg" :class="{ 'warn': !!validations.Keywords }" x-text="validations.Keywords"></div></div>
+<div class="me-meta-full"><label class="me-label" for="meProducer">Producer</label><input type="text" id="meProducer" x-model="producer" class="me-input" disabled placeholder="Producing application"></div>
+<div class="me-meta-full"><label class="me-label" for="meCreator">Creator</label><input type="text" id="meCreator" x-model="creator" class="me-input" disabled placeholder="Creating application"></div>
+<div class="me-meta-full"><label class="me-label" for="meCreated">Created</label><input type="text" id="meCreated" x-model="createdDate" class="me-input" disabled placeholder="Creation date"></div>
+<div class="me-meta-full"><label class="me-label" for="meModified">Modified</label><input type="text" id="meModified" x-model="modifiedDate" class="me-input" disabled placeholder="Modification date"></div>
 </div>
 <div class="flex flex-wrap gap-2 mt-4">
-<div id="meStripGroup" class="me-strip-group" style="display:none">
+<div id="meStripGroup" x-show="showStripGroup" x-cloak class="me-strip-group">
   <div style="font-size:.6rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;opacity:.5;margin-bottom:6px">Stripping</div>
-  <label class="me-strip-toggle"><input type="checkbox" id="meStripProducer"> Strip Producer</label>
-  <label class="me-strip-toggle"><input type="checkbox" id="meStripCreator"> Strip Creator</label>
-  <label class="me-strip-toggle"><input type="checkbox" id="meStripAll"> <span>Strip Creator + Producer</span></label>
+  <label class="me-strip-toggle"><input type="checkbox" id="meStripProducer" x-model="stripProducer" @change="onStripItemChange()"> Strip Producer</label>
+  <label class="me-strip-toggle"><input type="checkbox" id="meStripCreator" x-model="stripCreator" @change="onStripItemChange()"> Strip Creator</label>
+  <label class="me-strip-toggle"><input type="checkbox" id="meStripAll" x-model="stripAll" @change="onStripAllChange()"> <span>Strip Creator + Producer</span></label>
 </div>
-<button type="button" id="meDownloadBtn" class="me-pri" disabled aria-label="Download PDF with updated metadata">Download Updated PDF</button>
-<button type="button" id="meShareBtn" class="me-share-btn" aria-label="Copy shareable metadata link">Share</button>
-<button type="button" id="meReportBtn" class="me-report-btn">Generate Report</button>
-<button type="button" id="meResetBtn" class="me-sec" aria-label="Clear and upload a different PDF">Clear</button>
-<button type="button" id="meExportSingleCSVBtn" class="me-sec">Export CSV</button>
-<button type="button" id="meExportSingleJSONBtn" class="me-sec">Export JSON</button>
+<button type="button" id="meDownloadBtn" class="me-pri" :disabled="!hasFile" @click="downloadPDF()" aria-label="Download PDF with updated metadata">Download Updated PDF</button>
+<button type="button" id="meShareBtn" class="me-share-btn" @click="copyShareLink()" aria-label="Copy shareable metadata link">Share</button>
+<button type="button" id="meReportBtn" class="me-report-btn" @click="generateReport()">Generate Report</button>
+<button type="button" id="meResetBtn" class="me-sec" @click="resetAll()" aria-label="Clear and upload a different PDF">Clear</button>
+<button type="button" id="meExportSingleCSVBtn" class="me-sec" @click="exportSingleCSV()">Export CSV</button>
+<button type="button" id="meExportSingleJSONBtn" class="me-sec" @click="exportSingleJSON()">Export JSON</button>
 </div>
 </div>
 <div class="me-card mt-4">
 <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2"><svg class="w-4 h-4" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> Extracted Text</h2>
-<textarea id="meTextPreview" class="me-text-preview" readonly placeholder="PDF text content will appear here..." aria-label="Extracted PDF text content" rows="6"></textarea>
+<textarea id="meTextPreview" x-model="extractedText" class="me-text-preview" readonly placeholder="PDF text content will appear here..." aria-label="Extracted PDF text content" rows="6"></textarea>
 </div>
 </div>
-<div id="meEmpty" class="me-card"><div class="me-empty">Upload a PDF file to view and edit its metadata.</div></div>
-<div id="meBatchPanel" style="display:none">
+<div id="meEmpty" x-show="mode === 'single' && !showEditor && !showLoading && !errorMsg" class="me-card"><div class="me-empty">Upload a PDF file to view and edit its metadata.</div></div>
+<div id="meBatchPanel" x-show="mode === 'batch'" x-cloak>
   <div class="me-card">
     <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
       <h2 class="text-sm font-black uppercase tracking-widest">Batch Files</h2>
       <div class="me-io-bar">
-        <button type="button" id="meExportCSVBtn" class="me-sec">Export CSV</button>
-        <button type="button" id="meExportJSONBtn" class="me-sec">Export JSON</button>
-        <button type="button" id="meImportBtn" class="me-sec">Import</button>
-        <button type="button" id="meDownloadAllBtn" class="me-pri" disabled>Download All as ZIP</button>
+        <button type="button" id="meExportCSVBtn" @click="exportBatchCSV()" class="me-sec">Export CSV</button>
+        <button type="button" id="meExportJSONBtn" @click="exportBatchJSON()" class="me-sec">Export JSON</button>
+        <button type="button" id="meImportBtn" @click="importMetadata()" class="me-sec">Import</button>
+        <button type="button" id="meDownloadAllBtn" @click="downloadAllAsZip()" class="me-pri" :disabled="batchFiles.length === 0">Download All as ZIP</button>
       </div>
     </div>
     <div class="me-batch-master mb-3">
       <div class="me-label" style="margin-bottom:6px">Master Template</div>
       <div class="me-meta-grid" style="margin-bottom:8px">
-        <div><input type="text" id="meMasterTitle" class="me-input" placeholder="Title (all files)" aria-label="Master PDF title"></div>
-        <div><input type="text" id="meMasterAuthor" class="me-input" placeholder="Author (all files)" aria-label="Master PDF author"></div>
-        <div><input type="text" id="meMasterSubject" class="me-input" placeholder="Subject (all files)" aria-label="Master PDF subject"></div>
-        <div><input type="text" id="meMasterKeywords" class="me-input" placeholder="Keywords (all files)" aria-label="Master PDF keywords"></div>
+        <div><input type="text" id="meMasterTitle" x-model="masterTitle" class="me-input" placeholder="Title (all files)" aria-label="Master PDF title"></div>
+        <div><input type="text" id="meMasterAuthor" x-model="masterAuthor" class="me-input" placeholder="Author (all files)" aria-label="Master PDF author"></div>
+        <div><input type="text" id="meMasterSubject" x-model="masterSubject" class="me-input" placeholder="Subject (all files)" aria-label="Master PDF subject"></div>
+        <div><input type="text" id="meMasterKeywords" x-model="masterKeywords" class="me-input" placeholder="Keywords (all files)" aria-label="Master PDF keywords"></div>
       </div>
-      <button type="button" id="meApplyAllBtn" class="me-sec" style="width:100%">Apply Template to All</button>
+      <button type="button" id="meApplyAllBtn" @click="applyTemplateToAll()" class="me-sec" style="width:100%">Apply Template to All</button>
     </div>
   <!-- Find & Replace -->
   <div class="me-find-bar">
-    <div class="me-label" style="margin-bottom:4px">Find & Replace in Metadata</div>
+    <div class="me-label" style="margin-bottom:4px">Find &amp; Replace in Metadata</div>
     <div class="me-find-row">
-      <input type="text" id="meFindInput" class="me-input" placeholder="Find..." aria-label="Find metadata text">
-      <input type="text" id="meReplaceInput" class="me-input" placeholder="Replace with..." aria-label="Replace metadata text">
+      <input type="text" id="meFindInput" x-model="findQuery" @keydown.enter.prevent="performFind()" class="me-input" placeholder="Find..." aria-label="Find metadata text">
+      <input type="text" id="meReplaceInput" x-model="replaceQuery" @keydown.enter.prevent="replaceAllInBatch()" class="me-input" placeholder="Replace with..." aria-label="Replace metadata text">
     </div>
     <div class="me-find-toggles">
-      <label><input type="checkbox" id="meFindCaseSensitive"> Case-sensitive</label>
-      <label><input type="checkbox" id="meFindRegex"> Regex</label>
+      <label><input type="checkbox" id="meFindCaseSensitive" x-model="findCaseSensitive"> Case-sensitive</label>
+      <label><input type="checkbox" id="meFindRegex" x-model="findUseRegex"> Regex</label>
     </div>
     <div class="me-find-actions">
-      <button type="button" id="meFindAllBtn" class="me-sec">Find All</button>
-      <button type="button" id="meReplaceAllBtn" class="me-pri">Replace All</button>
+      <button type="button" id="meFindAllBtn" @click="performFind()" class="me-sec">Find All</button>
+      <button type="button" id="meReplaceAllBtn" @click="replaceAllInBatch()" class="me-pri">Replace All</button>
     </div>
-    <div id="meFindPreview" class="me-find-preview"></div>
+    <div id="meFindPreview" class="me-find-preview" :class="{ 'show': findRan }">
+      <div x-show="findRan && findMatches.length === 0" style="opacity:.5">No matches found.</div>
+      <template x-if="findRan && findMatches.length > 0">
+        <div>
+          <div style="font-weight:800;margin-bottom:4px" x-text="'Found ' + findMatches.length + ' match' + (findMatches.length !== 1 ? 'es' : '') + ':'"></div>
+          <template x-for="(r, ri) in findMatches.slice(0, 10)" :key="ri">
+            <div class="me-find-result-item">
+              <span x-text="r.fileName"></span>
+              <span> &rarr; </span>
+              <span style="opacity:.6" x-text="r.field"></span>:
+              <template x-for="(seg, si) in r.segments" :key="si"><span :class="{ 'me-find-hl': seg.match }" x-text="seg.text"></span></template>
+            </div>
+          </template>
+          <div x-show="findMatches.length > 10" style="opacity:.5;margin-top:2px" x-text="'...and ' + (findMatches.length - 10) + ' more'"></div>
+        </div>
+      </template>
+    </div>
   </div>
   <!-- Smart Rename -->
   <div class="me-rename-bar">
     <div class="me-label" style="margin-bottom:4px">Smart Rename</div>
     <div class="me-rename-presets">
-      <button type="button" class="me-rename-preset-btn" data-pattern="{filename} - {title}">Original + Title</button>
-      <button type="button" class="me-rename-preset-btn" data-pattern="{title}">Title only</button>
-      <button type="button" class="me-rename-preset-btn" data-pattern="{author} - {title}">Author - Title</button>
-      <button type="button" class="me-rename-preset-btn" data-pattern="">Custom</button>
+      <button type="button" class="me-rename-preset-btn" :class="{ 'active': renamePattern === '{filename} - {title}' }" @click="selectRenamePreset('{filename} - {title}')">Original + Title</button>
+      <button type="button" class="me-rename-preset-btn" :class="{ 'active': renamePattern === '{title}' }" @click="selectRenamePreset('{title}')">Title only</button>
+      <button type="button" class="me-rename-preset-btn" :class="{ 'active': renamePattern === '{author} - {title}' }" @click="selectRenamePreset('{author} - {title}')">Author - Title</button>
+      <button type="button" class="me-rename-preset-btn" :class="{ 'active': renamePattern === '' }" @click="selectRenamePreset('')">Custom</button>
     </div>
     <div class="me-find-row">
-      <input type="text" id="meRenamePattern" class="me-input" placeholder="{title} - {author}" value="{filename}" aria-label="Batch filename rename pattern">
-      <button type="button" id="meApplyRenameBtn" class="me-pri">Apply Rename</button>
+      <input type="text" id="meRenamePattern" x-model="renamePattern" class="me-input" placeholder="{title} - {author}" aria-label="Batch filename rename pattern">
+      <button type="button" id="meApplyRenameBtn" @click="applyRename()" class="me-pri">Apply Rename</button>
     </div>
-    <div id="meRenamePreview" class="me-rename-preview">Enter a pattern to preview filenames.</div>
+    <div id="meRenamePreview" class="me-rename-preview">
+      <span x-show="!renamePattern">Enter a pattern to preview filenames.</span>
+      <div x-show="renamePattern && batchFiles.length === 0" style="opacity:.5">No files loaded.</div>
+      <template x-for="rp in renamePreviewRows()" :key="rp.id">
+        <div class="me-rename-item">
+          <span class="me-rename-old" x-text="rp.oldName"></span>
+          <span style="opacity:.3"> &rarr; </span>
+          <span class="me-rename-new" x-text="rp.newName"></span>
+        </div>
+      </template>
+    </div>
   </div>
-    <div id="meFileList" class="me-file-list"></div>
-    <div id="meBatchEmpty" class="me-empty" style="padding:16px">Drop PDF files to start batch editing.</div>
+    <div id="meFileList" class="me-file-list">
+      <template x-for="(f, idx) in batchFiles" :key="f.id">
+        <div class="me-file-item" :class="{ 'match-found': f.matchFound, 'match-replaced': f.matchReplaced }">
+          <div class="me-file-item-header" role="button" tabindex="0" :aria-expanded="String(f.expanded)" @click="f.expanded = !f.expanded" @keydown.enter.prevent="f.expanded = !f.expanded" @keydown.space.prevent="f.expanded = !f.expanded">
+            <span class="me-file-arrow" x-text="f.expanded ? '▼' : '▶'"></span>
+            <span class="me-file-name" :title="f.fileName" x-text="f.fileName"></span>
+            <span class="me-file-meta" x-text="fmtSize(f.size)"></span>
+            <span class="me-file-meta" x-text="f.pages === '--' ? '--' : (f.pages + ' pg')"></span>
+            <span class="me-file-status" :class="'me-file-status-' + f.status" x-text="f.status === 'loading' ? 'Loading...' : (f.status === 'error' ? 'Error' : 'Loaded')"></span>
+            <button type="button" class="me-file-dl-btn" :disabled="f.status !== 'loaded'" :aria-label="'Download ' + f.fileName" @click.stop="downloadSingleBatchFile(idx)">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            </button>
+            <button type="button" class="me-file-remove-btn" :aria-label="'Remove ' + f.fileName" @click.stop="removeBatchFile(idx)">&times;</button>
+          </div>
+          <div class="me-file-item-body" :class="{ 'show': f.expanded }">
+            <div class="me-meta-grid" style="padding:10px">
+              <div><label class="me-label">Title</label><input type="text" class="me-input me-batch-title" x-model="f.title" placeholder="Document title"></div>
+              <div><label class="me-label">Author</label><input type="text" class="me-input me-batch-author" x-model="f.author" placeholder="Author name"></div>
+              <div><label class="me-label">Subject</label><input type="text" class="me-input me-batch-subject" x-model="f.subject" placeholder="Document subject"></div>
+              <div><label class="me-label">Keywords</label><input type="text" class="me-input me-batch-keywords" x-model="f.keywords" placeholder="keyword1, keyword2"></div>
+            </div>
+          </div>
+        </div>
+      </template>
+    </div>
+    <div id="meBatchEmpty" x-show="batchFiles.length === 0" class="me-empty" style="padding:16px">Drop PDF files to start batch editing.</div>
   </div>
 </div>
 </div>
 </div>
-<div id="meLoading" class="me-card mt-4" style="display:none"><div class="me-empty" style="opacity:.5">Processing PDF...</div></div>
-<div id="meError" class="me-card mt-4" style="display:none"></div>
-</div>
+<div id="meLoading" x-show="showLoading" x-cloak class="me-card mt-4"><div class="me-empty" style="opacity:.5" x-text="loadingText">Processing PDF...</div></div>
+<div id="meError" x-show="errorMsg" x-cloak class="me-card mt-4"><div class="me-error" x-text="errorMsg"></div></div>
 
-<div id="mePageSection" class="me-card mt-4" style="display:none">
-<h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2"><svg class="w-4 h-4" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg> Pages <span class="me-page-count-text" id="mePageCount">--</span></h2>
+<div id="mePageSection" x-show="showPageSection" x-cloak class="me-card mt-4">
+<h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2"><svg class="w-4 h-4" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg> Pages <span class="me-page-count-text" id="mePageCount" x-text="pageCountLabel()">--</span></h2>
 <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px">
-<label class="me-select-all-label"><input type="checkbox" id="meSelectAllCheck"> Select All</label>
-<select id="meBatchRotate" class="me-batch-rotate" aria-label="Batch rotate selected pages"><option value="">Batch Rotate&#8230;</option><option value="90">Rotate 90&deg;</option><option value="180">Rotate 180&deg;</option><option value="270">Rotate 270&deg;</option></select>
-<span class="me-insert-label">Insert at:</span><input type="number" id="meInsertPos" class="me-insert-position" value="1" min="0" aria-label="Page position to insert blank page at">
-<button type="button" id="meInsertBtn" class="me-sec" style="font-size:.6rem;padding:.35rem .55rem">Blank</button>
+<label class="me-select-all-label"><input type="checkbox" id="meSelectAllCheck" x-model="selectAllPages" @change="onSelectAllToggle()"> Select All</label>
+<select id="meBatchRotate" x-model="batchRotateVal" @change="onBatchRotate()" class="me-batch-rotate" aria-label="Batch rotate selected pages">
+  <option value="" :selected="batchRotateVal === ''">Batch Rotate&#8230;</option>
+  <option value="90" :selected="batchRotateVal === '90'">Rotate 90&deg;</option>
+  <option value="180" :selected="batchRotateVal === '180'">Rotate 180&deg;</option>
+  <option value="270" :selected="batchRotateVal === '270'">Rotate 270&deg;</option>
+</select>
+<span class="me-insert-label">Insert at:</span><input type="number" id="meInsertPos" x-model="insertPos" class="me-insert-position" min="0" aria-label="Page position to insert blank page at">
+<button type="button" id="meInsertBtn" @click="onInsertBlank()" class="me-sec" style="font-size:.6rem;padding:.35rem .55rem">Blank</button>
 </div>
-<div id="mePageGrid" class="me-page-grid"></div>
+<div id="mePageGrid" class="me-page-grid">
+  <template x-for="pg in pagesList" :key="pageGen + '_' + pg.pageIndex">
+    <div class="me-page-card" :class="{ 'selected': pg.selected }" tabindex="0" @keydown.enter.prevent="pg.selected = !pg.selected; syncSelectAll()" @keydown.space.prevent="pg.selected = !pg.selected; syncSelectAll()">
+      <input type="checkbox" class="me-page-checkbox" x-model="pg.selected" @change="syncSelectAll()" :aria-label="'Select page ' + pg.num">
+      <canvas x-init="$nextTick(function(){ renderPageThumb(pg.num, $el) })"></canvas>
+      <span class="me-page-number" x-text="pg.num"></span>
+      <select class="me-page-rotate-select" x-model="pg.rotVal" @change="onPageRotate(pg.pageIndex, pg)" :aria-label="'Rotate page ' + pg.num">
+        <option value="" disabled :selected="pg.rotVal === ''">Rot</option>
+        <option value="90" :selected="pg.rotVal === '90'">90&deg;</option>
+        <option value="180" :selected="pg.rotVal === '180'">180&deg;</option>
+        <option value="270" :selected="pg.rotVal === '270'">270&deg;</option>
+      </select>
+    </div>
+  </template>
+</div>
 <div class="me-page-actions">
-<button type="button" id="meExtractBtn" class="me-pri" disabled>Extract Selected</button>
-<button type="button" id="meSplitBtn" class="me-pri">Split into Single Pages</button>
-<button type="button" id="meDeleteBtn" class="me-sec" disabled>Delete Selected</button>
-<button type="button" id="meResetPagesBtn" class="me-sec" style="display:none">Reset to Original</button>
+<button type="button" id="meExtractBtn" class="me-pri" :disabled="selectedPageCount() === 0" @click="onExtractSelected()">Extract Selected</button>
+<button type="button" id="meSplitBtn" class="me-pri" :disabled="pagesList.length === 0" @click="onSplitPages()">Split into Single Pages</button>
+<button type="button" id="meDeleteBtn" class="me-sec" :disabled="selectedPageCount() === 0" @click="onDeleteSelected()">Delete Selected</button>
+<button type="button" id="meResetPagesBtn" x-show="pageModCount > 0" x-cloak @click="onResetPages()" class="me-sec">Reset to Original</button>
+</div>
 </div>
 </div>
 <script nonce="{{ nonce }}">
 window.pdfMetadataEditor = function() {
+  'use strict';
 
-if(typeof pdfjsLib!=='undefined')pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-var dropzone=document.getElementById('meDropzone'),
-  fileInput=document.getElementById('meFileInput'),
-  toastEl=document.getElementById('meToast'),
-  editorEl=document.getElementById('meEditor'),
-  emptyEl=document.getElementById('meEmpty'),
-  loadingEl=document.getElementById('meLoading'),
-  errorEl=document.getElementById('meError'),
-  statsEl=document.getElementById('meStats'),
-  fileInfoEl=document.getElementById('meFileInfo'),
-  downloadBtn=document.getElementById('meDownloadBtn'),
-  resetBtn=document.getElementById('meResetBtn'),
-  meTitle=document.getElementById('meTitle'),
-  meAuthor=document.getElementById('meAuthor'),
-  meSubject=document.getElementById('meSubject'),
-  meKeywords=document.getElementById('meKeywords'),
-  meProducer=document.getElementById('meProducer'),
-  meCreator=document.getElementById('meCreator'),
-  meCreated=document.getElementById('meCreated'),
-  meModified=document.getElementById('meModified'),
-  mePages=document.getElementById('mePages'),
-  meVersion=document.getElementById('meVersion'),
-  meFileSize=document.getElementById('meFileSize'),
-  meTextPreview=document.getElementById('meTextPreview');
-
-var currentFileBytes=null;
-var currentFileName='';
-var shareBtn=document.getElementById('meShareBtn');
-var hashInfoEl=document.getElementById('meHashInfo');
-var tmplSelect=document.getElementById('meTmplSelect');
-var tmplList=document.getElementById('meTmplList');
-var tmplSaveBtn=document.getElementById('meTmplSaveBtn');
-var histList=document.getElementById('meHistList');
-var histClearBtn=document.getElementById('meHistClearBtn');
-var dirtyFields={title:false,author:false,subject:false,keywords:false};
-var initialValues={title:'',author:'',subject:'',keywords:''};
-var dirtyDots={};
-var preFilled=false;
-var pageOpsQueue=Promise.resolve();
-var mode='single';
-var batchFiles=[];
-var originalFileNames=[];
-
-// Undo/redo
-var undoStack=[];
-var undoMax=20;
-
-// Thumbnail
-var thumbWrap=document.getElementById('meThumbWrap');
-var thumbCanvas=document.getElementById('meThumbCanvas');
-var thumbLoading=document.getElementById('meThumbLoading');
-var thumbError=document.getElementById('meThumbError');
-var thumbCtx=thumbCanvas?thumbCanvas.getContext('2d'):null;
-
-// Strip toggles
-var stripProducer=document.getElementById('meStripProducer');
-var stripCreator=document.getElementById('meStripCreator');
-var stripAll=document.getElementById('meStripAll');
-
-// Progress
-var progressWrap=document.getElementById('meProgressWrap');
-var progressBar=document.getElementById('meProgressBar');
-
-// Compare & Raw
-var meCompareToggle=document.getElementById('meCompareToggle');
-var meComparePanel=document.getElementById('meComparePanel');
-var meAutoFillBtn=document.getElementById('meAutoFillBtn');
-var meValidationTitle=document.getElementById('meValidationTitle');
-var meValidationAuthor=document.getElementById('meValidationAuthor');
-var meValidationSubject=document.getElementById('meValidationSubject');
-var meValidationKeywords=document.getElementById('meValidationKeywords');
-var meQuickStats=document.getElementById('meQuickStats');
-var meWordCount=document.getElementById('meWordCount');
-var meCharCount=document.getElementById('meCharCount');
-var meFileHash=document.getElementById('meFileHash');
-var meImageCount=document.getElementById('meImageCount');
-var meReportBtn=document.getElementById('meReportBtn');
-var meRawToggle=document.getElementById('meRawToggle');
-var meRawViewer=document.getElementById('meRawViewer');
-var meRawTextarea=document.getElementById('meRawTextarea');
-var meRawCopyBtn=document.getElementById('meRawCopyBtn');
-
-// Page manipulation
-var mePageSection=document.getElementById('mePageSection');
-var mePageGrid=document.getElementById('mePageGrid');
-var mePageCount=document.getElementById('mePageCount');
-var meSelectAllCheck=document.getElementById('meSelectAllCheck');
-var meExtractBtn=document.getElementById('meExtractBtn');
-var meSplitBtn=document.getElementById('meSplitBtn');
-var meDeleteBtn=document.getElementById('meDeleteBtn');
-var meInsertBtn=document.getElementById('meInsertBtn');
-var meInsertPos=document.getElementById('meInsertPos');
-var meResetPagesBtn=document.getElementById('meResetPagesBtn');
-var meBatchRotate=document.getElementById('meBatchRotate');
-
-// Find & Replace / Rename / Import
-var findQuery='';
-var findCaseSensitive=false;
-var findUseRegex=false;
-var findResults=[];
-var renamePattern='{filename}';
-
-// Page state
-var pageOriginalBytes=null;
-var pageModCount=0;
-
-// Original values for compare
-var originalValues={title:'',author:'',subject:'',keywords:'',producer:'',creator:'',created:'',modified:''};
-
-function toast(m){toastEl.textContent=m;toastEl.classList.add('show');clearTimeout(toastEl._t);toastEl._t=setTimeout(function(){toastEl.classList.remove('show')},2200)}
-
-function formatSize(bytes){
-  if(bytes<1024)return bytes+' B';
-  if(bytes<1048576)return (bytes/1024).toFixed(1)+' KB';
-  return (bytes/1048576).toFixed(1)+' MB'
-}
-
-function getPDFVersion(bytes){
-  var s='',b=bytes.slice(0,20);
-  for(var i=0;i<b.length;i++)s+=String.fromCharCode(b[i]);
-  var m=s.match(/%PDF-(\d+\.\d+)/);
-  return m?'PDF '+m[1]:'--'
-}
-
-function escapeHtml(str){
-  if(!str)return'';
-  return String(str).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
-}
-
-function showError(msg){
-  errorEl.style.display='';
-  errorEl.innerHTML='<div class="me-error">'+msg+'</div>';
-  loadingEl.style.display='none';editorEl.style.display='none';emptyEl.style.display='none';statsEl.style.display='none';
-  hideProgress()
-}
-
-function showProgress(pct){
-  if(!progressWrap||!progressBar)return;
-  progressWrap.style.display='';
-  progressBar.style.width=pct+'%';
-  progressBar.classList.toggle('active',pct<100)
-}
-
-function hideProgress(){
-  if(!progressWrap||!progressBar)return;
-  progressWrap.style.display='none';
-  progressBar.style.width='0%';
-  progressBar.classList.remove('active')
-}
-
-function renderThumbnail(bytes){
-  if(!thumbWrap||!pdfjsLib||!thumbCtx){if(thumbWrap)thumbWrap.style.display='none';return}
-  thumbWrap.style.display='';
-  thumbCanvas.style.display='none';
-  thumbLoading.style.display='';
-  thumbError.style.display='none';
-  pdfjsLib.getDocument({data:bytes.slice(0)}).promise.then(function(pdf){
-    pdf.getPage(1).then(function(page){
-      var vp=page.getViewport({scale:0.6});
-      thumbCanvas.width=vp.width;
-      thumbCanvas.height=vp.height;
-      page.render({canvasContext:thumbCtx,viewport:vp}).promise.then(function(){
-        thumbCanvas.style.display='';
-        thumbLoading.style.display='none'
-      }).catch(function(){thumbWrap.style.display='none'})
-    }).catch(function(){thumbWrap.style.display='none'})
-  }).catch(function(){
-    thumbLoading.style.display='none';
-    thumbError.style.display=''
-  })
-}
-
-function pushUndo(){
-  undoStack.push({title:meTitle.value,author:meAuthor.value,subject:meSubject.value,keywords:meKeywords.value});
-  if(undoStack.length>undoMax)undoStack.shift()
-}
-
-function undoLast(){
-  if(undoStack.length<2)return;
-  undoStack.pop();
-  var snap=undoStack[undoStack.length-1];
-  if(!snap)return;
-  meTitle.value=snap.title;
-  meAuthor.value=snap.author;
-  meSubject.value=snap.subject;
-  meKeywords.value=snap.keywords;
-  initDirtyTracking();
-  toast('Undone')
-}
-
-function updateModifiedHighlight(){
-  [meTitle,meAuthor,meSubject,meKeywords].forEach(function(el,i){
-    el.classList.toggle('modified',el.value!==initialValues[['title','author','subject','keywords'][i]])
-  })
-}
-
-function formatDate(d){
-  if(!d||isNaN(d.getTime()))return '--';
-  return d.toISOString().replace('T',' ').replace(/\.\d+Z$/,' UTC')
-}
-
-function processFile(file){
-  if(file.type!=='application/pdf'&&!file.name.match(/\.pdf$/i)){
-    if(mode==='batch'){toast('Skipped: '+file.name+' is not a PDF');return}
-    showError('The selected file does not appear to be a valid PDF. Please select a .pdf file.');
-    return
+  if (typeof pdfjsLib !== 'undefined') {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   }
-  if(mode==='batch'){
-    if(typeof PDFLib==='undefined'){toast('PDF library still loading. Please wait.');return}
-    for(var i=0;i<batchFiles.length;i++){if(batchFiles[i].fileName===file.name){toast('Already added: '+file.name);return}}
-    var reader=new FileReader();
-    reader.onload=function(e){addBatchFile(new Uint8Array(e.target.result),file.name,file.size)};
-    reader.onerror=function(){toast('Failed to read '+file.name)};
-    reader.readAsArrayBuffer(file);
-    return
-  }
-  currentFileName=file.name;
-  fileInfoEl.textContent=file.name+' ('+formatSize(file.size)+')';
-  fileInfoEl.style.display='block';
-  loadingEl.style.display='';editorEl.style.display='none';emptyEl.style.display='none';errorEl.style.display='none';statsEl.style.display='none';
-  showProgress(10);
-  var reader=new FileReader();
-  reader.onload=async function(e){
-    try{
-      var bytes=new Uint8Array(e.target.result);
-      currentFileBytes=bytes;
-      await parsePDF(bytes)
-    }catch(ex){
-      showError(ex.message||ex)
-    }
-  };
-  reader.onerror=function(){showError('Failed to read the file. Please try again.')};
-  reader.readAsArrayBuffer(file)
-}
 
-async function parsePDF(bytes){
-  if(typeof PDFLib==='undefined'||typeof PDFLib.PDFDocument==='undefined'){
-    showError('PDF library is still loading. Please wait a moment and try again.');
-    return
-  }
-  var pdfDoc;
-  try{
-    pdfDoc=await PDFLib.PDFDocument.load(bytes,{ignoreEncryption:true});
-  }catch(e){
-    console.warn('PDF load error:',e);
-    if(e.message&&e.message.toLowerCase().indexOf('encrypted')>=0){
-      showError('This PDF is password-protected or encrypted. Please unlock the PDF first and try again.')
-    }else{
-      showError('Unable to read this PDF. The file may be corrupted or in an unsupported format.');
-    }
-    return
-  }
-  try{
-    var meta=pdfDoc.getTitle()||'';
-    meTitle.value=meta;
-    meAuthor.value=pdfDoc.getAuthor()||'';
-    meSubject.value=pdfDoc.getSubject()||'';
-    meKeywords.value=pdfDoc.getKeywords()||'';
-    initDirtyTracking();
-    meProducer.value=pdfDoc.getProducer()||'';
-    meCreator.value=pdfDoc.getCreator()||'';
-    var c=pdfDoc.getCreationDate();meCreated.value=c?formatDate(c):'';
-    var m=pdfDoc.getModificationDate();meModified.value=m?formatDate(m):'';
-    mePages.textContent=pdfDoc.getPageCount();
-    meVersion.textContent=getPDFVersion(bytes);
-    meFileSize.textContent=formatSize(bytes.length);
-    originalValues.title=meta;
-    originalValues.author=pdfDoc.getAuthor()||'';
-    originalValues.subject=pdfDoc.getSubject()||'';
-    originalValues.keywords=pdfDoc.getKeywords()||'';
-    originalValues.producer=pdfDoc.getProducer()||'';
-    originalValues.creator=pdfDoc.getCreator()||'';
-    originalValues.created=c?formatDate(c):'';
-    originalValues.modified=m?formatDate(m):'';
-    loadingEl.style.display='none';editorEl.style.display='';statsEl.style.display='';
-    downloadBtn.disabled=false;
-    hideProgress();
-    renderThumbnail(bytes);
-    initPageView(bytes);
-    computeImageCount(bytes);
-    document.getElementById('meStripGroup').style.display='';
-    extractText(bytes);
-    validateAllFields()
-  }catch(e){
-    console.warn('Post-load operation failed:',e);
-  }
-}
-
-function extractText(bytes){
-  if(typeof pdfjsLib==='undefined')return;
-  var loadingTask=pdfjsLib.getDocument({data:bytes.slice(0)});
-  loadingTask.promise.then(function(pdf){
-    var pages=[];
-    for(var i=1;i<=Math.min(pdf.numPages,10);i++){
-      pages.push(pdf.getPage(i).then(function(page){
-        return page.getTextContent().then(function(tc){
-          return tc.items.map(function(item){return item.str}).join(' ')
-        })
-      }))
-    }
-    Promise.all(pages).then(function(texts){
-      var extracted=texts.join('\n\n').trim();
-      meTextPreview.value=extracted||'(No extractable text found)';
-      updateQuickStats(bytes,extracted)
-    }).catch(function(){
-      meTextPreview.value='(Text extraction failed for this PDF)'
-    })
-  }).catch(function(){
-    meTextPreview.value='(Text extraction not available for this PDF)'
-  })
-}
-
-function setLoading(msg){
-  if(!loadingEl)return;
-  loadingEl.style.display='';editorEl.style.display='none';emptyEl.style.display='none';errorEl.style.display='none';statsEl.style.display='none';
-  var el=loadingEl.querySelector('.me-empty');
-  if(el)el.textContent=msg||'Processing PDF...';
-  showProgress(30)
-}
-
-function resetAll(){
-  currentFileBytes=null;currentFileName='';
-  meTitle.value='';meAuthor.value='';meSubject.value='';meKeywords.value='';
-  meProducer.value='';meCreator.value='';meCreated.value='';meModified.value='';
-  mePages.textContent='--';meVersion.textContent='--';meFileSize.textContent='--';
-  meTextPreview.value='';fileInfoEl.textContent='';fileInfoEl.style.display='none';fileInput.value='';
-  editorEl.style.display='none';emptyEl.style.display='';errorEl.style.display='none';loadingEl.style.display='none';statsEl.style.display='none';
-  downloadBtn.disabled=true;
-  if(thumbWrap)thumbWrap.style.display='none';
-  document.getElementById('meStripGroup').style.display='none';
-  hideProgress();
-  clearDirtyTracking();
-  originalValues={title:'',author:'',subject:'',keywords:'',producer:'',creator:'',created:'',modified:''};
-  if(mePageSection)mePageSection.style.display='none';
-  if(meQuickStats)meQuickStats.style.display='none';
-  if(meComparePanel)meComparePanel.classList.remove('show');
-  if(meCompareToggle)meCompareToggle.classList.remove('active');
-  if(meRawViewer)meRawViewer.classList.remove('show');
-  if(meRawToggle)meRawToggle.classList.remove('active');
-}
-
-async function downloadPDF(){
-  if(!currentFileBytes){toast('No PDF loaded');return}
-  try{
-    showProgress(50);
-    var pdfDoc=await PDFLib.PDFDocument.load(currentFileBytes,{ignoreEncryption:true});
-    pdfDoc.setTitle(meTitle.value||undefined);
-    pdfDoc.setAuthor(meAuthor.value||undefined);
-    pdfDoc.setSubject(meSubject.value||undefined);
-    pdfDoc.setKeywords(meKeywords.value||undefined);
-    if(stripAll&&(stripAll.checked||stripProducer.checked))pdfDoc.setProducer(undefined);
-    if(stripAll&&(stripAll.checked||stripCreator.checked))pdfDoc.setCreator(undefined);
-    var modifiedBytes=await pdfDoc.save();
-    hideProgress();
-    var blob=new Blob([modifiedBytes],{type:'application/pdf'});
-    var url=URL.createObjectURL(blob);
-    var a=document.createElement('a');
-    a.href=url;
-    a.download=currentFileName.replace(/\.pdf$/i,'')+'_updated.pdf';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(function(){URL.revokeObjectURL(url)},10000);
-    toast('PDF downloaded!');addHistory(currentFileName,currentFileBytes.length);
-  }catch(e){
-    toast('Download failed: '+(e.message||e))
-  }
-}
-
-// --- BATCH MODE FUNCTIONS ---
-async function addBatchFile(bytes,fileName,size){
-  var index=batchFiles.length;
-  batchFiles.push({bytes:bytes,fileName:fileName,originalFileName:fileName,size:size,pages:'--',status:'loading',title:'',author:'',subject:'',keywords:'',expanded:false});
-  originalFileNames.push(fileName);
-  try{
-    var pdfDoc=await PDFLib.PDFDocument.load(bytes,{ignoreEncryption:true});
-    var fi=batchFiles[index];
-    fi.pages=pdfDoc.getPageCount();
-    fi.title=pdfDoc.getTitle()||'';
-    fi.author=pdfDoc.getAuthor()||'';
-    fi.subject=pdfDoc.getSubject()||'';
-    fi.keywords=pdfDoc.getKeywords()||'';
-    fi.status='loaded'
-  }catch(e){
-    batchFiles[index].status='error'
-  }
-  renderBatchList();
-  updateBatchUI()
-}
-
-function renderBatchList(){
-  var container=document.getElementById('meFileList');
-  var html='';
-  for(var i=0;i<batchFiles.length;i++){
-    var f=batchFiles[i];
-    var sc='me-file-status-'+f.status;
-    var st=f.status==='loading'?'Loading...':(f.status==='error'?'Error':'Loaded');
-    html+='<div class="me-file-item" data-index="'+i+'">';
-    html+='<div class="me-file-item-header" role="button" tabindex="0" data-action="toggle" aria-expanded="'+(f.expanded?'true':'false')+'">';
-    html+='<span class="me-file-arrow">'+(f.expanded?'&#9660;':'&#9654;')+'</span>';
-    html+='<span class="me-file-name" title="'+escapeHtml(f.fileName)+'">'+escapeHtml(f.fileName)+'</span>';
-    html+='<span class="me-file-meta">'+formatSize(f.size)+'</span>';
-    html+='<span class="me-file-meta">'+(f.pages==='--'?'--':f.pages+' pg')+'</span>';
-    html+='<span class="me-file-status '+sc+'">'+st+'</span>';
-    html+='<button type="button" class="me-file-dl-btn" data-action="download" aria-label="Download '+escapeHtml(f.fileName)+'"'+(f.status!=='loaded'?' disabled':'')+'>';
-    html+='<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
-    html+='</button>';
-    html+='<button type="button" class="me-file-remove-btn" data-action="remove" aria-label="Remove '+escapeHtml(f.fileName)+'">&times;</button>';
-    html+='</div>';
-    html+='<div class="me-file-item-body'+(f.expanded?' show':'')+'">';
-    html+='<div class="me-meta-grid" style="padding:10px">';
-    html+='<div><label class="me-label">Title</label><input type="text" class="me-input me-batch-title" data-index="'+i+'" value="'+escapeHtml(f.title)+'" placeholder="Document title"></div>';
-    html+='<div><label class="me-label">Author</label><input type="text" class="me-input me-batch-author" data-index="'+i+'" value="'+escapeHtml(f.author)+'" placeholder="Author name"></div>';
-    html+='<div><label class="me-label">Subject</label><input type="text" class="me-input me-batch-subject" data-index="'+i+'" value="'+escapeHtml(f.subject)+'" placeholder="Document subject"></div>';
-    html+='<div><label class="me-label">Keywords</label><input type="text" class="me-input me-batch-keywords" data-index="'+i+'" value="'+escapeHtml(f.keywords)+'" placeholder="keyword1, keyword2"></div>';
-    html+='</div></div>';
-    html+='</div>'
-  }
-  container.innerHTML=html;
-  document.getElementById('meBatchEmpty').style.display=batchFiles.length===0?'':'none';
-  reFindAndHighlight()
-}
-
-function toggleFileExpand(index){
-  var item=document.querySelector('.me-file-item[data-index="'+index+'"]');
-  if(!item)return;
-  var body=item.querySelector('.me-file-item-body');
-  if(!body)return;
-  body.classList.toggle('show');
-  var arrow=item.querySelector('.me-file-arrow');
-  if(arrow)arrow.innerHTML=body.classList.contains('show')?'&#9660;':'&#9654;';
-  if(batchFiles[index])batchFiles[index].expanded=body.classList.contains('show');
-  var header=item.querySelector('[data-action="toggle"]');
-  if(header)header.setAttribute('aria-expanded',body.classList.contains('show'))
-}
-
-function removeBatchFile(index){
-  if(index<0||index>=batchFiles.length)return;
-  batchFiles.splice(index,1);
-  originalFileNames.splice(index,1);
-  renderBatchList();
-  updateBatchUI()
-}
-
-function updateBatchUI(){
-  var btn=document.getElementById('meDownloadAllBtn');
-  if(btn)btn.disabled=batchFiles.length===0;
-  var empty=document.getElementById('meBatchEmpty');
-  if(empty)empty.style.display=batchFiles.length===0?'':'none'
-}
-
-function switchMode(newMode){
-  mode=newMode;
-  document.querySelectorAll('.me-batch-toggle-btn').forEach(function(btn){
-    var on=btn.dataset.mode===newMode;
-    btn.classList.toggle('active',on);
-    btn.setAttribute('aria-pressed',on)
-  });
-  var batchPanel=document.getElementById('meBatchPanel');
-  if(newMode==='batch'){
-    editorEl.style.display='none';statsEl.style.display='none';emptyEl.style.display='none';loadingEl.style.display='none';errorEl.style.display='none';
-    batchPanel.style.display='';
-    updateBatchUI()
-  }else{
-    batchPanel.style.display='none';
-    if(currentFileBytes){editorEl.style.display='';statsEl.style.display='';emptyEl.style.display='none'}
-    else{editorEl.style.display='none';statsEl.style.display='none';emptyEl.style.display=''}
-  }
-}
-
-async function downloadSingleBatchFile(index){
-  var f=batchFiles[index];
-  if(!f||f.status!=='loaded')return;
-  try{
-    var pdfDoc=await PDFLib.PDFDocument.load(f.bytes,{ignoreEncryption:true});
-    pdfDoc.setTitle(f.title||undefined);
-    pdfDoc.setAuthor(f.author||undefined);
-    pdfDoc.setSubject(f.subject||undefined);
-    pdfDoc.setKeywords(f.keywords||undefined);
-    if(stripAll&&(stripAll.checked||stripProducer.checked))pdfDoc.setProducer(undefined);
-    if(stripAll&&(stripAll.checked||stripCreator.checked))pdfDoc.setCreator(undefined);
-    var modifiedBytes=await pdfDoc.save();
-    var blob=new Blob([modifiedBytes],{type:'application/pdf'});
-    var url=URL.createObjectURL(blob);
-    var a=document.createElement('a');
-    a.href=url;
-    a.download=f.fileName.replace(/\.pdf$/i,'')+'_updated.pdf';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(function(){URL.revokeObjectURL(url)},10000);
-    toast('Downloaded: '+f.fileName)
-  }catch(e){toast('Download failed: '+(e.message||e))}
-}
-
-async function downloadAllAsZip(){
-  if(batchFiles.length===0)return;
-  try{
-    var zip=new JSZip();
-    for(var i=0;i<batchFiles.length;i++){
-      var f=batchFiles[i];
-      if(f.status!=='loaded')continue;
-      var pdfDoc=await PDFLib.PDFDocument.load(f.bytes,{ignoreEncryption:true});
-      pdfDoc.setTitle(f.title||undefined);
-      pdfDoc.setAuthor(f.author||undefined);
-      pdfDoc.setSubject(f.subject||undefined);
-      pdfDoc.setKeywords(f.keywords||undefined);
-      if(stripAll&&(stripAll.checked||stripProducer.checked))pdfDoc.setProducer(undefined);
-      if(stripAll&&(stripAll.checked||stripCreator.checked))pdfDoc.setCreator(undefined);
-      var modifiedBytes=await pdfDoc.save();
-      var outName=f.fileName;
-      zip.file(outName,modifiedBytes)
-    }
-    var zipBlob=await zip.generateAsync({type:'blob'},function update(metadata){
-      showProgress(Math.round(metadata.percent/2)+50)
-    });
-    var url=URL.createObjectURL(zipBlob);
-    var a=document.createElement('a');
-    a.href=url;
-    a.download='pdf_metadata_batch.zip';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(function(){URL.revokeObjectURL(url)},10000);
-    toast('Batch download complete!')
-  }catch(e){toast('ZIP download failed: '+(e.message||e))}
-}
-
-function applyTemplateToAll(){
-  if(batchFiles.length===0){toast('No files to apply to');return}
-  if(!confirm('Apply template to all '+batchFiles.length+' files? This overwrites per-file metadata.'))return;
-  var mt=document.getElementById('meMasterTitle').value;
-  var ma=document.getElementById('meMasterAuthor').value;
-  var ms=document.getElementById('meMasterSubject').value;
-  var mk=document.getElementById('meMasterKeywords').value;
-  for(var i=0;i<batchFiles.length;i++){
-    batchFiles[i].title=mt;batchFiles[i].author=ma;batchFiles[i].subject=ms;batchFiles[i].keywords=mk
-  }
-  renderBatchList();
-  toast('Template applied to all files')
-}
-
-// ===== COMPARE VIEW =====
-function toggleCompare(){
-  var show=meComparePanel.classList.toggle('show');
-  meCompareToggle.classList.toggle('active',show);
-  meCompareToggle.setAttribute('aria-expanded',show);
-  if(show)renderCompare()
-}
-function renderCompare(){
-  var fields=[
-    {label:'Title',orig:originalValues.title,curr:meTitle.value},
-    {label:'Author',orig:originalValues.author,curr:meAuthor.value},
-    {label:'Subject',orig:originalValues.subject,curr:meSubject.value},
-    {label:'Keywords',orig:originalValues.keywords,curr:meKeywords.value},
-    {label:'Producer',orig:originalValues.producer,curr:meProducer.value},
-    {label:'Creator',orig:originalValues.creator,curr:meCreator.value},
-    {label:'Created',orig:originalValues.created,curr:meCreated.value},
-    {label:'Modified',orig:originalValues.modified,curr:meModified.value}
+  var BUILTIN_PRESETS = [
+    {name:'Academic Paper', title:'', author:'', subject:'Academic Research', keywords:'research, academic, paper'},
+    {name:'Business Report', title:'', author:'', subject:'Business Report', keywords:'business, report, analysis'},
+    {name:'Ebook', title:'', author:'', subject:'Ebook', keywords:'ebook, digital, publication'},
+    {name:'Invoice', title:'Invoice', author:'', subject:'Financial', keywords:'invoice, payment, billing'},
+    {name:'Legal Doc', title:'', author:'', subject:'Legal Document', keywords:'legal, contract, agreement'},
+    {name:'Press Release', title:'', author:'', subject:'Press Release', keywords:'press, release, announcement, news'}
   ];
-  var html='<table class="me-compare-table"><thead><tr><th scope="col">Field</th><th scope="col">Original</th><th scope="col">Current</th></tr></thead><tbody>';
-  for(var i=0;i<fields.length;i++){
-    var f=fields[i];
-    var changed=f.orig!==f.curr;
-    html+='<tr class="'+(changed?'me-compare-changed':'')+'"><td>'+escapeHtml(f.label)+'</td><td>'+escapeHtml(f.orig||'\u2014')+'</td><td>'+escapeHtml(f.curr||'\u2014')+'</td></tr>'
+
+  // Closure binary/PDF state kept outside Alpine Proxy
+  var currentFileBytes = null;
+  var pageOriginalBytes = null;
+  var batchBytesList = [];
+  var currentPagePdfDoc = null;
+  var pageOpsQueue = Promise.resolve();
+  var undoStack = [];
+  var undoMax = 20;
+  var nextBatchId = 1;
+  var toastTimer = null;
+
+  function formatSize(bytes){
+    if(bytes<1024)return bytes+' B';
+    if(bytes<1048576)return (bytes/1024).toFixed(1)+' KB';
+    return (bytes/1048576).toFixed(1)+' MB';
   }
-  html+='</tbody></table>';
-  meComparePanel.innerHTML=html
-}
-// ===== AUTO-FILL =====
-function autoFillFromFilename(){
-  if(!currentFileName){toast('No file loaded');return}
-  var name=currentFileName.replace(/\.pdf$/i,'');
-  var title=name;
-  var author='';
-  var m1=name.match(/^(.+?)\s*[\u2013\u2014-]\s*(.+?)\s*\((\d{4})\)$/);
-  if(m1){author=m1[1].trim();title=m1[2].trim()}
-  else{
-    var m2=name.match(/^(.+?)\s*[\u2013\u2014-]\s*(.+)$/);
-    if(m2){author=m2[1].trim();title=m2[2].trim()}
-    else{
-      var m3=name.match(/^(.+?)\s*\((\d{4})\)$/);
-      if(m3)title=m3[1].trim()
+  function getPDFVersion(bytes){
+    var s='',b=bytes.slice(0,20);
+    for(var i=0;i<b.length;i++)s+=String.fromCharCode(b[i]);
+    var m=s.match(/%PDF-(\d+\.\d+)/);
+    return m?'PDF '+m[1]:'--';
+  }
+  function escapeHtml(str){
+    if(!str)return'';
+    return String(str).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+  function formatDate(d){
+    if(!d||isNaN(d.getTime()))return '--';
+    return d.toISOString().replace('T',' ').replace(/\.\d+Z$/,' UTC');
+  }
+  function escapeRegex(str){
+    return str.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  }
+  function padNum(n){
+    return n<10?'0'+n:String(n);
+  }
+  function generateRenamedFilename(file,index,pattern){
+    var baseName=(file.originalFileName||file.fileName).replace(/\.pdf$/i,'');
+    var result=pattern
+      .replace(/\{title\}/g,file.title||'')
+      .replace(/\{author\}/g,file.author||'')
+      .replace(/\{subject\}/g,file.subject||'')
+      .replace(/\{keywords\}/g,file.keywords||'')
+      .replace(/\{filename\}/g,baseName)
+      .replace(/\{n\}/g,padNum(index+1));
+    result=result.replace(/[<>:"\/\\|?*]/g,'_');
+    return result+'.pdf';
+  }
+  function parseCSVLine(line){
+    var result=[],current='',inQuotes=false;
+    for(var i=0;i<line.length;i++){
+      var ch=line[i];
+      if(inQuotes){
+        if(ch==='"'){
+          if(i+1<line.length&&line[i+1]==='"'){current+='"';i++}
+          else{inQuotes=false}
+        }else{current+=ch}
+      }else{
+        if(ch==='"'){inQuotes=true}
+        else if(ch===','){result.push(current);current=''}
+        else{current+=ch}
+      }
     }
+    result.push(current);
+    return result;
   }
-  meTitle.value=title;
-  if(author)meAuthor.value=author;
-  pushUndo();
-  validateAllFields();
-  updateModifiedHighlight();
-  toast('Auto-filled from filename')
-}
-// ===== VALIDATION =====
-var validationFields=['Title','Author','Subject','Keywords'];
-function validateField(field){
-  var el=document.getElementById('me'+field);
-  var msgEl=document.getElementById('meValidation'+field);
-  if(!el||!msgEl)return;
-  var val=el.value;
-  var msg='';
-  if(field==='Title'){
-    if(!val.trim())msg='Title should not be empty';
-    else if(val.length>200)msg='Title exceeds 200 characters ('+val.length+')'
-  }else if(field==='Author'){
-    if(/[<>{}[\]\\\/|;:\u201c\u201d'`~!@#$%^&*=+]/.test(val))msg='Avoid special characters in author name'
-  }else if(field==='Subject'){
-    if(val.length>300)msg='Subject exceeds 300 characters ('+val.length+')'
-  }else if(field==='Keywords'){
-    var kws=val.split(',').map(function(s){return s.trim()}).filter(function(s){return s});
-    if(kws.length>10)msg='Maximum 10 keywords allowed ('+kws.length+')'
+  function loadJson(key,fallback){
+    try{var v=JSON.parse(localStorage.getItem(key));return Array.isArray(v)?v:fallback}catch(e){return fallback}
   }
-  if(msg){msgEl.textContent=msg;msgEl.className='me-validation-msg warn';el.classList.add('me-input-warning')}
-  else{msgEl.textContent='';msgEl.className='me-validation-msg';el.classList.remove('me-input-warning')}
-}
-function validateAllFields(){
-  for(var i=0;i<validationFields.length;i++)validateField(validationFields[i])
-}
-// ===== QUICK STATS =====
-function updateQuickStats(bytes,text){
-  if(!meQuickStats)return;
-  var words=text?text.split(/\s+/).filter(function(s){return s}).length:0;
-  var chars=text?text.length:0;
-  meWordCount.textContent=words;
-  meCharCount.textContent=chars;
-  computeFileHash(bytes);
-  computeImageCount(bytes);
-  meQuickStats.style.display=''
-}
-function computeFileHash(bytes){
-  if(!window.crypto||!window.crypto.subtle){meFileHash.textContent='N/A';return}
-  crypto.subtle.digest('SHA-256',bytes).then(function(hash){
-    var hex='',view=new Uint8Array(hash);
-    for(var i=0;i<view.length;i++)hex+=view[i].toString(16).padStart(2,'0');
-    meFileHash.textContent=hex.substring(0,12)+'\u2026';
-    meFileHash.title=hex
-  }).catch(function(){meFileHash.textContent='N/A'})
-}
-function computeImageCount(bytes){
-  if(typeof pdfjsLib==='undefined'){meImageCount.textContent='N/A';return}
-  var targetBytes=bytes||currentFileBytes;
-  if(!targetBytes){meImageCount.textContent='N/A';return}
-  pdfjsLib.getDocument({data:targetBytes.slice(0)}).promise.then(function(pdf){
-    var promises=[];
-    for(var i=1;i<=pdf.numPages;i++){
-      promises.push(pdf.getPage(i).then(function(page){
-        return page.getOperatorList().then(function(opList){
-          var count=0;
-          for(var j=0;j<opList.fnArray.length;j++){
-            var fn=opList.fnArray[j];
-            if(fn===pdfjsLib.OPS.paintImageXObject||fn===pdfjsLib.OPS.paintJpegXObject)count++
+  function buildHighlightSegments(rawVal,pattern){
+    var chars=Array.from(rawVal||'');
+    var disp=chars.length>50?chars.slice(0,50).join('')+'...':(rawVal||'');
+    if(!pattern)return [{text:disp,match:false}];
+    var segs=[],last=0,m;
+    var re=new RegExp(pattern.source,pattern.flags.indexOf('g')>=0?pattern.flags:(pattern.flags+'g'));
+    while((m=re.exec(disp))!==null){
+      if(m[0].length===0){re.lastIndex++;continue}
+      if(m.index>last)segs.push({text:disp.slice(last,m.index),match:false});
+      segs.push({text:m[0],match:true});
+      last=m.index+m[0].length;
+    }
+    if(last<disp.length)segs.push({text:disp.slice(last),match:false});
+    return segs.length?segs:[{text:disp,match:false}];
+  }
+
+  return {
+    toastMsg: '',
+    toastVisible: false,
+    isDragover: false,
+    mode: 'single',
+    hasFile: false,
+    showEditor: false,
+    showStats: false,
+    showLoading: false,
+    loadingText: 'Processing PDF...',
+    errorMsg: '',
+    progressPct: 0,
+    showProgressBar: false,
+
+    currentFileName: '',
+    fileInfoText: '',
+    hashInfoText: '',
+    pagesCount: '--',
+    pdfVersion: '--',
+    fileSizeText: '--',
+
+    showQuickStats: false,
+    wordCount: '--',
+    charCount: '--',
+    fileHashShort: '--',
+    fileHashFull: '',
+    imageCount: '--',
+
+    thumbStatus: 'none', // 'none' | 'loading' | 'ready' | 'error'
+
+    title: '',
+    author: '',
+    subject: '',
+    keywords: '',
+    producer: '',
+    creator: '',
+    createdDate: '',
+    modifiedDate: '',
+    extractedText: '',
+
+    initialValues: {title:'',author:'',subject:'',keywords:''},
+    dirtyFields: {title:false,author:false,subject:false,keywords:false},
+    originalValues: {title:'',author:'',subject:'',keywords:'',producer:'',creator:'',created:'',modified:''},
+    validations: {Title:'',Author:'',Subject:'',Keywords:''},
+
+    showStripGroup: false,
+    stripProducer: false,
+    stripCreator: false,
+    stripAll: false,
+
+    compareOpen: false,
+    rawOpen: false,
+    rawJsonText: '',
+
+    templates: loadJson('me_templates', []),
+    tmplSelectIdx: '',
+    history: loadJson('me_history', []),
+    customPresets: loadJson('me_presets', []),
+
+    // Batch mode state
+    batchFiles: [],
+    masterTitle: '',
+    masterAuthor: '',
+    masterSubject: '',
+    masterKeywords: '',
+    findQuery: '',
+    replaceQuery: '',
+    findCaseSensitive: false,
+    findUseRegex: false,
+    findRan: false,
+    findMatches: [],
+    renamePattern: '{filename}',
+
+    // Page section state
+    showPageSection: false,
+    pageModCount: 0,
+    pagesList: [],
+    pageGen: 0,
+    selectAllPages: false,
+    batchRotateVal: '',
+    insertPos: '1',
+
+    allPresets: function(){
+      return BUILTIN_PRESETS.map(function(p){return{name:p.name,custom:false}}).concat(
+        this.customPresets.map(function(p){return{name:p.name,custom:true}})
+      );
+    },
+    selectedPageCount: function(){
+      var cnt=0;
+      this.pagesList.forEach(function(p){if(p.selected)cnt++});
+      return cnt;
+    },
+    pageCountLabel: function(){
+      var c=this.pagesList.length;
+      return c+' page'+(c!==1?'s':'');
+    },
+    compareRows: function(){
+      var o=this.originalValues;
+      return [
+        {label:'Title',orig:o.title||'—',curr:this.title||'—',changed:(o.title||'')!==(this.title||'')},
+        {label:'Author',orig:o.author||'—',curr:this.author||'—',changed:(o.author||'')!==(this.author||'')},
+        {label:'Subject',orig:o.subject||'—',curr:this.subject||'—',changed:(o.subject||'')!==(this.subject||'')},
+        {label:'Keywords',orig:o.keywords||'—',curr:this.keywords||'—',changed:(o.keywords||'')!==(this.keywords||'')},
+        {label:'Producer',orig:o.producer||'—',curr:this.producer||'—',changed:(o.producer||'')!==(this.producer||'')},
+        {label:'Creator',orig:o.creator||'—',curr:this.creator||'—',changed:(o.creator||'')!==(this.creator||'')},
+        {label:'Created',orig:o.created||'—',curr:this.createdDate||'—',changed:(o.created||'')!==(this.createdDate||'')},
+        {label:'Modified',orig:o.modified||'—',curr:this.modifiedDate||'—',changed:(o.modified||'')!==(this.modifiedDate||'')}
+      ];
+    },
+    renamePreviewRows: function(){
+      var pat=this.renamePattern;
+      if(!pat||!this.batchFiles.length)return [];
+      return this.batchFiles.map(function(f,i){
+        return {id:f.id,oldName:f.fileName,newName:generateRenamedFilename(f,i,pat)};
+      });
+    },
+    fmtSize: function(bytes){
+      return formatSize(bytes);
+    },
+    histMeta: function(entry){
+      var parts=[];
+      if(entry.metadata&&entry.metadata.title)parts.push('"'+entry.metadata.title+'"');
+      if(entry.metadata&&entry.metadata.author)parts.push(entry.metadata.author);
+      parts.push(formatSize(entry.size||0));
+      return parts.join(' · ')||'(no metadata)';
+    },
+    histDate: function(ts){
+      try{return new Date(ts).toLocaleString()}catch(e){return ts||''}
+    },
+
+    toast: function(m){
+      var self=this;
+      self.toastMsg=m;
+      self.toastVisible=true;
+      clearTimeout(toastTimer);
+      toastTimer=setTimeout(function(){self.toastVisible=false},2200);
+    },
+    triggerDownload: function(blob,filename){
+      var url=URL.createObjectURL(blob);
+      var link=this.$refs.dlLink;
+      if(link){
+        link.href=url;
+        link.download=filename;
+        link.click();
+      }
+      setTimeout(function(){URL.revokeObjectURL(url)},10000);
+    },
+    fallbackCopy: function(text){
+      var ta=this.$refs.copyHelper;
+      if(!ta){this.toast('Copy failed');return}
+      ta.value=text;
+      ta.select();
+      try{document.execCommand('copy');this.toast('Share link copied to clipboard')}catch(e){this.toast('Copy failed - select and copy manually')}
+    },
+    showError: function(msg){
+      this.errorMsg=msg;
+      this.showLoading=false;
+      this.showEditor=false;
+      this.showStats=false;
+      this.showProgressBar=false;
+      this.progressPct=0;
+    },
+
+    switchMode: function(newMode){
+      this.mode=newMode;
+      if(newMode==='batch'){
+        this.showEditor=false;
+        this.showStats=false;
+        this.showLoading=false;
+        this.errorMsg='';
+      }else{
+        if(this.hasFile){
+          this.showEditor=true;
+          this.showStats=true;
+        }else{
+          this.showEditor=false;
+          this.showStats=false;
+        }
+      }
+    },
+
+    onDropzoneDrop: function(e){
+      this.isDragover=false;
+      var files=e.dataTransfer?e.dataTransfer.files:null;
+      if(!files)return;
+      if(this.mode==='batch'){
+        for(var i=0;i<files.length;i++){if(files[i])this.processFile(files[i])}
+      }else{
+        if(files[0])this.processFile(files[0]);
+      }
+    },
+    onFileInputChange: function(e){
+      var files=e.target.files;
+      if(!files)return;
+      if(this.mode==='batch'){
+        for(var i=0;i<files.length;i++){if(files[i])this.processFile(files[i])}
+      }else{
+        if(files[0])this.processFile(files[0]);
+      }
+    },
+
+    processFile: function(file){
+      var self=this;
+      if(file.type!=='application/pdf'&&!file.name.match(/\.pdf$/i)){
+        if(self.mode==='batch'){self.toast('Skipped: '+file.name+' is not a PDF');return}
+        self.showError('The selected file does not appear to be a valid PDF. Please select a .pdf file.');
+        return;
+      }
+      if(self.mode==='batch'){
+        if(typeof PDFLib==='undefined'){self.toast('PDF library still loading. Please wait.');return}
+        for(var i=0;i<self.batchFiles.length;i++){if(self.batchFiles[i].fileName===file.name){self.toast('Already added: '+file.name);return}}
+        var reader=new FileReader();
+        reader.onload=function(e){self.addBatchFile(new Uint8Array(e.target.result),file.name,file.size)};
+        reader.onerror=function(){self.toast('Failed to read '+file.name)};
+        reader.readAsArrayBuffer(file);
+        return;
+      }
+      self.currentFileName=file.name;
+      self.fileInfoText=file.name+' ('+formatSize(file.size)+')';
+      self.showLoading=true;
+      self.loadingText='Processing PDF...';
+      self.showEditor=false;
+      self.errorMsg='';
+      self.showStats=false;
+      self.showProgressBar=true;
+      self.progressPct=10;
+      var rdr=new FileReader();
+      rdr.onload=async function(e){
+        try{
+          var bytes=new Uint8Array(e.target.result);
+          currentFileBytes=bytes;
+          self.hasFile=true;
+          await self.parsePDF(bytes);
+        }catch(ex){
+          self.showError(ex.message||String(ex));
+        }
+      };
+      rdr.onerror=function(){self.showError('Failed to read the file. Please try again.')};
+      rdr.readAsArrayBuffer(file);
+    },
+
+    parsePDF: async function(bytes){
+      var self=this;
+      if(typeof PDFLib==='undefined'||typeof PDFLib.PDFDocument==='undefined'){
+        self.showError('PDF library is still loading. Please wait a moment and try again.');
+        return;
+      }
+      var pdfDoc;
+      try{
+        pdfDoc=await PDFLib.PDFDocument.load(bytes,{ignoreEncryption:true});
+      }catch(e){
+        console.warn('PDF load error:',e);
+        if(e.message&&e.message.toLowerCase().indexOf('encrypted')>=0){
+          self.showError('This PDF is password-protected or encrypted. Please unlock the PDF first and try again.');
+        }else{
+          self.showError('Unable to read this PDF. The file may be corrupted or in an unsupported format.');
+        }
+        return;
+      }
+      try{
+        var metaTitle=pdfDoc.getTitle()||'';
+        var metaAuthor=pdfDoc.getAuthor()||'';
+        var metaSubject=pdfDoc.getSubject()||'';
+        var metaKeywords=pdfDoc.getKeywords()||'';
+        var metaProducer=pdfDoc.getProducer()||'';
+        var metaCreator=pdfDoc.getCreator()||'';
+        var c=pdfDoc.getCreationDate();
+        var m=pdfDoc.getModificationDate();
+
+        self.title=metaTitle;
+        self.author=metaAuthor;
+        self.subject=metaSubject;
+        self.keywords=metaKeywords;
+        self.initDirtyTracking();
+        self.producer=metaProducer;
+        self.creator=metaCreator;
+        self.createdDate=c?formatDate(c):'';
+        self.modifiedDate=m?formatDate(m):'';
+        self.pagesCount=String(pdfDoc.getPageCount());
+        self.pdfVersion=getPDFVersion(bytes);
+        self.fileSizeText=formatSize(bytes.length);
+
+        self.originalValues={
+          title:metaTitle,author:metaAuthor,subject:metaSubject,keywords:metaKeywords,
+          producer:metaProducer,creator:metaCreator,
+          created:self.createdDate,modified:self.modifiedDate
+        };
+        self.showLoading=false;
+        self.showEditor=true;
+        self.showStats=true;
+        self.showProgressBar=false;
+        self.progressPct=0;
+        self.showStripGroup=true;
+
+        self.renderThumbnail(bytes);
+        self.initPageView(bytes);
+        self.computeImageCount(bytes);
+        self.extractText(bytes);
+        self.validateAllFields();
+      }catch(e){
+        console.warn('Post-load operation failed:',e);
+      }
+    },
+
+    renderThumbnail: function(bytes){
+      var self=this;
+      var canvas=self.$refs.thumbCanvas;
+      if(typeof pdfjsLib==='undefined'||!canvas){self.thumbStatus='none';return}
+      var thumbCtx=canvas.getContext('2d');
+      if(!thumbCtx){self.thumbStatus='none';return}
+      self.thumbStatus='loading';
+      pdfjsLib.getDocument({data:bytes.slice(0)}).promise.then(function(pdf){
+        pdf.getPage(1).then(function(page){
+          var vp=page.getViewport({scale:0.6});
+          canvas.width=vp.width;
+          canvas.height=vp.height;
+          page.render({canvasContext:thumbCtx,viewport:vp}).promise.then(function(){
+            self.thumbStatus='ready';
+          }).catch(function(){self.thumbStatus='none'});
+        }).catch(function(){self.thumbStatus='none'});
+      }).catch(function(){
+        self.thumbStatus='error';
+      });
+    },
+
+    extractText: function(bytes){
+      var self=this;
+      if(typeof pdfjsLib==='undefined')return;
+      pdfjsLib.getDocument({data:bytes.slice(0)}).promise.then(function(pdf){
+        var pages=[];
+        for(var i=1;i<=Math.min(pdf.numPages,10);i++){
+          pages.push(pdf.getPage(i).then(function(page){
+            return page.getTextContent().then(function(tc){
+              return tc.items.map(function(item){return item.str}).join(' ');
+            });
+          }));
+        }
+        Promise.all(pages).then(function(texts){
+          var extracted=texts.join('\n\n').trim();
+          self.extractedText=extracted||'(No extractable text found)';
+          self.updateQuickStats(bytes,extracted);
+        }).catch(function(){
+          self.extractedText='(Text extraction failed for this PDF)';
+        });
+      }).catch(function(){
+        self.extractedText='(Text extraction not available for this PDF)';
+      });
+    },
+
+    updateQuickStats: function(bytes,text){
+      var words=text?text.split(/\s+/).filter(function(s){return s}).length:0;
+      var chars=text?text.length:0;
+      this.wordCount=String(words);
+      this.charCount=String(chars);
+      this.computeFileHash(bytes);
+      this.computeImageCount(bytes);
+      this.showQuickStats=true;
+    },
+
+    computeFileHash: function(bytes){
+      var self=this;
+      if(!window.crypto||!window.crypto.subtle){self.fileHashShort='N/A';return}
+      crypto.subtle.digest('SHA-256',bytes).then(function(hash){
+        var hex='',view=new Uint8Array(hash);
+        for(var i=0;i<view.length;i++)hex+=view[i].toString(16).padStart(2,'0');
+        self.fileHashShort=hex.substring(0,12)+'…';
+        self.fileHashFull=hex;
+      }).catch(function(){self.fileHashShort='N/A'});
+    },
+
+    computeImageCount: function(bytes){
+      var self=this;
+      if(typeof pdfjsLib==='undefined'){self.imageCount='N/A';return}
+      var targetBytes=bytes||currentFileBytes;
+      if(!targetBytes){self.imageCount='N/A';return}
+      pdfjsLib.getDocument({data:targetBytes.slice(0)}).promise.then(function(pdf){
+        var promises=[];
+        for(var i=1;i<=pdf.numPages;i++){
+          promises.push(pdf.getPage(i).then(function(page){
+            return page.getOperatorList().then(function(opList){
+              var count=0;
+              for(var j=0;j<opList.fnArray.length;j++){
+                var fn=opList.fnArray[j];
+                if(fn===pdfjsLib.OPS.paintImageXObject||fn===pdfjsLib.OPS.paintJpegXObject)count++;
+              }
+              return count;
+            });
+          }));
+        }
+        Promise.all(promises).then(function(counts){
+          var total=0;
+          for(var i=0;i<counts.length;i++)total+=counts[i];
+          self.imageCount=String(total);
+        }).catch(function(){self.imageCount='N/A'});
+      }).catch(function(){self.imageCount='N/A'});
+    },
+
+    pushUndo: function(){
+      undoStack.push({title:this.title,author:this.author,subject:this.subject,keywords:this.keywords});
+      if(undoStack.length>undoMax)undoStack.shift();
+    },
+    undoLast: function(){
+      if(undoStack.length<2)return;
+      undoStack.pop();
+      var snap=undoStack[undoStack.length-1];
+      if(!snap)return;
+      this.title=snap.title;
+      this.author=snap.author;
+      this.subject=snap.subject;
+      this.keywords=snap.keywords;
+      this.initDirtyTracking();
+      this.toast('Undone');
+    },
+
+    initDirtyTracking: function(){
+      this.initialValues={title:this.title,author:this.author,subject:this.subject,keywords:this.keywords};
+      this.dirtyFields={title:false,author:false,subject:false,keywords:false};
+    },
+    clearDirtyTracking: function(){
+      this.dirtyFields={title:false,author:false,subject:false,keywords:false};
+      this.initialValues={title:'',author:'',subject:'',keywords:''};
+    },
+    onFieldInput: function(fieldKey,valName){
+      this.dirtyFields[fieldKey]=(this[fieldKey]!==this.initialValues[fieldKey]);
+      this.validateField(valName);
+      if(this.rawOpen)this.updateRawData();
+    },
+
+    validateField: function(field){
+      var val=field==='Title'?this.title:field==='Author'?this.author:field==='Subject'?this.subject:this.keywords;
+      var msg='';
+      if(field==='Title'){
+        if(!val.trim())msg='Title should not be empty';
+        else if(val.length>200)msg='Title exceeds 200 characters ('+val.length+')';
+      }else if(field==='Author'){
+        if(/[<>{}[\]\\\/|;:\u201c\u201d'`~!@#$%^&*=+]/.test(val))msg='Avoid special characters in author name';
+      }else if(field==='Subject'){
+        if(val.length>300)msg='Subject exceeds 300 characters ('+val.length+')';
+      }else if(field==='Keywords'){
+        var kws=val.split(',').map(function(s){return s.trim()}).filter(function(s){return s});
+        if(kws.length>10)msg='Maximum 10 keywords allowed ('+kws.length+')';
+      }
+      this.validations[field]=msg;
+    },
+    validateAllFields: function(){
+      ['Title','Author','Subject','Keywords'].forEach(this.validateField.bind(this));
+    },
+
+    onStripAllChange: function(){
+      if(this.stripAll){this.stripProducer=true;this.stripCreator=true}
+    },
+    onStripItemChange: function(){
+      this.stripAll=this.stripProducer&&this.stripCreator;
+    },
+
+    resetAll: function(){
+      currentFileBytes=null;
+      pageOriginalBytes=null;
+      currentPagePdfDoc=null;
+      this.hasFile=false;
+      this.currentFileName='';
+      this.fileInfoText='';
+      this.title='';this.author='';this.subject='';this.keywords='';
+      this.producer='';this.creator='';this.createdDate='';this.modifiedDate='';
+      this.pagesCount='--';this.pdfVersion='--';this.fileSizeText='--';
+      this.extractedText='';
+      if(this.$refs.fileInput)this.$refs.fileInput.value='';
+      this.showEditor=false;
+      this.errorMsg='';
+      this.showLoading=false;
+      this.showStats=false;
+      this.thumbStatus='none';
+      this.showStripGroup=false;
+      this.showProgressBar=false;
+      this.progressPct=0;
+      this.clearDirtyTracking();
+      this.originalValues={title:'',author:'',subject:'',keywords:'',producer:'',creator:'',created:'',modified:''};
+      this.validations={Title:'',Author:'',Subject:'',Keywords:''};
+      this.showPageSection=false;
+      this.pagesList=[];
+      this.showQuickStats=false;
+      this.compareOpen=false;
+      this.rawOpen=false;
+    },
+
+    downloadPDF: async function(){
+      if(!currentFileBytes){this.toast('No PDF loaded');return}
+      try{
+        this.showProgressBar=true;
+        this.progressPct=50;
+        var pdfDoc=await PDFLib.PDFDocument.load(currentFileBytes,{ignoreEncryption:true});
+        pdfDoc.setTitle(this.title||undefined);
+        pdfDoc.setAuthor(this.author||undefined);
+        pdfDoc.setSubject(this.subject||undefined);
+        pdfDoc.setKeywords(this.keywords||undefined);
+        if(this.stripAll||this.stripProducer)pdfDoc.setProducer(undefined);
+        if(this.stripAll||this.stripCreator)pdfDoc.setCreator(undefined);
+        var modifiedBytes=await pdfDoc.save();
+        this.showProgressBar=false;
+        this.progressPct=0;
+        var blob=new Blob([modifiedBytes],{type:'application/pdf'});
+        this.triggerDownload(blob,this.currentFileName.replace(/\.pdf$/i,'')+'_updated.pdf');
+        this.toast('PDF downloaded!');
+        this.addHistory(this.currentFileName,currentFileBytes.length);
+      }catch(e){
+        this.showProgressBar=false;
+        this.toast('Download failed: '+(e.message||e));
+      }
+    },
+
+    addBatchFile: async function(bytes,fileName,size){
+      var self=this;
+      var id=nextBatchId++;
+      var entry={id:id,fileName:fileName,originalFileName:fileName,size:size,pages:'--',status:'loading',title:'',author:'',subject:'',keywords:'',expanded:false,matchFound:false,matchReplaced:false};
+      batchBytesList.push({id:id,bytes:bytes});
+      self.batchFiles.push(entry);
+      try{
+        var pdfDoc=await PDFLib.PDFDocument.load(bytes,{ignoreEncryption:true});
+        for(var i=0;i<self.batchFiles.length;i++){
+          if(self.batchFiles[i].id===id){
+            self.batchFiles[i].pages=pdfDoc.getPageCount();
+            self.batchFiles[i].title=pdfDoc.getTitle()||'';
+            self.batchFiles[i].author=pdfDoc.getAuthor()||'';
+            self.batchFiles[i].subject=pdfDoc.getSubject()||'';
+            self.batchFiles[i].keywords=pdfDoc.getKeywords()||'';
+            self.batchFiles[i].status='loaded';
+            break;
           }
-          return count
-        })
-      }))
-    }
-    Promise.all(promises).then(function(counts){
-      var total=0;
-      for(var i=0;i<counts.length;i++)total+=counts[i];
-      meImageCount.textContent=total
-    }).catch(function(){meImageCount.textContent='N/A'})
-  }).catch(function(){meImageCount.textContent='N/A'})
-}
-// ===== METADATA REPORT =====
-function generateReport(){
-  if(!currentFileName){toast('No PDF loaded');return}
-  var isDirty=dirtyFields.title||dirtyFields.author||dirtyFields.subject||dirtyFields.keywords;
-  var w=window.open('','_blank');
-  w.document.write('<!DOCTYPE html><html><head><title>PDF Metadata Report</title><style>');
-  w.document.write('body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;padding:24px;max-width:800px;margin:0 auto;color:#333;font-size:14px;line-height:1.5}');
-  w.document.write('h1{font-size:22px;margin:0 0 4px;color:#111}.sub{font-size:12px;color:#666;margin-bottom:20px}');
-  w.document.write('table{width:100%;border-collapse:collapse;font-size:13px}');
-  w.document.write('th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #eee}');
-  w.document.write('th{font-weight:700;text-transform:uppercase;font-size:10px;letter-spacing:.05em;color:#888;background:#fafafa}');
-  w.document.write('.changed{background:#fff8e1}');
-  w.document.write('@media print{body{padding:16px}th{background:#f5f5f5}.noprint{display:none}}');
-  w.document.write('</style></head><body>');
-  w.document.write('<'+'h1>PDF Metadata Report<'+'/h1>');
-  var pageCountEl=document.getElementById('mePageCount');
-  w.document.write('<div class="sub"><strong>File:</strong> '+escapeHtml(currentFileName)+' &middot; <strong>Size:</strong> '+formatSize(currentFileBytes?currentFileBytes.length:0)+' &middot; <strong>Pages:</strong> '+(pageCountEl?pageCountEl.textContent:mePages.textContent)+' &middot; <strong>Version:</strong> '+meVersion.textContent+'</div>');
-  w.document.write('<table><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody>');
-  var fields=[
-    {label:'Title',val:meTitle.value},
-    {label:'Author',val:meAuthor.value},
-    {label:'Subject',val:meSubject.value},
-    {label:'Keywords',val:meKeywords.value},
-    {label:'Producer',val:meProducer.value},
-    {label:'Creator',val:meCreator.value},
-    {label:'Created',val:meCreated.value},
-    {label:'Modified',val:meModified.value}
-  ];
-  for(var i=0;i<fields.length;i++){
-    var f=fields[i];
-    w.document.write('<tr><td>'+escapeHtml(f.label)+'</td><td>'+escapeHtml(f.val||'\u2014')+'</td></tr>')
-  }
-  w.document.write('</tbody></table>');
-  w.document.write('<p style="margin-top:20px;font-size:12px;color:#999">Metadata modified: '+(isDirty?'Yes':'No')+'</p>');
-  w.document.write('<p style="font-size:10px;color:#bbb;margin-top:4px" class="noprint">Generated by StoryBrain AI &middot; PDF Metadata Editor</p>');
-  w.document.write('</body></html>');
-  w.document.close()
-}
-// ===== RAW DATA VIEWER =====
-function toggleRawViewer(){
-  if(!meRawViewer||!meRawToggle)return;
-  var show=meRawViewer.classList.toggle('show');
-  meRawToggle.classList.toggle('active',show);
-  meRawToggle.setAttribute('aria-expanded',show);
-  if(show)updateRawData()
-}
-function updateRawData(){
-  var raw={
-    fileName:currentFileName,
-    fileSize:currentFileBytes?currentFileBytes.length:0,
-    pages:mePages.textContent,
-    version:meVersion.textContent,
-    metadata:{
-      title:meTitle.value,
-      author:meAuthor.value,
-      subject:meSubject.value,
-      keywords:meKeywords.value,
-      producer:meProducer.value,
-      creator:meCreator.value,
-      created:meCreated.value,
-      modified:meModified.value
-    }
-  };
-  meRawTextarea.value=JSON.stringify(raw,null,2)
-}
-function copyRawData(){
-  if(!meRawTextarea.value){toast('No raw data to copy');return}
-  if(navigator.clipboard&&navigator.clipboard.writeText){
-    navigator.clipboard.writeText(meRawTextarea.value).then(function(){toast('Raw data copied')}).catch(function(){fallbackCopy(meRawTextarea.value)})
-  }else{fallbackCopy(meRawTextarea.value)}
-}
-// ===== PAGE MANIPULATION =====
-function initPageView(bytes){
-  if(!mePageSection||typeof pdfjsLib==='undefined')return;
-  pageOriginalBytes=bytes.slice(0);
-  pageModCount=0;
-  var lt=pdfjsLib.getDocument({data:bytes.slice(0)});
-  lt.promise.then(function(pdf){
-    var count=pdf.numPages;
-    buildPageGrid(count);
-    renderAllThumbs(pdf,count);
-    mePageSection.style.display='';
-    mePageCount.textContent=count+' page'+(count!==1?'s':'');
-    if(meResetPagesBtn)meResetPagesBtn.style.display='none'
-  }).catch(function(){mePageSection.style.display='none'})
-}
-function reinitPageView(bytes){
-  if(typeof pdfjsLib==='undefined'){toast('Page viewer not available');return}
-  pdfjsLib.getDocument({data:bytes.slice(0)}).promise.then(function(pdf){
-    var count=pdf.numPages;
-    buildPageGrid(count);
-    renderAllThumbs(pdf,count);
-    mePageCount.textContent=count+' page'+(count!==1?'s':'');
-    if(meResetPagesBtn)meResetPagesBtn.style.display=pageModCount>0?'':'none'
-  }).catch(function(){toast('Failed to refresh page view')})
-}
-function buildPageGrid(count){
-  if(!mePageGrid)return;
-  var html='';
-  for(var i=0;i<count;i++){
-    html+='<div class="me-page-card" data-index="'+i+'" tabindex="0">';
-    html+='<input type="checkbox" class="me-page-checkbox" data-index="'+i+'" aria-label="Select page '+(i+1)+'">';
-    html+='<canvas id="mePgCanv'+i+'"></canvas>';
-    html+='<span class="me-page-number">'+(i+1)+'</span>';
-    html+='<select class="me-page-rotate-select" data-index="'+i+'">';
-    html+='<option value="" disabled selected>Rot</option>';
-    html+='<option value="90">90&deg;</option>';
-    html+='<option value="180">180&deg;</option>';
-    html+='<option value="270">270&deg;</option>';
-    html+='</select>';
-    html+='</div>'
-  }
-  mePageGrid.innerHTML=html;
-  if(meSelectAllCheck)meSelectAllCheck.checked=false;
-  updatePageActions()
-}
-function renderAllThumbs(pdf,count){
-  for(var i=0;i<count;i++){
-    renderOneThumb(pdf,i+1,'mePgCanv'+i)
-  }
-}
-function renderOneThumb(pdf,pn,cid){
-  var c=document.getElementById(cid);
-  if(!c)return;
-  pdf.getPage(pn).then(function(pg){
-    var vp=pg.getViewport({scale:0.3});
-    c.width=vp.width;
-    c.height=vp.height;
-    var ctx=c.getContext('2d');
-    pg.render({canvasContext:ctx,viewport:vp}).promise.then(function(){}).catch(function(){})
-  }).catch(function(){})
-}
-function onPageCheck(idx){
-  var card=mePageGrid?mePageGrid.querySelector('.me-page-card[data-index="'+idx+'"]'):null;
-  if(card){
-    var cb=card.querySelector('.me-page-checkbox');
-    if(cb){card.classList.toggle('selected',cb.checked)}
-  }
-  updatePageActions()
-}
-function updatePageActions(){
-  var allCbs=mePageGrid?mePageGrid.querySelectorAll('.me-page-checkbox'):[];
-  var chk=mePageGrid?mePageGrid.querySelectorAll('.me-page-checkbox:checked'):[];
-  if(meExtractBtn)meExtractBtn.disabled=chk.length===0;
-  if(meDeleteBtn)meDeleteBtn.disabled=chk.length===0;
-  if(meSelectAllCheck&&allCbs.length>0)meSelectAllCheck.checked=chk.length===allCbs.length;
-  if(meSplitBtn)meSplitBtn.disabled=allCbs.length===0
-}
-function getSelectedIndices(){
-  var idxs=[];
-  if(!mePageGrid)return idxs;
-  var cbs=mePageGrid.querySelectorAll('.me-page-checkbox:checked');
-  for(var i=0;i<cbs.length;i++){
-    var ix=parseInt(cbs[i].getAttribute('data-index'),10);
-    if(!isNaN(ix))idxs.push(ix)
-  }
-  return idxs.sort(function(a,b){return a-b})
-}
-function onSelectAllToggle(){
-  if(!meSelectAllCheck||!mePageGrid)return;
-  var ch=meSelectAllCheck.checked;
-  var cbs=mePageGrid.querySelectorAll('.me-page-checkbox');
-  for(var i=0;i<cbs.length;i++){
-    cbs[i].checked=ch;
-    var cd=cbs[i].closest('.me-page-card');
-    if(cd){cd.classList.toggle('selected',ch)}
-  }
-  updatePageActions()
-}
-function onPageRotate(idx,deg){
-  pageOpsQueue=pageOpsQueue.then(function(){
-    if(!currentFileBytes||isNaN(deg)){if(mePageGrid){var sel=mePageGrid.querySelector('.me-page-rotate-select[data-index="'+idx+'"]');if(sel)sel.value=''};return}
-    if(mePageGrid){var sel=mePageGrid.querySelector('.me-page-rotate-select[data-index="'+idx+'"]');if(sel)sel.value=''}
-    return PDFLib.PDFDocument.load(currentFileBytes,{ignoreEncryption:true}).then(function(pd){
-      var pgs=pd.getPages();
-      if(idx<pgs.length){
-        var cur=pgs[idx].getRotation().angle||0;
-        pgs[idx].setRotation(PDFLib.degrees((cur+deg)%360))
-      }
-      return pd.save()
-    }).then(function(nb){
-      currentFileBytes=new Uint8Array(nb);
-      pageModCount++;
-      reinitPageView(currentFileBytes);
-      updateStatsAfterPageOp(nb);
-      toast('Page '+(idx+1)+' rotated '+deg+'\u00B0')
-    })
-  }).catch(function(e){toast('Rotate failed: '+(e.message||e))})
-}
-function onBatchRotate(){
-  if(!meBatchRotate)return;
-  var deg=parseInt(meBatchRotate.value,10);
-  if(!deg){if(meBatchRotate)meBatchRotate.value='';return}
-  meBatchRotate.value='';
-  var idxs=getSelectedIndices();
-  if(idxs.length===0){toast('Select pages to rotate');return}
-  if(!currentFileBytes)return;
-  pageOpsQueue=pageOpsQueue.then(function(){
-    return PDFLib.PDFDocument.load(currentFileBytes,{ignoreEncryption:true}).then(function(pd){
-      var pgs=pd.getPages();
-      for(var i=0;i<idxs.length;i++){
-        if(idxs[i]<pgs.length){
-          var cur=pgs[idxs[i]].getRotation().angle||0;
-          pgs[idxs[i]].setRotation(PDFLib.degrees((cur+deg)%360))
+        }
+      }catch(e){
+        for(var i=0;i<self.batchFiles.length;i++){
+          if(self.batchFiles[i].id===id){self.batchFiles[i].status='error';break}
         }
       }
-      return pd.save()
-    }).then(function(nb){
-      currentFileBytes=new Uint8Array(nb);
-      pageModCount++;
-      reinitPageView(currentFileBytes);
-      updateStatsAfterPageOp(nb);
-      toast('Rotated '+idxs.length+' page(s)')
-    })
-  }).catch(function(e){toast('Batch rotate failed: '+(e.message||e))})
-}
-function onExtractSelected(){
-  if(!currentFileBytes)return;
-  var idxs=getSelectedIndices();
-  if(idxs.length===0){toast('No pages selected');return}
-  pageOpsQueue=pageOpsQueue.then(function(){
-    return PDFLib.PDFDocument.load(currentFileBytes,{ignoreEncryption:true}).then(async function(pd){
-      var nd=await PDFLib.PDFDocument.create();
-      var cp=await nd.copyPages(pd,idxs);
-      for(var i=0;i<cp.length;i++)nd.addPage(cp[i]);
-      return nd.save()
-    }).then(function(nb){
-      downloadFileBytes(nb,'extracted_pages.pdf');
-      toast('Extracted '+idxs.length+' page(s)')
-    })
-  }).catch(function(e){toast('Extract failed: '+(e.message||e))})
-}
-function onSplitPages(){
-  if(!currentFileBytes)return;
-  pageOpsQueue=pageOpsQueue.then(function(){
-    return PDFLib.PDFDocument.load(currentFileBytes,{ignoreEncryption:true}).then(function(pd){
-      var ct=pd.getPageCount();
-      if(ct>1&&!confirm('Split '+ct+' pages into '+ct+' individual PDF files?')){return Promise.resolve()}
-      if(ct===1){
-        downloadFileBytes(currentFileBytes,'page_1.pdf');
-        toast('Only 1 page - downloaded directly');
-        return Promise.resolve()
+      self.reFindAndHighlight();
+    },
+
+    getBatchBytes: function(id){
+      for(var i=0;i<batchBytesList.length;i++){
+        if(batchBytesList[i].id===id)return batchBytesList[i].bytes;
       }
-      var zip=new JSZip();
-    var proms=[];
-    for(var i=0;i<ct;i++){
-      (function(ix){
-        proms.push(
-          PDFLib.PDFDocument.create().then(async function(nd){
-            var cp=await nd.copyPages(pd,[ix]);
-            nd.addPage(cp[0]);
-            return nd.save()
-          }).then(function(pb){
-            zip.file('page_'+(ix+1)+'.pdf',pb)
-          })
-        )
-      })(i)
-    }
-    return Promise.all(proms).then(function(){
-      return zip.generateAsync({type:'blob'})
-    })
-  }).then(function(blob){
-    if(!blob)return;
-    var url=URL.createObjectURL(blob);
-    var a=document.createElement('a');
-    a.href=url;
-    a.download='split_pages.zip';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(function(){URL.revokeObjectURL(url)},10000);
-    toast('Split download complete')
-  }).catch(function(e){toast('Split failed: '+(e.message||e))})
-}).catch(function(e){toast('Split failed: '+(e.message||e))})
-}
-function onDeleteSelected(){
-  if(!currentFileBytes)return;
-  var idxs=getSelectedIndices();
-  if(idxs.length===0){toast('No pages selected');return}
-  if(!confirm('Delete '+idxs.length+' selected page(s)? This cannot be undone.'))return;
-  pageOpsQueue=pageOpsQueue.then(function(){
-    return PDFLib.PDFDocument.load(currentFileBytes,{ignoreEncryption:true}).then(function(pd){
-      var sorted=idxs.slice().sort(function(a,b){return b-a});
-      for(var i=0;i<sorted.length;i++)pd.removePage(sorted[i]);
-      if(pd.getPageCount()===0){toast('Cannot delete all pages');return Promise.reject('empty')}
-      return pd.save()
-    }).then(function(nb){
-      if(!nb)return;
-      currentFileBytes=new Uint8Array(nb);
-      pageModCount++;
-      reinitPageView(currentFileBytes);
-      updateStatsAfterPageOp(nb);
-      toast('Deleted '+idxs.length+' page(s)')
-    })
-  }).catch(function(e){if(e!=='empty')toast('Delete failed: '+(e.message||e))})
-}
-function onInsertBlank(){
-  if(!currentFileBytes)return;
-  var pos=parseInt(meInsertPos?meInsertPos.value:'',10);
-  if(isNaN(pos)||pos<0)pos=0;
-  pageOpsQueue=pageOpsQueue.then(function(){
-    return PDFLib.PDFDocument.load(currentFileBytes,{ignoreEncryption:true}).then(function(pd){
-      var ct=pd.getPageCount();
-      var at=Math.min(pos,ct);
-      pd.addBlankPage([595.28,841.89],at);
-      return pd.save()
-    }).then(function(nb){
-      currentFileBytes=new Uint8Array(nb);
-      pageModCount++;
-      reinitPageView(currentFileBytes);
-      updateStatsAfterPageOp(nb);
-      toast('Blank page inserted at position '+(pos+1))
-    })
-  }).catch(function(e){toast('Insert failed: '+(e.message||e))})
-}
-function onResetPages(){
-  if(pageModCount===0||!pageOriginalBytes){toast('No modifications to reset');return}
-  pageOpsQueue=pageOpsQueue.then(function(){
-    currentFileBytes=pageOriginalBytes.slice(0);
-    pageModCount=0;
-    reinitPageView(currentFileBytes);
-    updateStatsAfterPageOp(currentFileBytes);
-    toast('Reset to original PDF')
-  }).catch(function(e){toast('Reset failed: '+(e.message||e))})
-}
-function updateStatsAfterPageOp(nb){
-  var el=document.getElementById('mePageCount');
-  if(el&&el.textContent){var m=el.textContent.match(/\d+/);mePages.textContent=m?m[0]:el.textContent}
-  meFileSize.textContent=formatSize(nb.length);
-  computeImageCount(new Uint8Array(nb))
-}
-function downloadFileBytes(bytes,fn){
-  var blob=new Blob([bytes],{type:'application/pdf'});
-  var url=URL.createObjectURL(blob);
-  var a=document.createElement('a');
-  a.href=url;
-  a.download=fn;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(function(){URL.revokeObjectURL(url)},10000)
-}
-// ===== FIND & REPLACE =====
-function escapeRegex(str){
-  return str.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
-}
-function performFind(){
-  var input=document.getElementById('meFindInput');
-  if(!input)return;
-  var query=input.value;
-  var caseSensitive=document.getElementById('meFindCaseSensitive').checked;
-  var useRegex=document.getElementById('meFindRegex').checked;
-  findQuery=query;
-  findCaseSensitive=caseSensitive;
-  findUseRegex=useRegex;
-  if(!query){
-    var pv=document.getElementById('meFindPreview');
-    pv.className='me-find-preview';
-    pv.innerHTML='';
-    clearFindHighlights();
-    return
-  }
-  var flags='g'+(caseSensitive?'':'i');
-  var pattern;
-  try{
-    pattern=useRegex?new RegExp(query,flags):new RegExp(escapeRegex(query),flags)
-  }catch(e){
-    toast('Invalid regex: '+e.message);
-    return
-  }
-  var results=[];
-  var fields=['title','author','subject','keywords'];
-  for(var i=0;i<batchFiles.length;i++){
-    for(var fi=0;fi<fields.length;fi++){
-      var val=batchFiles[i][fields[fi]]||'';
-      pattern.lastIndex=0;
-      if(pattern.test(val)){
-        results.push({index:i,field:fields[fi],fileName:batchFiles[i].fileName,value:val})
+      return null;
+    },
+
+    removeBatchFile: function(idx){
+      if(idx<0||idx>=this.batchFiles.length)return;
+      var removed=this.batchFiles.splice(idx,1)[0];
+      if(removed){
+        batchBytesList=batchBytesList.filter(function(b){return b.id!==removed.id});
       }
-    }
-  }
-  findResults=results;
-  renderFindPreview(results,pattern,query);
-  highlightFindMatches(results)
-}
-function renderFindPreview(results,pattern,rawQuery){
-  var preview=document.getElementById('meFindPreview');
-  if(results.length===0){
-    preview.className='me-find-preview show';
-    preview.innerHTML='<div style="opacity:.5">No matches found.</div>';
-    return
-  }
-  var html='<div style="font-weight:800;margin-bottom:4px">Found '+results.length+' match'+(results.length!==1?'es':'')+':</div>';
-  var shown=0;
-  for(var i=0;i<results.length&&shown<10;i++){
-    var r=results[i];
-    var dispVal=Array.from(r.value).length>50?Array.from(r.value).slice(0,50).join('')+'...':r.value;
-    dispVal=escapeHtml(dispVal);
-    var hl=dispVal.replace(pattern,function(m){return'<span class="me-find-hl">'+escapeHtml(m)+'</span>'});
-    html+='<div class="me-find-result-item">'+escapeHtml(r.fileName)+' &rarr; <span style="opacity:.6">'+r.field+'</span>: '+hl+'</div>';
-    shown++
-  }
-  if(results.length>10)html+='<div style="opacity:.5;margin-top:2px">...and '+(results.length-10)+' more</div>';
-  preview.className='me-find-preview show';
-  preview.innerHTML=html
-}
-function clearFindHighlights(){
-  document.querySelectorAll('.me-file-item.match-found').forEach(function(el){el.classList.remove('match-found')});
-  document.querySelectorAll('.me-file-item.match-replaced').forEach(function(el){el.classList.remove('match-replaced')})
-}
-function highlightFindMatches(results){
-  clearFindHighlights();
-  var seen={};
-  for(var i=0;i<results.length;i++){
-    var key=results[i].index;
-    if(!seen[key]){
-      seen[key]=true;
-      var item=document.querySelector('.me-file-item[data-index="'+key+'"]');
-      if(item)item.classList.add('match-found')
-    }
-  }
-}
-function replaceAllInBatch(){
-  var query=document.getElementById('meFindInput').value;
-  var replacement=document.getElementById('meReplaceInput').value;
-  var caseSensitive=document.getElementById('meFindCaseSensitive').checked;
-  var useRegex=document.getElementById('meFindRegex').checked;
-  if(!query){toast('Enter a find query');return}
-  var flags='g'+(caseSensitive?'':'i');
-  var pattern;
-  try{
-    pattern=useRegex?new RegExp(query,flags):new RegExp(escapeRegex(query),flags)
-  }catch(e){
-    toast('Invalid regex: '+e.message);
-    return
-  }
-  var hasResults=false;
-  for(var si=0;si<batchFiles.length;si++){
-    for(var sf=0;sf<4;sf++){
-      var fld=['title','author','subject','keywords'][sf];
-      var v=batchFiles[si][fld]||'';
-      if(v.match(pattern)){hasResults=true;break}
-    }
-    if(hasResults)break
-  }
-  if(!hasResults){toast('No matches found');return}
-  if(!confirm('Replace all matches in '+batchFiles.length+' file(s)? This cannot be undone.'))return;
-  var count=0;
-  var replacedIndices={};
-  var fields=['title','author','subject','keywords'];
-  for(var i=0;i<batchFiles.length;i++){
-    for(var fi=0;fi<fields.length;fi++){
-      var val=batchFiles[i][fields[fi]]||'';
-      var escReplacement=useRegex?replacement:replacement.replace(/\$/g,'$$$$');
-      var newVal=val.replace(pattern,escReplacement);
-      if(newVal!==val){
-        batchFiles[i][fields[fi]]=newVal;
-        count++;
-        replacedIndices[i]=true
+      this.reFindAndHighlight();
+    },
+
+    downloadSingleBatchFile: async function(idx){
+      var f=this.batchFiles[idx];
+      if(!f||f.status!=='loaded')return;
+      var bytes=this.getBatchBytes(f.id);
+      if(!bytes)return;
+      try{
+        var pdfDoc=await PDFLib.PDFDocument.load(bytes,{ignoreEncryption:true});
+        pdfDoc.setTitle(f.title||undefined);
+        pdfDoc.setAuthor(f.author||undefined);
+        pdfDoc.setSubject(f.subject||undefined);
+        pdfDoc.setKeywords(f.keywords||undefined);
+        if(this.stripAll||this.stripProducer)pdfDoc.setProducer(undefined);
+        if(this.stripAll||this.stripCreator)pdfDoc.setCreator(undefined);
+        var modifiedBytes=await pdfDoc.save();
+        var blob=new Blob([modifiedBytes],{type:'application/pdf'});
+        this.triggerDownload(blob,f.fileName.replace(/\.pdf$/i,'')+'_updated.pdf');
+        this.toast('Downloaded: '+f.fileName);
+      }catch(e){this.toast('Download failed: '+(e.message||e))}
+    },
+
+    downloadAllAsZip: async function(){
+      var self=this;
+      if(self.batchFiles.length===0)return;
+      try{
+        var zip=new JSZip();
+        for(var i=0;i<self.batchFiles.length;i++){
+          var f=self.batchFiles[i];
+          if(f.status!=='loaded')continue;
+          var bytes=self.getBatchBytes(f.id);
+          if(!bytes)continue;
+          var pdfDoc=await PDFLib.PDFDocument.load(bytes,{ignoreEncryption:true});
+          pdfDoc.setTitle(f.title||undefined);
+          pdfDoc.setAuthor(f.author||undefined);
+          pdfDoc.setSubject(f.subject||undefined);
+          pdfDoc.setKeywords(f.keywords||undefined);
+          if(self.stripAll||self.stripProducer)pdfDoc.setProducer(undefined);
+          if(self.stripAll||self.stripCreator)pdfDoc.setCreator(undefined);
+          var modifiedBytes=await pdfDoc.save();
+          zip.file(f.fileName,modifiedBytes);
+        }
+        var zipBlob=await zip.generateAsync({type:'blob'},function(metadata){
+          self.showProgressBar=true;
+          self.progressPct=Math.round(metadata.percent/2)+50;
+        });
+        self.showProgressBar=false;self.progressPct=0;
+        self.triggerDownload(zipBlob,'pdf_metadata_batch.zip');
+        self.toast('Batch download complete!');
+      }catch(e){
+        self.showProgressBar=false;
+        self.toast('ZIP download failed: '+(e.message||e));
       }
-    }
-  }
-  clearFindHighlights();
-  performFind();
-  for(var idx in replacedIndices){
-    if(replacedIndices.hasOwnProperty(idx)){
-      var item=document.querySelector('.me-file-item[data-index="'+idx+'"]');
-      if(item)item.classList.add('match-replaced')
-    }
-  }
-  document.querySelectorAll('.me-batch-title,.me-batch-author,.me-batch-subject,.me-batch-keywords').forEach(function(el){
-    var idx=parseInt(el.dataset.index,10);
-    if(!isNaN(idx)&&batchFiles[idx]){
-      var cls=el.className;
-      if(cls.indexOf('me-batch-title')>=0)el.value=batchFiles[idx].title;
-      else if(cls.indexOf('me-batch-author')>=0)el.value=batchFiles[idx].author;
-      else if(cls.indexOf('me-batch-subject')>=0)el.value=batchFiles[idx].subject;
-      else if(cls.indexOf('me-batch-keywords')>=0)el.value=batchFiles[idx].keywords
-    }
-  });
-  toast('Replaced '+count+' field'+(count!==1?'s':''))
-}
-// ===== SMART RENAME =====
-function padNum(n){
-  return n<10?'0'+n:String(n)
-}
-function generateRenamedFilename(file,index,pattern){
-  var baseName=(file.originalFileName||file.fileName).replace(/\.pdf$/i,'');
-  var result=pattern
-    .replace(/\{title\}/g,file.title||'')
-    .replace(/\{author\}/g,file.author||'')
-    .replace(/\{subject\}/g,file.subject||'')
-    .replace(/\{keywords\}/g,file.keywords||'')
-    .replace(/\{filename\}/g,baseName)
-    .replace(/\{n\}/g,padNum(index+1));
-  result=result.replace(/[<>:"\/\\|?*]/g,'_');
-  return result+'.pdf'
-}
-function updateRenamePreview(){
-  var pattern=document.getElementById('meRenamePattern').value;
-  renamePattern=pattern;
-  var preview=document.getElementById('meRenamePreview');
-  if(!pattern||batchFiles.length===0){
-    preview.innerHTML=!pattern?'Enter a pattern to preview filenames.':'<div style="opacity:.5">No files loaded.</div>';
-    return
-  }
-  var html='';
-  for(var i=0;i<batchFiles.length;i++){
-    var newName=generateRenamedFilename(batchFiles[i],i,pattern);
-    html+='<div class="me-rename-item"><span class="me-rename-old">'+escapeHtml(batchFiles[i].fileName)+'</span><span style="opacity:.3"> &rarr; </span><span class="me-rename-new">'+escapeHtml(newName)+'</span></div>'
-  }
-  preview.innerHTML=html
-}
-function applyRename(){
-  var pattern=document.getElementById('meRenamePattern').value;
-  if(!pattern){toast('Enter a rename pattern');return}
-  if(batchFiles.length===0){toast('No files to rename');return}
-  for(var i=0;i<batchFiles.length;i++){
-    batchFiles[i].fileName=generateRenamedFilename(batchFiles[i],i,pattern)
-  }
-  renderBatchList();
-  updateRenamePreview();
-  updateBatchUI();
-  reFindAndHighlight();
-  toast('Files renamed')
-}
-// ===== IMPORT/EXPORT =====
-function downloadTextFile(content,filename,mimeType){
-  var blob=new Blob([content],{type:mimeType});
-  var url=URL.createObjectURL(blob);
-  var a=document.createElement('a');
-  a.href=url;
-  a.download=filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(function(){URL.revokeObjectURL(url)},10000)
-}
-function exportBatchCSV(){
-  if(batchFiles.length===0){toast('No files to export');return}
-  var rows=[['filename','title','author','subject','keywords']];
-  for(var i=0;i<batchFiles.length;i++){
-    var f=batchFiles[i];
-    rows.push([f.fileName,f.title||'',f.author||'',f.subject||'',f.keywords||''])
-  }
-  var csv=rows.map(function(row){
-    return row.map(function(cell){return'"'+String(cell).replace(/"/g,'""')+'"'}).join(',')
-  }).join('\n');
-  downloadTextFile(csv,'metadata_export.csv','text/csv');
-  toast('CSV exported')
-}
-function exportBatchJSON(){
-  if(batchFiles.length===0){toast('No files to export');return}
-  var data=[];
-  for(var i=0;i<batchFiles.length;i++){
-    var f=batchFiles[i];
-    data.push({filename:f.fileName,title:f.title||'',author:f.author||'',subject:f.subject||'',keywords:f.keywords||''})
-  }
-  downloadTextFile(JSON.stringify(data,null,2),'metadata_export.json','application/json');
-  toast('JSON exported')
-}
-function exportSingleCSV(){
-  var csv='"filename","title","author","subject","keywords"\n';
-  csv+='"'+((currentFileName||'untitled').replace(/"/g,'""'))+'",';
-  csv+='"'+((meTitle.value||'').replace(/"/g,'""'))+'",';
-  csv+='"'+((meAuthor.value||'').replace(/"/g,'""'))+'",';
-  csv+='"'+((meSubject.value||'').replace(/"/g,'""'))+'",';
-  csv+='"'+((meKeywords.value||'').replace(/"/g,'""'))+'"';
-  downloadTextFile(csv,'metadata_export.csv','text/csv');
-  toast('CSV exported')
-}
-function exportSingleJSON(){
-  var data={filename:currentFileName||'untitled',title:meTitle.value||'',author:meAuthor.value||'',subject:meSubject.value||'',keywords:meKeywords.value||''};
-  downloadTextFile(JSON.stringify(data,null,2),'metadata_export.json','application/json');
-  toast('JSON exported')
-}
-function importMetadata(){
-  var input=document.createElement('input');
-  input.type='file';
-  input.accept='.csv,.json';
-  input.addEventListener('change',function(){
-    if(!this.files[0])return;
-    var file=this.files[0];
-    var reader=new FileReader();
-    reader.onload=function(e){
-      var text=e.target.result;
-      if(file.name.match(/\.json$/i)){parseJSONImport(text)}
-      else{parseCSVImport(text)}
-    };
-    reader.readAsText(file)
-  });
-  input.click()
-}
-function parseJSONImport(text){
-  try{
-    var data=JSON.parse(text);
-    if(!Array.isArray(data)){toast('JSON must be an array of objects');return}
-    if(batchFiles.length===0){toast('No batch files loaded. Add files first.');return}
-    var count=0;
-    for(var i=0;i<data.length&&i<batchFiles.length;i++){
-      if(data[i]){
-        batchFiles[i].title=data[i].title||'';
-        batchFiles[i].author=data[i].author||'';
-        batchFiles[i].subject=data[i].subject||'';
-        batchFiles[i].keywords=data[i].keywords||'';
-        count++
+    },
+
+    applyTemplateToAll: function(){
+      if(this.batchFiles.length===0){this.toast('No files to apply to');return}
+      if(!confirm('Apply template to all '+this.batchFiles.length+' files? This overwrites per-file metadata.'))return;
+      var mt=this.masterTitle,ma=this.masterAuthor,ms=this.masterSubject,mk=this.masterKeywords;
+      for(var i=0;i<this.batchFiles.length;i++){
+        this.batchFiles[i].title=mt;
+        this.batchFiles[i].author=ma;
+        this.batchFiles[i].subject=ms;
+        this.batchFiles[i].keywords=mk;
       }
-    }
-    renderBatchList();
-    toast('Imported metadata for '+count+' file(s)')
-  }catch(e){
-    toast('Invalid JSON: '+e.message)
-  }
-}
-function parseCSVImport(text){
-  var lines=text.replace(/\r\n?/g,'\n').split('\n');
-  if(lines.length<2){toast('CSV must have a header row');return}
-  var headers=parseCSVLine(lines[0]);
-  var fnIdx=headers.indexOf('filename');
-  var titleIdx=headers.indexOf('title');
-  var authorIdx=headers.indexOf('author');
-  var subjectIdx=headers.indexOf('subject');
-  var keywordsIdx=headers.indexOf('keywords');
-  if(batchFiles.length===0){toast('No batch files loaded. Add files first.');return}
-  var count=0;
-  for(var i=1;i<lines.length;i++){
-    var line=lines[i].trim();
-    if(!line)continue;
-    var values=parseCSVLine(line);
-    if(count>=batchFiles.length)break;
-    var matched=false;
-    if(fnIdx>=0&&values[fnIdx]){
-      for(var j=0;j<batchFiles.length;j++){
-        if(batchFiles[j].fileName===values[fnIdx]||batchFiles[j].originalFileName===values[fnIdx]){
-          if(titleIdx>=0)batchFiles[j].title=values[titleIdx]||'';
-          if(authorIdx>=0)batchFiles[j].author=values[authorIdx]||'';
-          if(subjectIdx>=0)batchFiles[j].subject=values[subjectIdx]||'';
-          if(keywordsIdx>=0)batchFiles[j].keywords=values[keywordsIdx]||'';
-          count++;matched=true;
-          break
+      this.toast('Template applied to all files');
+    },
+
+    toggleCompare: function(){
+      this.compareOpen=!this.compareOpen;
+    },
+
+    toggleRawViewer: function(){
+      this.rawOpen=!this.rawOpen;
+      if(this.rawOpen)this.updateRawData();
+    },
+    updateRawData: function(){
+      var raw={
+        fileName:this.currentFileName,
+        fileSize:currentFileBytes?currentFileBytes.length:0,
+        pages:this.pagesCount,
+        version:this.pdfVersion,
+        metadata:{
+          title:this.title,author:this.author,subject:this.subject,keywords:this.keywords,
+          producer:this.producer,creator:this.creator,created:this.createdDate,modified:this.modifiedDate
+        }
+      };
+      this.rawJsonText=JSON.stringify(raw,null,2);
+    },
+    copyRawData: function(){
+      var self=this;
+      if(!self.rawJsonText){self.toast('No raw data to copy');return}
+      if(navigator.clipboard&&navigator.clipboard.writeText){
+        navigator.clipboard.writeText(self.rawJsonText).then(function(){self.toast('Raw data copied')}).catch(function(){self.fallbackCopy(self.rawJsonText)});
+      }else{self.fallbackCopy(self.rawJsonText)}
+    },
+
+    autoFillFromFilename: function(){
+      if(!this.currentFileName){this.toast('No file loaded');return}
+      var name=this.currentFileName.replace(/\.pdf$/i,'');
+      var title=name,author='';
+      var m1=name.match(/^(.+?)\s*[\u2013\u2014-]\s*(.+?)\s*\((\d{4})\)$/);
+      if(m1){author=m1[1].trim();title=m1[2].trim()}
+      else{
+        var m2=name.match(/^(.+?)\s*[\u2013\u2014-]\s*(.+)$/);
+        if(m2){author=m2[1].trim();title=m2[2].trim()}
+        else{
+          var m3=name.match(/^(.+?)\s*\((\d{4})\)$/);
+          if(m3)title=m3[1].trim();
         }
       }
-    }
-    if(!matched&&count<batchFiles.length){
-      if(titleIdx>=0)batchFiles[count].title=values[titleIdx]||'';
-      if(authorIdx>=0)batchFiles[count].author=values[authorIdx]||'';
-      if(subjectIdx>=0)batchFiles[count].subject=values[subjectIdx]||'';
-      if(keywordsIdx>=0)batchFiles[count].keywords=values[keywordsIdx]||'';
-      count++
-    }
-  }
-  renderBatchList();
-  toast('Imported metadata for '+count+' file(s)')
-}
-function parseCSVLine(line){
-  var result=[];
-  var current='';
-  var inQuotes=false;
-  for(var i=0;i<line.length;i++){
-    var ch=line[i];
-    if(inQuotes){
-      if(ch==='"'){
-        if(i+1<line.length&&line[i+1]==='"'){current+='"';i++}
-        else{inQuotes=false}
-      }else{current+=ch}
-    }else{
-      if(ch==='"'){inQuotes=true}
-      else if(ch===','){result.push(current);current=''}
-      else{current+=ch}
-    }
-  }
-  result.push(current);
-  return result
-}
-function reFindAndHighlight(){
-  if(findQuery){
-    var itemCount=document.querySelectorAll('.me-file-item').length;
-    if(itemCount>0){
-      var flags='g'+(findCaseSensitive?'':'i');
+      this.title=title;
+      if(author)this.author=author;
+      this.pushUndo();
+      this.validateAllFields();
+      this.dirtyFields.title=(this.title!==this.initialValues.title);
+      this.dirtyFields.author=(this.author!==this.initialValues.author);
+      this.toast('Auto-filled from filename');
+    },
+
+    generateReport: function(){
+      if(!this.currentFileName){this.toast('No PDF loaded');return}
+      var isDirty=this.dirtyFields.title||this.dirtyFields.author||this.dirtyFields.subject||this.dirtyFields.keywords;
+      var w=window.open('','_blank');
+      if(!w)return;
+      w.document.write('<!DOCTYPE html><html><head><title>PDF Metadata Report</title><style>');
+      w.document.write('body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;padding:24px;max-width:800px;margin:0 auto;color:#333;font-size:14px;line-height:1.5}');
+      w.document.write('h1{font-size:22px;margin:0 0 4px;color:#111}.sub{font-size:12px;color:#666;margin-bottom:20px}');
+      w.document.write('table{width:100%;border-collapse:collapse;font-size:13px}');
+      w.document.write('th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #eee}');
+      w.document.write('th{font-weight:700;text-transform:uppercase;font-size:10px;letter-spacing:.05em;color:#888;background:#fafafa}');
+      w.document.write('@media print{body{padding:16px}th{background:#f5f5f5}.noprint{display:none}}');
+      w.document.write('</style></head><body>');
+      w.document.write('<'+'h1>PDF Metadata Report<'+'/h1>');
+      var pgText=this.showPageSection?this.pageCountLabel():this.pagesCount;
+      w.document.write('<div class="sub"><strong>File:</strong> '+escapeHtml(this.currentFileName)+' &middot; <strong>Size:</strong> '+formatSize(currentFileBytes?currentFileBytes.length:0)+' &middot; <strong>Pages:</strong> '+escapeHtml(pgText)+' &middot; <strong>Version:</strong> '+escapeHtml(this.pdfVersion)+'</div>');
+      w.document.write('<table><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody>');
+      var fields=[
+        {label:'Title',val:this.title},{label:'Author',val:this.author},
+        {label:'Subject',val:this.subject},{label:'Keywords',val:this.keywords},
+        {label:'Producer',val:this.producer},{label:'Creator',val:this.creator},
+        {label:'Created',val:this.createdDate},{label:'Modified',val:this.modifiedDate}
+      ];
+      for(var i=0;i<fields.length;i++){
+        w.document.write('<tr><td>'+escapeHtml(fields[i].label)+'</td><td>'+escapeHtml(fields[i].val||'—')+'</td></tr>');
+      }
+      w.document.write('</tbody></table>');
+      w.document.write('<p style="margin-top:20px;font-size:12px;color:#999">Metadata modified: '+(isDirty?'Yes':'No')+'</p>');
+      w.document.write('<p style="font-size:10px;color:#bbb;margin-top:4px" class="noprint">Generated by StoryBrain AI &middot; PDF Metadata Editor</p>');
+      w.document.write('</body></html>');
+      w.document.close();
+    },
+
+    // ===== PAGE MANIPULATION =====
+    initPageView: function(bytes){
+      var self=this;
+      if(typeof pdfjsLib==='undefined')return;
+      pageOriginalBytes=bytes.slice(0);
+      self.pageModCount=0;
+      pdfjsLib.getDocument({data:bytes.slice(0)}).promise.then(function(pdf){
+        currentPagePdfDoc=pdf;
+        self.buildPagesList(pdf.numPages);
+        self.showPageSection=true;
+      }).catch(function(){self.showPageSection=false});
+    },
+    reinitPageView: function(bytes){
+      var self=this;
+      if(typeof pdfjsLib==='undefined'){self.toast('Page viewer not available');return}
+      pdfjsLib.getDocument({data:bytes.slice(0)}).promise.then(function(pdf){
+        currentPagePdfDoc=pdf;
+        self.buildPagesList(pdf.numPages);
+      }).catch(function(){self.toast('Failed to refresh page view')});
+    },
+    buildPagesList: function(count){
+      var list=[];
+      for(var i=0;i<count;i++){
+        list.push({pageIndex:i,num:i+1,selected:false,rotVal:''});
+      }
+      this.pagesList=list;
+      this.selectAllPages=false;
+      this.pageGen++;
+    },
+    renderPageThumb: function(pn,canvas){
+      if(!currentPagePdfDoc||!canvas)return;
+      currentPagePdfDoc.getPage(pn).then(function(pg){
+        var vp=pg.getViewport({scale:0.3});
+        canvas.width=vp.width;
+        canvas.height=vp.height;
+        pg.render({canvasContext:canvas.getContext('2d'),viewport:vp}).promise.catch(function(){});
+      }).catch(function(){});
+    },
+    syncSelectAll: function(){
+      var all=this.pagesList.length>0&&this.pagesList.every(function(p){return p.selected});
+      this.selectAllPages=all;
+    },
+    onSelectAllToggle: function(){
+      var ch=this.selectAllPages;
+      this.pagesList.forEach(function(p){p.selected=ch});
+    },
+    getSelectedIndices: function(){
+      var idxs=[];
+      this.pagesList.forEach(function(p){if(p.selected)idxs.push(p.pageIndex)});
+      return idxs;
+    },
+    updateStatsAfterPageOp: function(nb,newCount){
+      if(typeof newCount==='number')this.pagesCount=String(newCount);
+      this.fileSizeText=formatSize(nb.length);
+      this.computeImageCount(new Uint8Array(nb));
+    },
+    onPageRotate: function(idx,pgObj){
+      var self=this;
+      var deg=parseInt(pgObj.rotVal,10);
+      pgObj.rotVal='';
+      if(!currentFileBytes||isNaN(deg))return;
+      pageOpsQueue=pageOpsQueue.then(function(){
+        return PDFLib.PDFDocument.load(currentFileBytes,{ignoreEncryption:true}).then(function(pd){
+          var pgs=pd.getPages();
+          if(idx<pgs.length){
+            var cur=pgs[idx].getRotation().angle||0;
+            pgs[idx].setRotation(PDFLib.degrees((cur+deg)%360));
+          }
+          return pd.save();
+        }).then(function(nb){
+          currentFileBytes=new Uint8Array(nb);
+          self.pageModCount++;
+          self.reinitPageView(currentFileBytes);
+          self.updateStatsAfterPageOp(nb);
+          self.toast('Page '+(idx+1)+' rotated '+deg+'°');
+        });
+      }).catch(function(e){self.toast('Rotate failed: '+(e.message||e))});
+    },
+    onBatchRotate: function(){
+      var self=this;
+      var deg=parseInt(self.batchRotateVal,10);
+      self.batchRotateVal='';
+      if(!deg)return;
+      var idxs=self.getSelectedIndices();
+      if(idxs.length===0){self.toast('Select pages to rotate');return}
+      if(!currentFileBytes)return;
+      pageOpsQueue=pageOpsQueue.then(function(){
+        return PDFLib.PDFDocument.load(currentFileBytes,{ignoreEncryption:true}).then(function(pd){
+          var pgs=pd.getPages();
+          for(var i=0;i<idxs.length;i++){
+            if(idxs[i]<pgs.length){
+              var cur=pgs[idxs[i]].getRotation().angle||0;
+              pgs[idxs[i]].setRotation(PDFLib.degrees((cur+deg)%360));
+            }
+          }
+          return pd.save();
+        }).then(function(nb){
+          currentFileBytes=new Uint8Array(nb);
+          self.pageModCount++;
+          self.reinitPageView(currentFileBytes);
+          self.updateStatsAfterPageOp(nb);
+          self.toast('Rotated '+idxs.length+' page(s)');
+        });
+      }).catch(function(e){self.toast('Batch rotate failed: '+(e.message||e))});
+    },
+    onExtractSelected: function(){
+      var self=this;
+      if(!currentFileBytes)return;
+      var idxs=self.getSelectedIndices();
+      if(idxs.length===0){self.toast('No pages selected');return}
+      pageOpsQueue=pageOpsQueue.then(function(){
+        return PDFLib.PDFDocument.load(currentFileBytes,{ignoreEncryption:true}).then(async function(pd){
+          var nd=await PDFLib.PDFDocument.create();
+          var cp=await nd.copyPages(pd,idxs);
+          for(var i=0;i<cp.length;i++)nd.addPage(cp[i]);
+          return nd.save();
+        }).then(function(nb){
+          self.triggerDownload(new Blob([nb],{type:'application/pdf'}),'extracted_pages.pdf');
+          self.toast('Extracted '+idxs.length+' page(s)');
+        });
+      }).catch(function(e){self.toast('Extract failed: '+(e.message||e))});
+    },
+    onSplitPages: function(){
+      var self=this;
+      if(!currentFileBytes)return;
+      pageOpsQueue=pageOpsQueue.then(function(){
+        return PDFLib.PDFDocument.load(currentFileBytes,{ignoreEncryption:true}).then(function(pd){
+          var ct=pd.getPageCount();
+          if(ct>1&&!confirm('Split '+ct+' pages into '+ct+' individual PDF files?')){return Promise.resolve()}
+          if(ct===1){
+            self.triggerDownload(new Blob([currentFileBytes],{type:'application/pdf'}),'page_1.pdf');
+            self.toast('Only 1 page - downloaded directly');
+            return Promise.resolve();
+          }
+          var zip=new JSZip();
+          var proms=[];
+          for(var i=0;i<ct;i++){
+            (function(ix){
+              proms.push(
+                PDFLib.PDFDocument.create().then(async function(nd){
+                  var cp=await nd.copyPages(pd,[ix]);
+                  nd.addPage(cp[0]);
+                  return nd.save();
+                }).then(function(pb){
+                  zip.file('page_'+(ix+1)+'.pdf',pb);
+                })
+              );
+            })(i);
+          }
+          return Promise.all(proms).then(function(){return zip.generateAsync({type:'blob'})});
+        }).then(function(blob){
+          if(!blob)return;
+          self.triggerDownload(blob,'split_pages.zip');
+          self.toast('Split download complete');
+        }).catch(function(e){self.toast('Split failed: '+(e.message||e))});
+      }).catch(function(e){self.toast('Split failed: '+(e.message||e))});
+    },
+    onDeleteSelected: function(){
+      var self=this;
+      if(!currentFileBytes)return;
+      var idxs=self.getSelectedIndices();
+      if(idxs.length===0){self.toast('No pages selected');return}
+      if(!confirm('Delete '+idxs.length+' selected page(s)? This cannot be undone.'))return;
+      pageOpsQueue=pageOpsQueue.then(function(){
+        var newCt=0;
+        return PDFLib.PDFDocument.load(currentFileBytes,{ignoreEncryption:true}).then(function(pd){
+          var sorted=idxs.slice().sort(function(a,b){return b-a});
+          for(var i=0;i<sorted.length;i++)pd.removePage(sorted[i]);
+          newCt=pd.getPageCount();
+          if(newCt===0){self.toast('Cannot delete all pages');return Promise.reject('empty')}
+          return pd.save();
+        }).then(function(nb){
+          if(!nb)return;
+          currentFileBytes=new Uint8Array(nb);
+          self.pageModCount++;
+          self.reinitPageView(currentFileBytes);
+          self.updateStatsAfterPageOp(nb,newCt);
+          self.toast('Deleted '+idxs.length+' page(s)');
+        });
+      }).catch(function(e){if(e!=='empty')self.toast('Delete failed: '+(e.message||e))});
+    },
+    onInsertBlank: function(){
+      var self=this;
+      if(!currentFileBytes)return;
+      var pos=parseInt(self.insertPos,10);
+      if(isNaN(pos)||pos<0)pos=0;
+      pageOpsQueue=pageOpsQueue.then(function(){
+        var newCt=0;
+        return PDFLib.PDFDocument.load(currentFileBytes,{ignoreEncryption:true}).then(function(pd){
+          var ct=pd.getPageCount();
+          var at=Math.min(pos,ct);
+          pd.addBlankPage([595.28,841.89],at);
+          newCt=pd.getPageCount();
+          return pd.save();
+        }).then(function(nb){
+          currentFileBytes=new Uint8Array(nb);
+          self.pageModCount++;
+          self.reinitPageView(currentFileBytes);
+          self.updateStatsAfterPageOp(nb,newCt);
+          self.toast('Blank page inserted at position '+(pos+1));
+        });
+      }).catch(function(e){self.toast('Insert failed: '+(e.message||e))});
+    },
+    onResetPages: function(){
+      var self=this;
+      if(self.pageModCount===0||!pageOriginalBytes){self.toast('No modifications to reset');return}
+      pageOpsQueue=pageOpsQueue.then(function(){
+        currentFileBytes=pageOriginalBytes.slice(0);
+        self.pageModCount=0;
+        self.reinitPageView(currentFileBytes);
+        self.updateStatsAfterPageOp(currentFileBytes);
+        self.toast('Reset to original PDF');
+      }).catch(function(e){self.toast('Reset failed: '+(e.message||e))});
+    },
+
+    // ===== FIND & REPLACE =====
+    performFind: function(){
+      var query=this.findQuery;
+      if(!query){
+        this.findRan=false;
+        this.findMatches=[];
+        this.batchFiles.forEach(function(f){f.matchFound=false;f.matchReplaced=false});
+        return;
+      }
+      var flags='g'+(this.findCaseSensitive?'':'i');
       var pattern;
       try{
-        pattern=findUseRegex?new RegExp(findQuery,flags):new RegExp(escapeRegex(findQuery),flags);
-        var results=[];
-        var fields=['title','author','subject','keywords'];
-        for(var i=0;i<batchFiles.length;i++){
-          for(var fi=0;fi<fields.length;fi++){
-            var val=batchFiles[i][fields[fi]]||'';
-            pattern.lastIndex=0;
-            if(pattern.test(val)){
-              results.push({index:i,field:fields[fi],fileName:batchFiles[i].fileName,value:val})
+        pattern=this.findUseRegex?new RegExp(query,flags):new RegExp(escapeRegex(query),flags);
+      }catch(e){
+        this.toast('Invalid regex: '+e.message);
+        return;
+      }
+      var results=[],seen={};
+      var fields=['title','author','subject','keywords'];
+      for(var i=0;i<this.batchFiles.length;i++){
+        this.batchFiles[i].matchFound=false;
+        this.batchFiles[i].matchReplaced=false;
+        for(var fi=0;fi<fields.length;fi++){
+          var val=this.batchFiles[i][fields[fi]]||'';
+          pattern.lastIndex=0;
+          if(pattern.test(val)){
+            seen[i]=true;
+            results.push({index:i,field:fields[fi],fileName:this.batchFiles[i].fileName,segments:buildHighlightSegments(val,pattern)});
+          }
+        }
+        if(seen[i])this.batchFiles[i].matchFound=true;
+      }
+      this.findMatches=results;
+      this.findRan=true;
+    },
+    replaceAllInBatch: function(){
+      var query=this.findQuery,replacement=this.replaceQuery;
+      if(!query){this.toast('Enter a find query');return}
+      var flags='g'+(this.findCaseSensitive?'':'i');
+      var pattern;
+      try{
+        pattern=this.findUseRegex?new RegExp(query,flags):new RegExp(escapeRegex(query),flags);
+      }catch(e){
+        this.toast('Invalid regex: '+e.message);
+        return;
+      }
+      var fields=['title','author','subject','keywords'];
+      var hasResults=false;
+      for(var si=0;si<this.batchFiles.length;si++){
+        for(var sf=0;sf<4;sf++){
+          var v=this.batchFiles[si][fields[sf]]||'';
+          if(v.match(pattern)){hasResults=true;break}
+        }
+        if(hasResults)break;
+      }
+      if(!hasResults){this.toast('No matches found');return}
+      if(!confirm('Replace all matches in '+this.batchFiles.length+' file(s)? This cannot be undone.'))return;
+      var count=0,replacedIndices={};
+      for(var i=0;i<this.batchFiles.length;i++){
+        for(var fi=0;fi<fields.length;fi++){
+          var val=this.batchFiles[i][fields[fi]]||'';
+          var escRep=this.findUseRegex?replacement:replacement.replace(/\$/g,'$$$$');
+          var newVal=val.replace(pattern,escRep);
+          if(newVal!==val){
+            this.batchFiles[i][fields[fi]]=newVal;
+            count++;
+            replacedIndices[i]=true;
+          }
+        }
+      }
+      this.performFind();
+      for(var idx in replacedIndices){
+        if(Object.prototype.hasOwnProperty.call(replacedIndices,idx)&&this.batchFiles[idx]){
+          this.batchFiles[idx].matchReplaced=true;
+        }
+      }
+      this.toast('Replaced '+count+' field'+(count!==1?'s':''));
+    },
+    reFindAndHighlight: function(){
+      if(this.findQuery&&this.batchFiles.length>0){
+        this.performFind();
+      }else{
+        this.batchFiles.forEach(function(f){f.matchFound=false;f.matchReplaced=false});
+      }
+    },
+
+    // ===== SMART RENAME =====
+    selectRenamePreset: function(pat){
+      this.renamePattern=pat;
+    },
+    applyRename: function(){
+      if(!this.renamePattern){this.toast('Enter a rename pattern');return}
+      if(this.batchFiles.length===0){this.toast('No files to rename');return}
+      for(var i=0;i<this.batchFiles.length;i++){
+        this.batchFiles[i].fileName=generateRenamedFilename(this.batchFiles[i],i,this.renamePattern);
+      }
+      this.reFindAndHighlight();
+      this.toast('Files renamed');
+    },
+
+    // ===== IMPORT / EXPORT =====
+    exportBatchCSV: function(){
+      if(this.batchFiles.length===0){this.toast('No files to export');return}
+      var rows=[['filename','title','author','subject','keywords']];
+      for(var i=0;i<this.batchFiles.length;i++){
+        var f=this.batchFiles[i];
+        rows.push([f.fileName,f.title||'',f.author||'',f.subject||'',f.keywords||'']);
+      }
+      var csv=rows.map(function(row){return row.map(function(cell){return'"'+String(cell).replace(/"/g,'""')+'"'}).join(',')}).join('\n');
+      this.triggerDownload(new Blob([csv],{type:'text/csv'}),'metadata_export.csv');
+      this.toast('CSV exported');
+    },
+    exportBatchJSON: function(){
+      if(this.batchFiles.length===0){this.toast('No files to export');return}
+      var data=this.batchFiles.map(function(f){return{filename:f.fileName,title:f.title||'',author:f.author||'',subject:f.subject||'',keywords:f.keywords||''}});
+      this.triggerDownload(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),'metadata_export.json');
+      this.toast('JSON exported');
+    },
+    exportSingleCSV: function(){
+      var csv='"filename","title","author","subject","keywords"\n';
+      csv+='"'+((this.currentFileName||'untitled').replace(/"/g,'""'))+'",';
+      csv+='"'+((this.title||'').replace(/"/g,'""'))+'",';
+      csv+='"'+((this.author||'').replace(/"/g,'""'))+'",';
+      csv+='"'+((this.subject||'').replace(/"/g,'""'))+'",';
+      csv+='"'+((this.keywords||'').replace(/"/g,'""'))+'"';
+      this.triggerDownload(new Blob([csv],{type:'text/csv'}),'metadata_export.csv');
+      this.toast('CSV exported');
+    },
+    exportSingleJSON: function(){
+      var data={filename:this.currentFileName||'untitled',title:this.title||'',author:this.author||'',subject:this.subject||'',keywords:this.keywords||''};
+      this.triggerDownload(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),'metadata_export.json');
+      this.toast('JSON exported');
+    },
+    importMetadata: function(){
+      if(this.$refs.importInput){
+        this.$refs.importInput.value='';
+        this.$refs.importInput.click();
+      }
+    },
+    onImportFileChange: function(e){
+      var self=this;
+      var file=e.target.files&&e.target.files[0];
+      if(!file)return;
+      var reader=new FileReader();
+      reader.onload=function(ev){
+        var text=ev.target.result;
+        if(file.name.match(/\.json$/i))self.parseJSONImport(text);
+        else self.parseCSVImport(text);
+      };
+      reader.readAsText(file);
+    },
+    parseJSONImport: function(text){
+      try{
+        var data=JSON.parse(text);
+        if(!Array.isArray(data)){this.toast('JSON must be an array of objects');return}
+        if(this.batchFiles.length===0){this.toast('No batch files loaded. Add files first.');return}
+        var count=0;
+        for(var i=0;i<data.length&&i<this.batchFiles.length;i++){
+          if(data[i]){
+            this.batchFiles[i].title=data[i].title||'';
+            this.batchFiles[i].author=data[i].author||'';
+            this.batchFiles[i].subject=data[i].subject||'';
+            this.batchFiles[i].keywords=data[i].keywords||'';
+            count++;
+          }
+        }
+        this.toast('Imported metadata for '+count+' file(s)');
+      }catch(e){this.toast('Invalid JSON: '+e.message)}
+    },
+    parseCSVImport: function(text){
+      var lines=text.replace(/\r\n?/g,'\n').split('\n');
+      if(lines.length<2){this.toast('CSV must have a header row');return}
+      var headers=parseCSVLine(lines[0]);
+      var fnIdx=headers.indexOf('filename'),titleIdx=headers.indexOf('title'),authorIdx=headers.indexOf('author'),subjectIdx=headers.indexOf('subject'),keywordsIdx=headers.indexOf('keywords');
+      if(this.batchFiles.length===0){this.toast('No batch files loaded. Add files first.');return}
+      var count=0;
+      for(var i=1;i<lines.length;i++){
+        var line=lines[i].trim();
+        if(!line)continue;
+        var values=parseCSVLine(line);
+        if(count>=this.batchFiles.length)break;
+        var matched=false;
+        if(fnIdx>=0&&values[fnIdx]){
+          for(var j=0;j<this.batchFiles.length;j++){
+            if(this.batchFiles[j].fileName===values[fnIdx]||this.batchFiles[j].originalFileName===values[fnIdx]){
+              if(titleIdx>=0)this.batchFiles[j].title=values[titleIdx]||'';
+              if(authorIdx>=0)this.batchFiles[j].author=values[authorIdx]||'';
+              if(subjectIdx>=0)this.batchFiles[j].subject=values[subjectIdx]||'';
+              if(keywordsIdx>=0)this.batchFiles[j].keywords=values[keywordsIdx]||'';
+              count++;matched=true;break;
             }
           }
         }
-        findResults=results;
-        highlightFindMatches(results)
+        if(!matched&&count<this.batchFiles.length){
+          if(titleIdx>=0)this.batchFiles[count].title=values[titleIdx]||'';
+          if(authorIdx>=0)this.batchFiles[count].author=values[authorIdx]||'';
+          if(subjectIdx>=0)this.batchFiles[count].subject=values[subjectIdx]||'';
+          if(keywordsIdx>=0)this.batchFiles[count].keywords=values[keywordsIdx]||'';
+          count++;
+        }
+      }
+      this.toast('Imported metadata for '+count+' file(s)');
+    },
+
+    // ===== TEMPLATES =====
+    saveTemplate: function(){
+      var name=prompt('Enter a name for this template:');
+      if(!name||!name.trim())return;
+      name=name.trim();
+      this.templates.push({name:name,title:this.title,author:this.author,subject:this.subject,keywords:this.keywords});
+      try{localStorage.setItem('me_templates',JSON.stringify(this.templates))}catch(e){}
+      this.toast('Template "'+name+'" saved');
+    },
+    applyTemplate: function(index){
+      var t=this.templates[index];
+      if(!t)return;
+      this.title=t.title||'';
+      this.author=t.author||'';
+      this.subject=t.subject||'';
+      this.keywords=t.keywords||'';
+      this.initDirtyTracking();
+      this.validateAllFields();
+      if(!this.hasFile)this.showEditor=true;
+      this.toast('Template "'+t.name+'" applied');
+    },
+    deleteTemplate: function(index){
+      var name=this.templates[index]&&this.templates[index].name;
+      this.templates.splice(index,1);
+      try{localStorage.setItem('me_templates',JSON.stringify(this.templates))}catch(e){}
+      if(this.tmplSelectIdx===String(index))this.tmplSelectIdx='';
+      this.toast('Template "'+(name||'')+'" deleted');
+    },
+
+    // ===== HISTORY =====
+    addHistory: function(filename,size){
+      for(var i=0;i<this.history.length;i++){
+        if(this.history[i].filename===filename&&this.history[i].size===size){
+          this.history.splice(i,1);break;
+        }
+      }
+      this.history.unshift({
+        filename:filename,size:size,timestamp:new Date().toISOString(),
+        metadata:{title:this.title,author:this.author,subject:this.subject,keywords:this.keywords}
+      });
+      if(this.history.length>10)this.history=this.history.slice(0,10);
+      try{localStorage.setItem('me_history',JSON.stringify(this.history))}catch(e){}
+    },
+    showHistoryToast: function(entry){
+      var m=entry.metadata||{};
+      this.toast(entry.filename+' - Title: '+(m.title||'—')+', Author: '+(m.author||'—')+', Subject: '+(m.subject||'—')+', Keywords: '+(m.keywords||'—'));
+    },
+    clearHistory: function(){
+      if(!confirm('Clear all history?'))return;
+      this.history=[];
+      try{localStorage.setItem('me_history','[]')}catch(e){}
+      this.toast('History cleared');
+    },
+
+    // ===== PRESETS =====
+    applyPreset: function(name){
+      var p=null;
+      for(var i=0;i<BUILTIN_PRESETS.length;i++){if(BUILTIN_PRESETS[i].name===name){p=BUILTIN_PRESETS[i];break}}
+      if(!p){for(var i=0;i<this.customPresets.length;i++){if(this.customPresets[i].name===name){p=this.customPresets[i];break}}}
+      if(!p)return;
+      this.title=p.title||'';
+      this.author=p.author||'';
+      this.subject=p.subject||'';
+      this.keywords=p.keywords||'';
+      this.initDirtyTracking();
+      this.validateAllFields();
+      if(!this.hasFile)this.showEditor=true;
+      this.toast('Preset "'+p.name+'" applied');
+    },
+    saveCurrentAsPreset: function(){
+      var name=prompt('Name this preset:');
+      if(!name||!name.trim())return;
+      name=name.trim();
+      for(var i=0;i<this.customPresets.length;i++){if(this.customPresets[i].name===name){this.customPresets.splice(i,1);break}}
+      this.customPresets.push({name:name,title:this.title,author:this.author,subject:this.subject,keywords:this.keywords});
+      try{localStorage.setItem('me_presets',JSON.stringify(this.customPresets))}catch(e){}
+      this.toast('Preset "'+name+'" saved');
+    },
+    deletePreset: function(name){
+      for(var i=0;i<this.customPresets.length;i++){
+        if(this.customPresets[i].name===name){
+          this.customPresets.splice(i,1);
+          try{localStorage.setItem('me_presets',JSON.stringify(this.customPresets))}catch(e){}
+          this.toast('Preset "'+name+'" deleted');
+          return;
+        }
+      }
+    },
+
+    // ===== SHARE URL =====
+    copyShareLink: function(){
+      var self=this;
+      var p=new URLSearchParams();
+      if(self.title)p.set('title',self.title);
+      if(self.author)p.set('author',self.author);
+      if(self.subject)p.set('subject',self.subject);
+      if(self.keywords)p.set('keywords',self.keywords);
+      var url=window.location.href.split('#')[0]+'#'+p.toString();
+      if(navigator.clipboard&&navigator.clipboard.writeText){
+        navigator.clipboard.writeText(url).then(function(){self.toast('Share link copied to clipboard')}).catch(function(){self.fallbackCopy(url)});
+      }else{self.fallbackCopy(url)}
+    },
+
+    onWindowKeydown: function(e){
+      if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.key==='z'){e.preventDefault();this.undoLast()}
+      if((e.ctrlKey||e.metaKey)&&e.shiftKey&&(e.key==='d'||e.key==='D')){e.preventDefault();this.downloadPDF()}
+    },
+
+    init: function(){
+      var hash=window.location.hash.replace(/^#/,'');
+      if(!hash)return;
+      try{
+        var params=new URLSearchParams(hash);
+        var hasMeta=params.has('title')||params.has('author')||params.has('subject')||params.has('keywords');
+        if(!hasMeta)return;
+        this.title=params.get('title')||'';
+        this.author=params.get('author')||'';
+        this.subject=params.get('subject')||'';
+        this.keywords=params.get('keywords')||'';
+        this.hashInfoText='Pre-filled metadata ready - upload a PDF to apply';
+        this.showEditor=true;
+        this.initDirtyTracking();
+        this.toast('Pre-filled metadata loaded from URL');
       }catch(e){}
-    }
-  }
-  if(renamePattern)updateRenamePreview()
-}
-
-
-// --- EVENT LISTENERS ---
-dropzone.addEventListener('click',function(){fileInput.click()});
-dropzone.addEventListener('dragover',function(e){e.preventDefault();this.classList.add('dragover')});
-dropzone.addEventListener('dragleave',function(){this.classList.remove('dragover')});
-dropzone.addEventListener('drop',function(e){
-  e.preventDefault();this.classList.remove('dragover');
-  var files=e.dataTransfer.files;
-  if(mode==='batch'){for(var i=0;i<files.length;i++){if(files[i])processFile(files[i])}}
-  else{if(files[0])processFile(files[0])}
-});
-dropzone.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();fileInput.click()}});
-fileInput.addEventListener('change',function(){
-  if(mode==='batch'){for(var i=0;i<this.files.length;i++){if(this.files[i])processFile(this.files[i])}}
-  else{if(this.files[0])processFile(this.files[0])}
-});
-downloadBtn.addEventListener('click',downloadPDF);
-resetBtn.addEventListener('click',resetAll);
-
-document.querySelectorAll('.me-batch-toggle-btn').forEach(function(btn){
-  btn.addEventListener('click',function(){switchMode(this.dataset.mode)})
-});
-document.getElementById('meDownloadAllBtn').addEventListener('click',downloadAllAsZip);
-document.getElementById('meApplyAllBtn').addEventListener('click',applyTemplateToAll);
-document.getElementById('meFileList').addEventListener('input',function(e){
-  var input=e.target,idx;
-  if(input.classList.contains('me-batch-title')){idx=parseInt(input.dataset.index,10);if(batchFiles[idx])batchFiles[idx].title=input.value}
-  else if(input.classList.contains('me-batch-author')){idx=parseInt(input.dataset.index,10);if(batchFiles[idx])batchFiles[idx].author=input.value}
-  else if(input.classList.contains('me-batch-subject')){idx=parseInt(input.dataset.index,10);if(batchFiles[idx])batchFiles[idx].subject=input.value}
-  else if(input.classList.contains('me-batch-keywords')){idx=parseInt(input.dataset.index,10);if(batchFiles[idx])batchFiles[idx].keywords=input.value}
-});
-
-// Keyboard shortcuts for editable fields
-[meTitle,meAuthor,meSubject,meKeywords].forEach(function(el){
-  el.addEventListener('keydown',function(e){
-    if(e.key==='Enter'&&e.ctrlKey)downloadPDF()
-  })
-});
-
-// Global keyboard shortcuts
-document.addEventListener('keydown',function(e){
-  if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.key==='z'){e.preventDefault();undoLast()}
-  if((e.ctrlKey||e.metaKey)&&e.shiftKey&&(e.key==='d'||e.key==='D')){e.preventDefault();downloadPDF()}
-});
-
-// Strip toggle convenience
-if(stripAll){
-  stripAll.addEventListener('change',function(){
-    if(this.checked){stripProducer.checked=true;stripCreator.checked=true}
-  })
-}
-if(stripProducer)stripProducer.addEventListener('change',function(){if(stripAll)stripAll.checked=stripProducer.checked&&(!stripCreator||stripCreator.checked)});
-if(stripCreator)stripCreator.addEventListener('change',function(){if(stripAll)stripAll.checked=stripCreator.checked&&(!stripProducer||stripProducer.checked)});
-
-// ===== DIRTY TRACKING =====
-function initDirtyTracking(){
-  if(!dirtyDots.Title){
-    ['Title','Author','Subject','Keywords'].forEach(function(f){
-      var lbl=document.querySelector('label[for="me'+f+'"]');
-      if(lbl){var d=document.createElement('span');d.className='me-dirty-dot';d.id='meDirty'+f;lbl.appendChild(d);dirtyDots[f]=d}
-    })
-  }
-  initialValues.title=meTitle.value;
-  initialValues.author=meAuthor.value;
-  initialValues.subject=meSubject.value;
-  initialValues.keywords=meKeywords.value;
-  Object.keys(dirtyFields).forEach(function(k){dirtyFields[k]=false});
-  document.querySelectorAll('.me-dirty-dot.show').forEach(function(d){d.classList.remove('show')})
-}
-
-function clearDirtyTracking(){
-  dirtyFields={title:false,author:false,subject:false,keywords:false};
-  initialValues={title:'',author:'',subject:'',keywords:''};
-  document.querySelectorAll('.me-dirty-dot.show').forEach(function(d){d.classList.remove('show')})
-}
-
-[meTitle,meAuthor,meSubject,meKeywords].forEach(function(el,i){
-  var names=['Title','Author','Subject','Keywords'];
-  var fields=['title','author','subject','keywords'];
-  el.addEventListener('focus',function(){pushUndo()});
-  el.addEventListener('input',function(){
-    if(this.value!==initialValues[fields[i]]){
-      dirtyFields[fields[i]]=true;
-      var d=dirtyDots[names[i]];if(d)d.classList.add('show')
-    }else{
-      dirtyFields[fields[i]]=false;
-      var d=dirtyDots[names[i]];if(d)d.classList.remove('show')
-    }
-    updateModifiedHighlight()
-  })
-});
-
-// ===== TEMPLATES =====
-function getTemplates(){
-  try{return JSON.parse(localStorage.getItem('me_templates'))||[]}catch(e){return []}
-}
-
-function saveTemplates(templates){
-  localStorage.setItem('me_templates',JSON.stringify(templates))
-}
-
-function renderTemplates(){
-  var templates=getTemplates();
-  var sel=tmplSelect;
-  sel.innerHTML='<option value="">Load Template&#8230;</option>';
-  templates.forEach(function(t,i){
-    var o=document.createElement('option');
-    o.value=i;
-    o.textContent=t.name;
-    sel.appendChild(o)
-  });
-  var list=tmplList;
-  list.innerHTML='';
-  templates.forEach(function(t,i){
-    var item=document.createElement('div');
-    item.className='me-tmpl-item';
-    var name=document.createElement('span');
-    name.className='me-tmpl-name';
-    name.textContent=t.name;
-    name.addEventListener('click',function(){applyTemplate(i)});
-    var del=document.createElement('button');
-    del.className='me-tmpl-del';
-    del.textContent='\u2715';
-    del.setAttribute('aria-label','Delete template '+t.name);
-    del.addEventListener('click',function(e){e.stopPropagation();deleteTemplate(i)});
-    item.appendChild(name);
-    item.appendChild(del);
-    list.appendChild(item)
-  })
-}
-
-function saveTemplate(){
-  var name=prompt('Enter a name for this template:');
-  if(!name||!name.trim())return;
-  name=name.trim();
-  var templates=getTemplates();
-  templates.push({name:name,title:meTitle.value,author:meAuthor.value,subject:meSubject.value,keywords:meKeywords.value});
-  saveTemplates(templates);
-  renderTemplates();
-  toast('Template "'+name+'" saved')
-}
-
-function applyTemplate(index){
-  var templates=getTemplates();
-  var t=templates[index];
-  if(!t)return;
-  meTitle.value=t.title||'';
-  meAuthor.value=t.author||'';
-  meSubject.value=t.subject||'';
-  meKeywords.value=t.keywords||'';
-  initDirtyTracking();
-  validateAllFields();
-  updateModifiedHighlight();
-  if(!currentFileBytes){
-    editorEl.style.display='';
-    emptyEl.style.display='none'
-  }
-  toast('Template "'+t.name+'" applied')
-}
-
-function deleteTemplate(index){
-  var templates=getTemplates();
-  var name=templates[index]&&templates[index].name;
-  templates.splice(index,1);
-  saveTemplates(templates);
-  renderTemplates();
-  if(tmplSelect.value==index)tmplSelect.value='';
-  toast('Template "'+(name||'')+'" deleted')
-}
-
-// ===== HISTORY =====
-function getHistory(){
-  try{return JSON.parse(localStorage.getItem('me_history'))||[]}catch(e){return []}
-}
-
-function saveHistory(h){
-  localStorage.setItem('me_history',JSON.stringify(h))
-}
-
-function addHistory(filename,size){
-  var h=getHistory();
-  for(var i=0;i<h.length;i++){
-    if(h[i].filename===filename&&h[i].size===size){
-      h.splice(i,1);
-      break
-    }
-  }
-  h.unshift({
-    filename:filename,
-    size:size,
-    timestamp:new Date().toISOString(),
-    metadata:{
-      title:meTitle.value,
-      author:meAuthor.value,
-      subject:meSubject.value,
-      keywords:meKeywords.value
-    }
-  });
-  if(h.length>10)h=h.slice(0,10);
-  saveHistory(h);
-  renderHistory()
-}
-
-function renderHistory(){
-  var h=getHistory();
-  var list=histList;
-  list.innerHTML='';
-  if(h.length===0){
-    list.innerHTML='<div class="me-empty" style="padding:8px;font-size:.55rem">No history yet</div>';
-    return
-  }
-  h.forEach(function(entry,i){
-    var item=document.createElement('div');
-    item.className='me-hist-item';
-    var name=document.createElement('div');
-    name.className='me-hist-name';
-    name.textContent=entry.filename;
-    var meta=document.createElement('div');
-    meta.className='me-hist-meta';
-    var parts=[];
-    if(entry.metadata.title)parts.push('"'+entry.metadata.title+'"');
-    if(entry.metadata.author)parts.push(entry.metadata.author);
-    parts.push(formatSize(entry.size));
-    meta.textContent=parts.join(' \u00b7 ')||'(no metadata)';
-    var date=document.createElement('div');
-    date.className='me-hist-date';
-    try{date.textContent=new Date(entry.timestamp).toLocaleString()}catch(e){date.textContent=entry.timestamp}
-    item.appendChild(name);
-    item.appendChild(meta);
-    item.appendChild(date);
-    item.addEventListener('click',function(){
-      var m=entry.metadata;
-      toast(entry.filename+' - Title: '+(m.title||'\u2014')+', Author: '+(m.author||'\u2014')+', Subject: '+(m.subject||'\u2014')+', Keywords: '+(m.keywords||'\u2014'))
-    });
-    list.appendChild(item)
-  })
-}
-
-function clearHistory(){
-  if(!confirm('Clear all history?'))return;
-  saveHistory([]);
-  renderHistory();
-  toast('History cleared')
-}
-
-// ===== SHARE URL =====
-function buildShareUrl(){
-  var p=new URLSearchParams();
-  if(meTitle.value)p.set('title',meTitle.value);
-  if(meAuthor.value)p.set('author',meAuthor.value);
-  if(meSubject.value)p.set('subject',meSubject.value);
-  if(meKeywords.value)p.set('keywords',meKeywords.value);
-  var base=window.location.href.split('#')[0];
-  return base+'#'+p.toString()
-}
-
-function copyShareLink(){
-  var url=buildShareUrl();
-  if(navigator.clipboard&&navigator.clipboard.writeText){
-    navigator.clipboard.writeText(url).then(function(){
-      toast('Share link copied to clipboard')
-    }).catch(function(){
-      fallbackCopy(url)
-    })
-  }else{
-    fallbackCopy(url)
-  }
-}
-
-function fallbackCopy(text){
-  var ta=document.createElement('textarea');
-  ta.value=text;
-  ta.style.position='fixed';ta.style.opacity='0';
-  document.body.appendChild(ta);
-  ta.select();
-  try{document.execCommand('copy');toast('Share link copied to clipboard')}catch(e){toast('Copy failed - select and copy manually')}
-  document.body.removeChild(ta)
-}
-
-function checkHashParams(){
-  var hash=window.location.hash.replace(/^#/,'');
-  if(!hash)return;
-  try{
-    var params=new URLSearchParams(hash);
-    var hasMeta=params.has('title')||params.has('author')||params.has('subject')||params.has('keywords');
-    if(!hasMeta)return;
-    meTitle.value=params.get('title')||'';
-    meAuthor.value=params.get('author')||'';
-    meSubject.value=params.get('subject')||'';
-    meKeywords.value=params.get('keywords')||'';
-    preFilled=true;
-    if(hashInfoEl){
-      hashInfoEl.textContent='Pre-filled metadata ready - upload a PDF to apply';
-      hashInfoEl.style.display=''
-    }
-    editorEl.style.display='';
-    emptyEl.style.display='none';
-    loadingEl.style.display='none';
-    errorEl.style.display='none';
-    initDirtyTracking();
-    toast('Pre-filled metadata loaded from URL')
-  }catch(e){}
-}
-
-// ===== PRESETS =====
-var meBuiltInPresets = [
-  {name:'Academic Paper', title:'', author:'', subject:'Academic Research', keywords:'research, academic, paper'},
-  {name:'Business Report', title:'', author:'', subject:'Business Report', keywords:'business, report, analysis'},
-  {name:'Ebook', title:'', author:'', subject:'Ebook', keywords:'ebook, digital, publication'},
-  {name:'Invoice', title:'Invoice', author:'', subject:'Financial', keywords:'invoice, payment, billing'},
-  {name:'Legal Doc', title:'', author:'', subject:'Legal Document', keywords:'legal, contract, agreement'},
-  {name:'Press Release', title:'', author:'', subject:'Press Release', keywords:'press, release, announcement, news'}
-];
-
-function getPresets(){
-  try{return JSON.parse(localStorage.getItem('me_presets'))||[]}catch(e){return []}
-}
-
-function savePresets(presets){
-  localStorage.setItem('me_presets',JSON.stringify(presets))
-}
-
-function renderPresets(){
-  var container=document.getElementById('mePresetChips');
-  if(!container)return;
-  var builtIn=meBuiltInPresets;
-  var custom=getPresets();
-  var all=builtIn.concat(custom);
-  container.innerHTML='';
-  all.forEach(function(p,i){
-    var chip=document.createElement('button');
-    chip.type='button';
-    chip.className='me-preset-chip'+(i>=builtIn.length?' me-preset-chip-custom':'');
-    chip.textContent=p.name;
-    chip.addEventListener('click',function(){applyPreset(p.name)});
-    if(i>=builtIn.length){
-      var del=document.createElement('span');
-      del.className='me-preset-del';
-      del.textContent='\u00d7';
-      del.setAttribute('aria-label','Delete preset '+p.name);
-      del.addEventListener('click',function(e){e.stopPropagation();deletePreset(p.name)});
-      chip.appendChild(del)
-    }
-    container.appendChild(chip)
-  })
-}
-
-function applyPreset(name){
-  var builtIn=meBuiltInPresets;
-  var custom=getPresets();
-  var p=null;
-  for(var i=0;i<builtIn.length;i++){if(builtIn[i].name===name){p=builtIn[i];break}}
-  if(!p){for(var i=0;i<custom.length;i++){if(custom[i].name===name){p=custom[i];break}}}
-  if(!p)return;
-  meTitle.value=p.title||'';
-  meAuthor.value=p.author||'';
-  meSubject.value=p.subject||'';
-  meKeywords.value=p.keywords||'';
-  if(typeof initDirtyTracking==='function')initDirtyTracking();
-  if(typeof validateAllFields==='function')validateAllFields();
-  if(typeof updateModifiedHighlight==='function')updateModifiedHighlight();
-  if(!currentFileBytes){editorEl.style.display='';emptyEl.style.display='none'}
-  toast('Preset "'+p.name+'" applied')
-}
-
-function saveCurrentAsPreset(){
-  var name=prompt('Name this preset:');
-  if(!name||!name.trim())return;
-  name=name.trim();
-  var presets=getPresets();
-  for(var i=0;i<presets.length;i++){if(presets[i].name===name){presets.splice(i,1);break}}
-  presets.push({name:name,title:meTitle.value,author:meAuthor.value,subject:meSubject.value,keywords:meKeywords.value});
-  savePresets(presets);
-  renderPresets();
-  toast('Preset "'+name+'" saved')
-}
-
-function deletePreset(name){
-  var presets=getPresets();
-  for(var i=0;i<presets.length;i++){
-    if(presets[i].name===name){
-      presets.splice(i,1);
-      savePresets(presets);
-      renderPresets();
-      toast('Preset "'+name+'" deleted');
-      return
-    }
-  }
-}
-
-document.getElementById('mePresetSaveBtn').addEventListener('click',saveCurrentAsPreset);
-
-// ===== EVENT LISTENERS =====
-shareBtn.addEventListener('click',copyShareLink);
-tmplSaveBtn.addEventListener('click',saveTemplate);
-tmplSelect.addEventListener('change',function(){
-  if(this.value!=='')applyTemplate(parseInt(this.value))
-});
-histClearBtn.addEventListener('click',clearHistory);
-
-// Compare
-if(meCompareToggle)meCompareToggle.addEventListener('click',toggleCompare);
-// Auto-fill
-if(meAutoFillBtn)meAutoFillBtn.addEventListener('click',autoFillFromFilename);
-// Report
-if(meReportBtn)meReportBtn.addEventListener('click',generateReport);
-// Raw Data
-if(meRawToggle)meRawToggle.addEventListener('click',toggleRawViewer);
-if(meRawCopyBtn)meRawCopyBtn.addEventListener('click',copyRawData);
-// Find & Replace
-document.getElementById('meFindAllBtn').addEventListener('click',performFind);
-document.getElementById('meReplaceAllBtn').addEventListener('click',replaceAllInBatch);
-document.getElementById('meFindInput').addEventListener('keydown',function(e){
-  if(e.key==='Enter'){e.preventDefault();performFind()}
-});
-document.getElementById('meReplaceInput').addEventListener('keydown',function(e){
-  if(e.key==='Enter'){e.preventDefault();replaceAllInBatch()}
-});
-// Rename preset buttons
-document.querySelectorAll('.me-rename-preset-btn').forEach(function(btn){
-  btn.addEventListener('click',function(){
-    document.querySelectorAll('.me-rename-preset-btn').forEach(function(b){b.classList.remove('active')});
-    this.classList.add('active');
-    document.getElementById('meRenamePattern').value=this.dataset.pattern;
-    updateRenamePreview()
-  });
-  if(btn.dataset.pattern==='{filename}')btn.classList.add('active')
-});
-document.getElementById('meRenamePattern').addEventListener('input',updateRenamePreview);
-document.getElementById('meApplyRenameBtn').addEventListener('click',applyRename);
-// Import/Export
-document.getElementById('meExportCSVBtn').addEventListener('click',exportBatchCSV);
-document.getElementById('meExportJSONBtn').addEventListener('click',exportBatchJSON);
-document.getElementById('meImportBtn').addEventListener('click',importMetadata);
-document.getElementById('meExportSingleCSVBtn').addEventListener('click',exportSingleCSV);
-document.getElementById('meExportSingleJSONBtn').addEventListener('click',exportSingleJSON);
-// Validation
-if(meTitle)meTitle.addEventListener('input',function(){validateField('Title')});
-if(meAuthor)meAuthor.addEventListener('input',function(){validateField('Author')});
-if(meSubject)meSubject.addEventListener('input',function(){validateField('Subject')});
-if(meKeywords)meKeywords.addEventListener('input',function(){validateField('Keywords')});
-// Raw data live update
-if(meRawViewer){
-  [meTitle,meAuthor,meSubject,meKeywords].forEach(function(el){
-    if(el)el.addEventListener('input',function(){
-      if(meRawViewer.classList.contains('show'))updateRawData()
-    })
-  })
-}
-// Page operations
-if(meSelectAllCheck)meSelectAllCheck.addEventListener('change',onSelectAllToggle);
-if(meBatchRotate)meBatchRotate.addEventListener('change',onBatchRotate);
-if(meInsertBtn)meInsertBtn.addEventListener('click',onInsertBlank);
-if(meExtractBtn)meExtractBtn.addEventListener('click',onExtractSelected);
-if(meSplitBtn)meSplitBtn.addEventListener('click',onSplitPages);
-if(meDeleteBtn)meDeleteBtn.addEventListener('click',onDeleteSelected);
-if(meResetPagesBtn)meResetPagesBtn.addEventListener('click',onResetPages);
-// Delegated events for batch file list
-var meFileList=document.getElementById('meFileList');
-if(meFileList){
-  meFileList.addEventListener('click',function(e){
-    var target=e.target.closest('[data-action]');
-    if(!target)return;
-    var item=target.closest('.me-file-item');
-    if(!item)return;
-    var idx=parseInt(item.dataset.index,10);
-    if(isNaN(idx))return;
-    if(target.dataset.action==='toggle'){toggleFileExpand(idx)}
-    else if(target.dataset.action==='download'){e.stopPropagation();downloadSingleBatchFile(idx)}
-    else if(target.dataset.action==='remove'){e.stopPropagation();removeBatchFile(idx)}
-  });
-  meFileList.addEventListener('keydown',function(e){
-    if(e.key!=='Enter'&&e.key!==' ')return;
-    var target=e.target.closest('[data-action="toggle"]');
-    if(!target)return;
-    e.preventDefault();
-    var item=target.closest('.me-file-item');
-    if(!item)return;
-    var idx=parseInt(item.dataset.index,10);
-    if(!isNaN(idx))toggleFileExpand(idx)
-  })
-}
-// Delegated events for page grid
-if(mePageGrid){
-  mePageGrid.addEventListener('keydown',function(e){
-    if(e.key!=='Enter'&&e.key!==' ')return;
-    var card=e.target.closest('.me-page-card');
-    if(!card)return;
-    e.preventDefault();
-    var cb=card.querySelector('.me-page-checkbox');
-    if(cb){cb.checked=!cb.checked;cb.dispatchEvent(new Event('change'))}
-  });
-  mePageGrid.addEventListener('change',function(e){
-    var target=e.target;
-    if(target.classList.contains('me-page-checkbox')){
-      var idx=parseInt(target.dataset.index,10);
-      if(!isNaN(idx))onPageCheck(idx)
-    }else if(target.classList.contains('me-page-rotate-select')){
-      var idx=parseInt(target.dataset.index,10);
-      if(!isNaN(idx))onPageRotate(idx,parseInt(target.value))
-    }
-  })
-}
-// Init
-renderTemplates();
-renderHistory();
-renderPresets();
-checkHashParams();
-
-
-  return {
-    init: function() {
-      if (typeof calc === 'function') calc();
-      else if (typeof generate === 'function') generate();
-      else if (typeof gen === 'function') gen();
-      else if (typeof render === 'function') render();
-      else if (typeof update === 'function') update();
-      else if (typeof calculate === 'function') calculate();
-      else if (typeof build === 'function') build();
     }
   };
 };

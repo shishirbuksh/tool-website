@@ -74,104 +74,113 @@
 {% endblock %}
 {% block content %}
 {{ tool_hero_section("scan-text", "Image Processing", "IMAGE", "TO TEXT", seo_data.description if seo_data else "Convert images to editable text with AI-powered OCR. Upload, paste, or drop — works in your browser.") }}
-<div x-data="imageToText()" class="container-site px-4 pb-24">
+<div x-data="imageToText()" @paste.window="onPaste($event)" @resize.window="if (confVizEnabled) resizeConfCanvas()" @beforeunload.window="cleanupWorker()" class="container-site px-4 pb-24">
   <div class="grid grid-cols-1 lg:grid-cols-5 gap-8">
     <div class="lg:col-span-2 space-y-6">
       <div class="ocr-card">
         <label class="ocr-label">Upload Image</label>
-        <div id="ocrUploadZone" class="ocr-upload-zone" tabindex="0" role="button" aria-label="Upload or drop an image for OCR">
-          <input type="file" id="ocrFileInput" class="absolute top-0 left-0 w-full h-full opacity-0" style="cursor:pointer;z-index:10;font-size:0" accept="image/*" aria-label="Choose image file">
-          <div class="placeholder" aria-hidden="true">
+        <div id="ocrUploadZone" class="ocr-upload-zone" :class="dragOver ? 'dragover' : ''" tabindex="0" role="button" aria-label="Upload or drop an image for OCR" @keydown.enter.prevent="$refs.fileInput.click()" @keydown.space.prevent="$refs.fileInput.click()" @dragover.prevent="dragOver = true" @dragleave.prevent="dragOver = false" @drop.prevent="onDrop($event)">
+          <input type="file" id="ocrFileInput" x-ref="fileInput" class="absolute top-0 left-0 w-full h-full opacity-0" style="cursor:pointer;z-index:10;font-size:0" accept="image/*" aria-label="Choose image file" @change="onFileChange($event)">
+          <div class="placeholder" x-show="!dataUrl" aria-hidden="true">
             <div class="icon-wrap">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
             </div>
             <p class="font-bold text-sm">Drop image here or click</p>
             <p class="text-xs text-base-content/40 mt-1">PNG &bull; JPG &bull; WebP &bull; BMP &bull; paste supported</p>
           </div>
-          <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" id="ocrPreviewImg" width="400" height="225" class="hidden" alt="Uploaded image preview">
+          <img :src="dataUrl || emptyGif" id="ocrPreviewImg" width="400" height="225" x-show="!!dataUrl" x-cloak alt="Uploaded image preview">
         </div>
-        <div id="ocrImageMeta" class="hidden flex items-center gap-3 mt-3">
-          <span id="ocrFileName" class="text-xs font-mono text-base-content/60 flex-1 truncate"></span>
-          <button class="btn btn-ghost btn-xs" id="ocrClearBtn" type="button">Remove</button>
+        <div x-show="!!dataUrl" x-cloak class="flex items-center gap-3 mt-3">
+          <span x-text="fileName" class="text-xs font-mono text-base-content/60 flex-1 truncate"></span>
+          <button type="button" class="btn btn-ghost btn-xs" @click="clearImage()">Remove</button>
         </div>
       </div>
       <div class="ocr-card">
         <label class="ocr-label" for="ocrLang">Language</label>
-        <select id="ocrLang" class="ocr-select">
-          <option value="eng">English</option>
-          <option value="spa">Spanish</option>
-          <option value="fra">French</option>
-          <option value="deu">German</option>
-          <option value="ita">Italian</option>
-          <option value="por">Portuguese</option>
-          <option value="rus">Russian</option>
-          <option value="ara">Arabic</option>
-          <option value="hin">Hindi</option>
-          <option value="chi_sim">Chinese (Simplified)</option>
-          <option value="chi_tra">Chinese (Traditional)</option>
-          <option value="jpn">Japanese</option>
-          <option value="kor">Korean</option>
-          <option value="tha">Thai</option>
-          <option value="vie">Vietnamese</option>
-          <option value="nld">Dutch</option>
-          <option value="pol">Polish</option>
-          <option value="tur">Turkish</option>
-          <option value="swe">Swedish</option>
-          <option value="dan">Danish</option>
-          <option value="fin">Finnish</option>
-          <option value="nor">Norwegian</option>
-          <option value="ces">Czech</option>
-          <option value="ron">Romanian</option>
-          <option value="ukr">Ukrainian</option>
-          <option value="ell">Greek</option>
-          <option value="heb">Hebrew</option>
-          <option value="ara">Arabic</option>
+        <select id="ocrLang" class="ocr-select" x-model="lang" @change="onLangChange()">
+          <option value="eng" :selected="lang === 'eng'">English</option>
+          <option value="spa" :selected="lang === 'spa'">Spanish</option>
+          <option value="fra" :selected="lang === 'fra'">French</option>
+          <option value="deu" :selected="lang === 'deu'">German</option>
+          <option value="ita" :selected="lang === 'ita'">Italian</option>
+          <option value="por" :selected="lang === 'por'">Portuguese</option>
+          <option value="rus" :selected="lang === 'rus'">Russian</option>
+          <option value="ara" :selected="lang === 'ara'">Arabic</option>
+          <option value="hin" :selected="lang === 'hin'">Hindi</option>
+          <option value="chi_sim" :selected="lang === 'chi_sim'">Chinese (Simplified)</option>
+          <option value="chi_tra" :selected="lang === 'chi_tra'">Chinese (Traditional)</option>
+          <option value="jpn" :selected="lang === 'jpn'">Japanese</option>
+          <option value="kor" :selected="lang === 'kor'">Korean</option>
+          <option value="tha" :selected="lang === 'tha'">Thai</option>
+          <option value="vie" :selected="lang === 'vie'">Vietnamese</option>
+          <option value="nld" :selected="lang === 'nld'">Dutch</option>
+          <option value="pol" :selected="lang === 'pol'">Polish</option>
+          <option value="tur" :selected="lang === 'tur'">Turkish</option>
+          <option value="swe" :selected="lang === 'swe'">Swedish</option>
+          <option value="dan" :selected="lang === 'dan'">Danish</option>
+          <option value="fin" :selected="lang === 'fin'">Finnish</option>
+          <option value="nor" :selected="lang === 'nor'">Norwegian</option>
+          <option value="ces" :selected="lang === 'ces'">Czech</option>
+          <option value="ron" :selected="lang === 'ron'">Romanian</option>
+          <option value="ukr" :selected="lang === 'ukr'">Ukrainian</option>
+          <option value="ell" :selected="lang === 'ell'">Greek</option>
+          <option value="heb" :selected="lang === 'heb'">Hebrew</option>
         </select>
       </div>
       <div class="ocr-card">
-        <label class="ocr-label">Page Segmentation Mode</label>
-        <select id="ocrPsm" class="ocr-select" aria-label="OCR page segmentation mode">
-          <option value="3">Fully automatic (default)</option>
-          <option value="6">Single uniform block of text</option>
-          <option value="7">Single text line</option>
-          <option value="8">Single word</option>
-          <option value="11">Single text block (no orientation)</option>
-          <option value="4">Single column of text</option>
-          <option value="1">Automatic with OSD</option>
+        <label class="ocr-label" for="ocrPsm">Page Segmentation Mode</label>
+        <select id="ocrPsm" class="ocr-select" x-model="psm" aria-label="OCR page segmentation mode">
+          <option value="3" :selected="psm === '3'">Fully automatic (default)</option>
+          <option value="6" :selected="psm === '6'">Single uniform block of text</option>
+          <option value="7" :selected="psm === '7'">Single text line</option>
+          <option value="8" :selected="psm === '8'">Single word</option>
+          <option value="11" :selected="psm === '11'">Single text block (no orientation)</option>
+          <option value="4" :selected="psm === '4'">Single column of text</option>
+          <option value="1" :selected="psm === '1'">Automatic with OSD</option>
         </select>
       </div>
       <div class="ocr-card">
         <label class="ocr-label">Preprocessing</label>
-        <div class="ocr-checkbox">
-          <input type="checkbox" id="ocrGrayscale" aria-label="Convert image to grayscale">
+        <label class="ocr-checkbox">
+          <input type="checkbox" id="ocrGrayscale" x-model="grayscale" aria-label="Convert image to grayscale">
           <span>Convert to grayscale</span>
-        </div>
+        </label>
         <div class="mt-3">
           <div class="ocr-slider-row">
-            <label>Threshold</label>
-            <input type="range" id="ocrThreshold" min="0" max="255" value="0" aria-label="Binarization threshold">
-            <span class="sv" id="ocrThresholdVal">Off</span>
+            <label for="ocrThreshold">Threshold</label>
+            <input type="range" id="ocrThreshold" min="0" max="255" x-model="threshold" aria-label="Binarization threshold">
+            <span class="sv" x-text="Number(threshold) === 0 ? 'Off' : threshold">Off</span>
           </div>
           <p class="text-[11px] text-base-content/30 mt-1 font-medium">Adjusts the binarization threshold. 0 = off.</p>
         </div>
         <div class="flex flex-wrap gap-1.5 mt-3">
-          <button class="ocr-pill on" data-preset="default" type="button">Default</button>
-          <button class="ocr-pill" data-preset="document" type="button">Document</button>
-          <button class="ocr-pill" data-preset="receipt" type="button">Receipt</button>
-          <button class="ocr-pill" data-preset="screenshot" type="button">Screenshot</button>
-          <button class="ocr-pill" data-preset="handwriting" type="button">Handwriting</button>
+          <button type="button" class="ocr-pill" :class="activePreset === 'default' ? 'on' : ''" @click="applyPreset('default')">Default</button>
+          <button type="button" class="ocr-pill" :class="activePreset === 'document' ? 'on' : ''" @click="applyPreset('document')">Document</button>
+          <button type="button" class="ocr-pill" :class="activePreset === 'receipt' ? 'on' : ''" @click="applyPreset('receipt')">Receipt</button>
+          <button type="button" class="ocr-pill" :class="activePreset === 'screenshot' ? 'on' : ''" @click="applyPreset('screenshot')">Screenshot</button>
+          <button type="button" class="ocr-pill" :class="activePreset === 'handwriting' ? 'on' : ''" @click="applyPreset('handwriting')">Handwriting</button>
         </div>
       </div>
       <div class="ocr-card">
-        <button class="btn btn-primary btn-sm w-full" id="ocrRunBtn" type="button">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-          Extract Text
+        <button type="button" class="btn btn-primary btn-sm w-full" id="ocrRunBtn" :disabled="isRunning" @click="startSingleOcr()">
+          <template x-if="!isRunning">
+            <span class="inline-flex items-center">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              Extract Text
+            </span>
+          </template>
+          <template x-if="isRunning">
+            <span class="inline-flex items-center">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="animate-spin" style="margin-right:4px"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+              Processing...
+            </span>
+          </template>
         </button>
       </div>
-      <div class="ocr-card" id="ocrStatusCard" style="display:none">
+      <div class="ocr-card" x-show="statusVisible" x-cloak>
         <div class="ocr-progress">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="animate-spin" id="ocrSpinner"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
-          <span class="lbl" id="ocrStatusText">Initializing...</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="animate-spin"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+          <span class="lbl" x-text="statusText">Initializing...</span>
         </div>
       </div>
       <details class="ocr-advanced" id="ocrAdvSettings">
@@ -180,93 +189,101 @@
           <div>
             <label class="ocr-label">Multi-Worker OCR</label>
             <div class="flex gap-2 items-center">
-              <select id="ocrWorkerCount" class="ocr-select" style="width:auto" aria-label="OCR parallel worker count">
-                <option value="1">1 Worker</option>
-                <option value="2">2 Workers</option>
-                <option value="3">3 Workers</option>
-                <option value="4">4 Workers</option>
+              <select id="ocrWorkerCount" class="ocr-select" style="width:auto" x-model="workerCount" aria-label="OCR parallel worker count">
+                <option value="1" :selected="workerCount === '1'">1 Worker</option>
+                <option value="2" :selected="workerCount === '2'">2 Workers</option>
+                <option value="3" :selected="workerCount === '3'">3 Workers</option>
+                <option value="4" :selected="workerCount === '4'">4 Workers</option>
               </select>
-              <select id="ocrMergeStrategy" class="ocr-select" style="width:auto" aria-label="Multi-image merge strategy">
-                <option value="best">Best per word</option>
-                <option value="avg">Average confidence</option>
-                <option value="vote">Voting</option>
+              <select id="ocrMergeStrategy" class="ocr-select" style="width:auto" x-model="mergeStrategy" aria-label="Multi-image merge strategy">
+                <option value="best" :selected="mergeStrategy === 'best'">Best per word</option>
+                <option value="avg" :selected="mergeStrategy === 'avg'">Average confidence</option>
+                <option value="vote" :selected="mergeStrategy === 'vote'">Voting</option>
               </select>
             </div>
           </div>
           <div>
             <label class="ocr-label">Batch Processing</label>
             <div class="flex flex-wrap gap-1.5">
-              <button class="btn btn-ghost btn-xs" id="ocrAddBatchBtn" type="button">Add to Batch</button>
-              <button class="btn btn-ghost btn-xs" id="ocrBatchClearBtn" type="button">Clear Batch</button>
-              <button class="btn btn-primary btn-xs" id="ocrBatchRunBtn" type="button">Process Batch</button>
+              <button type="button" class="btn btn-ghost btn-xs" @click="addToBatch()">Add to Batch</button>
+              <button type="button" class="btn btn-ghost btn-xs" @click="clearBatch()">Clear Batch</button>
+              <button type="button" class="btn btn-primary btn-xs" :disabled="isBatchRunning" @click="runBatch()">Process Batch</button>
             </div>
-            <div id="ocrBatchItems" class="space-y-1 mt-2"></div>
-            <div id="ocrBatchProgress" class="hidden mt-2">
+            <div class="space-y-1 mt-2">
+              <p x-show="!batchQueue.length" class="text-[10px] text-base-content/40 text-center py-2">No items in batch queue.</p>
+              <template x-for="(item, idx) in batchQueue" :key="idx">
+                <div class="ocr-batch-item">
+                  <span x-text="item.filename"></span>
+                  <button type="button" class="remove" @click="removeBatchItem(idx)" aria-label="Remove from batch">&times;</button>
+                </div>
+              </template>
+            </div>
+            <div x-show="batchProgressVisible" x-cloak class="mt-2">
               <div class="ocr-progress" style="font-size:10px">
-                <div class="bar"><div class="fill" id="ocrBatchFill" style="width:0"></div></div>
-                <span class="lbl" id="ocrBatchProgressText">0/0</span>
+                <div class="bar"><div class="fill" :style="'width:' + batchPct + '%'"></div></div>
+                <span class="lbl" x-text="batchProgressText">0/0</span>
               </div>
             </div>
           </div>
           <div>
             <label class="ocr-label">Image Preprocessing</label>
             <div class="ocr-slider-row">
-              <label>Contrast</label>
-              <input type="range" id="ocrContrast" min="50" max="200" value="100" aria-label="Image contrast adjustment">
-              <span class="sv" id="ocrContrastVal">100</span>
+              <label for="ocrContrast">Contrast</label>
+              <input type="range" id="ocrContrast" min="50" max="200" x-model="contrast" aria-label="Image contrast adjustment">
+              <span class="sv" x-text="contrast">100</span>
             </div>
-            <div class="ocr-checkbox">
-              <input type="checkbox" id="ocrSharpen" aria-label="Enable image sharpening">
+            <label class="ocr-checkbox">
+              <input type="checkbox" id="ocrSharpen" x-model="sharpen" aria-label="Enable image sharpening">
               <span>Sharpen</span>
+            </label>
+            <div class="ocr-slider-row" x-show="sharpen" x-cloak>
+              <label for="ocrSharpenAmt">Amount</label>
+              <input type="range" id="ocrSharpenAmt" min="0" max="100" x-model="sharpenAmt" aria-label="Sharpen intensity">
+              <span class="sv" x-text="sharpenAmt">50</span>
             </div>
-            <div class="ocr-slider-row" id="ocrSharpenRow" style="display:none">
-              <label>Amount</label>
-              <input type="range" id="ocrSharpenAmt" min="0" max="100" value="50" aria-label="Sharpen intensity">
-              <span class="sv" id="ocrSharpenAmtVal">50</span>
-            </div>
-            <div class="ocr-checkbox">
-              <input type="checkbox" id="ocrDenoise" aria-label="Enable noise reduction">
+            <label class="ocr-checkbox">
+              <input type="checkbox" id="ocrDenoise" x-model="denoise" aria-label="Enable noise reduction">
               <span>Denoise (median filter)</span>
-            </div>
-            <div class="ocr-checkbox">
-              <input type="checkbox" id="ocrAutoThreshold" aria-label="Enable auto thresholding">
+            </label>
+            <label class="ocr-checkbox">
+              <input type="checkbox" id="ocrAutoThreshold" x-model="autoThreshold" aria-label="Enable auto thresholding">
               <span>Auto-threshold (Otsu)</span>
-            </div>
+            </label>
             <div class="flex gap-1.5 mt-2">
-              <button class="btn btn-ghost btn-xs" id="ocrPreprocessBtn" type="button">Preview Preprocessing</button>
+              <button type="button" class="btn btn-ghost btn-xs" @click="previewPreprocess()">Preview Preprocessing</button>
             </div>
-            <canvas id="ocrPreprocessPreview" class="ocr-preview-sm"></canvas>
+            <canvas x-ref="preprocessPreview" class="ocr-preview-sm" :style="preprocessPreviewReady ? 'display:block' : 'display:none'"></canvas>
           </div>
           <div>
             <label class="ocr-label">Layout / Zone Selection</label>
             <div class="flex flex-wrap gap-1.5 items-center">
-              <button class="ocr-pill" id="ocrLayoutBtn" type="button">Select Zone</button>
-              <button class="btn btn-ghost btn-xs" id="ocrLayoutClear" type="button">Clear Zones</button>
+              <button type="button" class="ocr-pill" :class="layoutEnabled ? 'on' : ''" @click="toggleLayout()" x-text="layoutEnabled ? 'Done Selecting' : 'Select Zone'">Select Zone</button>
+              <button type="button" class="btn btn-ghost btn-xs" @click="clearZones()">Clear Zones</button>
             </div>
-            <div id="ocrLayoutInfo" class="text-[10px] text-base-content/50 mt-1"></div>
+            <div class="text-[10px] text-base-content/50 mt-1" x-text="layoutInfo"></div>
           </div>
           <div>
             <label class="ocr-label">Deskew / Rotation</label>
             <div class="ocr-deskew-row">
-              <label>Rotate</label>
-              <input type="range" id="ocrRotate" min="-30" max="30" value="0" aria-label="Rotation angle in degrees">
-              <span class="sv" id="ocrRotateVal">0</span>
+              <label for="ocrRotate">Rotate</label>
+              <input type="range" id="ocrRotate" min="-30" max="30" x-model="rotateDeg" aria-label="Rotation angle in degrees">
+              <span class="sv" x-text="rotateDeg">0</span>
             </div>
-            <div class="ocr-checkbox mt-2">
-              <input type="checkbox" id="ocrAutoDeskew" aria-label="Enable automatic deskew">
+            <label class="ocr-checkbox mt-2">
+              <input type="checkbox" id="ocrAutoDeskew" x-model="autoDeskew" aria-label="Enable automatic deskew">
               <span>Auto deskew (detect &amp; correct rotation)</span>
-            </div>
+            </label>
           </div>
           <div>
             <label class="ocr-label">Confidence Visualization</label>
-            <button class="ocr-pill" id="ocrConfVizBtn" type="button">Show Confidence</button>
+            <button type="button" class="ocr-pill" :class="confVizEnabled ? 'on' : ''" @click="toggleConfViz()" x-text="confVizEnabled ? 'Hide Confidence' : 'Show Confidence'">Show Confidence</button>
           </div>
           <div>
             <label class="ocr-label">Post-Processing</label>
-            <div class="ocr-checkbox">
-              <input type="checkbox" id="ocrSpellCheck" aria-label="Enable OCR spell check">
+            <label class="ocr-checkbox">
+              <input type="checkbox" id="ocrSpellCheck" x-model="spellCheck" aria-label="Enable OCR spell check">
               <span>Spell check (marks unknown words)</span>
-            </div>
+            </label>
           </div>
         </div>
       </details>
@@ -276,61 +293,79 @@
         <div class="flex items-center justify-between mb-3">
           <h2 class="text-sm font-black uppercase tracking-widest">Image Preview</h2>
           <div class="flex gap-1">
-            <button class="ocr-pill" id="ocrConfVizBtn2" type="button">Show Confidence</button>
-            <button class="ocr-pill" id="ocrLayoutBtn2" type="button">Select Zone</button>
+            <button type="button" class="ocr-pill" :class="confVizEnabled ? 'on' : ''" @click="toggleConfViz()" x-text="confVizEnabled ? 'Hide Confidence' : 'Show Confidence'">Show Confidence</button>
+            <button type="button" class="ocr-pill" :class="layoutEnabled ? 'on' : ''" @click="toggleLayout()" x-text="layoutEnabled ? 'Done Selecting' : 'Select Zone'">Select Zone</button>
           </div>
         </div>
         <div id="ocrPreviewArea" class="ocr-img-preview">
-          <div id="ocrEmptyPreview" class="text-center py-8">
+          <div x-show="!dataUrl" class="text-center py-8">
             <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="opacity:.15;margin:0 auto 10px"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
             <p class="text-xs text-base-content/40">Upload an image to extract text</p>
           </div>
-          <div class="relative w-full" id="ocrPreviewWrap" style="display:none">
-            <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" id="ocrPreviewTarget" width="400" height="240" class="hidden" alt="Image to process" style="width:100%;height:auto">
-            <canvas id="ocrConfCanvas" class="ocr-overlay-canvas ocr-conf-canvas hidden"></canvas>
-            <canvas id="ocrLayoutCanvas" class="ocr-overlay-canvas ocr-layout-canvas hidden"></canvas>
+          <div class="relative w-full" x-show="!!dataUrl" x-cloak>
+            <img :src="dataUrl || emptyGif" x-ref="previewTarget" id="ocrPreviewTarget" width="400" height="240" alt="Image to process" style="width:100%;height:auto" @load="resizeCanvases()">
+            <canvas x-ref="confCanvas" id="ocrConfCanvas" class="ocr-overlay-canvas ocr-conf-canvas" x-show="confVizEnabled" x-cloak></canvas>
+            <canvas x-ref="layoutCanvas" id="ocrLayoutCanvas" class="ocr-overlay-canvas ocr-layout-canvas" x-show="layoutEnabled" x-cloak @mousedown="onLayoutMouseDown($event)" @mousemove="onLayoutMouseMove($event)" @mouseup="onLayoutMouseUp()" @mouseleave="onLayoutMouseLeave()"></canvas>
           </div>
         </div>
       </div>
-      <div class="ocr-card" id="ocrResultsCard" style="display:none">
+      <div class="ocr-card" x-show="resultsVisible" x-cloak>
         <div class="flex items-center gap-1 mb-3 flex-wrap">
-          <button class="ocr-output-tab active" id="ocrTabPlain" type="button">Plain</button>
-          <button class="ocr-output-tab" id="ocrTabJson" type="button">JSON</button>
-          <button class="ocr-output-tab" id="ocrTabHocr" type="button">HOCR</button>
-          <button class="ocr-output-tab" id="ocrTabTable" type="button">Table</button>
+          <button type="button" class="ocr-output-tab" :class="currentTab === 'plain' ? 'active' : ''" @click="switchTab('plain')">Plain</button>
+          <button type="button" class="ocr-output-tab" :class="currentTab === 'json' ? 'active' : ''" @click="switchTab('json')">JSON</button>
+          <button type="button" class="ocr-output-tab" :class="currentTab === 'hocr' ? 'active' : ''" @click="switchTab('hocr')">HOCR</button>
+          <button type="button" class="ocr-output-tab" :class="currentTab === 'table' ? 'active' : ''" @click="switchTab('table')">Table</button>
           <div class="flex-1 min-w-[4px]"></div>
-          <button class="btn btn-ghost btn-xs" id="ocrCopyBtn" type="button">Copy</button>
-          <button class="btn btn-ghost btn-xs" id="ocrDownloadBtn" type="button">TXT</button>
-          <button class="btn btn-ghost btn-xs" id="ocrDownloadJson" type="button">JSON</button>
-          <button class="btn btn-ghost btn-xs" id="ocrDownloadHocrBtn" type="button">HOCR</button>
-          <button class="btn btn-ghost btn-xs" id="ocrDownloadPdf" type="button">PDF</button>
-          <button class="btn btn-ghost btn-xs" id="ocrDownloadCsv" type="button">CSV</button>
+          <button type="button" class="btn btn-ghost btn-xs" @click="copyOutput()">Copy</button>
+          <button type="button" class="btn btn-ghost btn-xs" @click="downloadActive()">TXT</button>
+          <button type="button" class="btn btn-ghost btn-xs" @click="downloadJson()">JSON</button>
+          <button type="button" class="btn btn-ghost btn-xs" @click="downloadHocr()">HOCR</button>
+          <button type="button" class="btn btn-ghost btn-xs" @click="downloadPdf()">PDF</button>
+          <button type="button" class="btn btn-ghost btn-xs" @click="downloadCsv()">CSV</button>
         </div>
-        <textarea id="ocrOutputPlain" class="ocr-result-area" readonly placeholder="Extracted text will appear here..." spellcheck="false" aria-label="Extracted plain text"></textarea>
-        <textarea id="ocrOutputJson" class="ocr-result-area hidden" readonly placeholder="JSON output will appear here..." spellcheck="false" aria-label="Extracted OCR JSON output"></textarea>
-        <textarea id="ocrOutputHocr" class="ocr-result-area hidden" readonly placeholder="HOCR output will appear here..." spellcheck="false" aria-label="Extracted OCR hOCR output"></textarea>
-        <textarea id="ocrOutputTable" class="ocr-result-area hidden" readonly placeholder="Table output will appear here..." spellcheck="false" aria-label="Extracted OCR table output"></textarea>
+        <textarea x-show="currentTab === 'plain'" class="ocr-result-area" readonly x-model="plainText" placeholder="Extracted text will appear here..." spellcheck="false" aria-label="Extracted plain text"></textarea>
+        <textarea x-show="currentTab === 'json'" x-cloak class="ocr-result-area" readonly x-model="jsonText" placeholder="JSON output will appear here..." spellcheck="false" aria-label="Extracted OCR JSON output"></textarea>
+        <textarea x-show="currentTab === 'hocr'" x-cloak class="ocr-result-area" readonly x-model="hocrText" placeholder="HOCR output will appear here..." spellcheck="false" aria-label="Extracted OCR hOCR output"></textarea>
+        <textarea x-show="currentTab === 'table'" x-cloak class="ocr-result-area" readonly x-model="tableText" placeholder="Table output will appear here..." spellcheck="false" aria-label="Extracted OCR table output"></textarea>
         <div class="ocr-stat-grid mt-3" id="ocrStats">
-          <div class="ocr-stat"><div><div class="num" id="ocrStatChars">0</div><div class="lbl">Chars</div></div></div>
-          <div class="ocr-stat"><div><div class="num" id="ocrStatWords">0</div><div class="lbl">Words</div></div></div>
-          <div class="ocr-stat"><div><div class="num" id="ocrStatConf">--</div><div class="lbl">Avg. Confidence</div></div></div>
-          <div class="ocr-stat"><div><div class="num" id="ocrStatHighConf">0</div><div class="lbl">High (≥80)</div></div></div>
-          <div class="ocr-stat"><div><div class="num" id="ocrStatMedConf">0</div><div class="lbl">Med (≥50)</div></div></div>
-          <div class="ocr-stat"><div><div class="num" id="ocrStatLowConf">0</div><div class="lbl">Low</div></div></div>
-          <div class="ocr-stat"><div><div class="num" id="ocrStatUnknown">--</div><div class="lbl">Unknown</div></div></div>
+          <div class="ocr-stat"><div><div class="num" x-text="statChars">0</div><div class="lbl">Chars</div></div></div>
+          <div class="ocr-stat"><div><div class="num" x-text="statWords">0</div><div class="lbl">Words</div></div></div>
+          <div class="ocr-stat"><div><div class="num" x-text="statConf">--</div><div class="lbl">Avg. Confidence</div></div></div>
+          <div class="ocr-stat"><div><div class="num" x-text="statHighConf">0</div><div class="lbl">High (≥80)</div></div></div>
+          <div class="ocr-stat"><div><div class="num" x-text="statMedConf">0</div><div class="lbl">Med (≥50)</div></div></div>
+          <div class="ocr-stat"><div><div class="num" x-text="statLowConf">0</div><div class="lbl">Low</div></div></div>
+          <div class="ocr-stat"><div><div class="num" x-text="statUnknown">--</div><div class="lbl">Unknown</div></div></div>
         </div>
       </div>
       <div class="ocr-card">
         <div class="flex items-center justify-between mb-3">
           <label class="ocr-label" style="margin:0">History</label>
-          <button class="btn btn-ghost btn-xs text-error" id="ocrClearHistory" type="button">Clear</button>
+          <div class="flex items-center gap-1">
+            <button type="button" class="btn btn-ghost btn-xs text-error" x-show="!confirmClearHist" @click="confirmClearHist = true">Clear</button>
+            <button type="button" class="btn btn-error btn-xs" x-show="confirmClearHist" x-cloak @click="clearAllHistory()">Confirm?</button>
+            <button type="button" class="btn btn-ghost btn-xs" x-show="confirmClearHist" x-cloak @click="confirmClearHist = false">Cancel</button>
+          </div>
         </div>
-        <div id="ocrHistoryList" class="space-y-1.5 max-h-52 overflow-y-auto"><p class="text-xs text-base-content/40 text-center py-3">No OCR history yet.</p></div>
+        <div id="ocrHistoryList" class="space-y-1.5 max-h-52 overflow-y-auto">
+          <p x-show="!history.length" class="text-xs text-base-content/40 text-center py-3">No OCR history yet.</p>
+          <template x-for="(e, idx) in reversedHistory" :key="idx">
+            <div class="ocr-history-item" @click="restoreHistory(e.origIdx)">
+              <span class="preview-text" x-text="e.text.slice(0, 80) + (e.text.length > 80 ? '…' : '')"></span>
+              <span class="time" x-text="e.time"></span>
+              <button type="button" class="btn btn-ghost btn-xs text-error" title="Delete" @click.stop="deleteHistory(e.origIdx)">&times;</button>
+            </div>
+          </template>
+        </div>
       </div>
     </div>
   </div>
+  <canvas x-ref="workCanvas" class="hidden"></canvas>
+  <canvas x-ref="deskewCanvas" class="hidden"></canvas>
+  <canvas x-ref="zoneCanvas" class="hidden"></canvas>
+  <canvas x-ref="scaleCanvas" class="hidden"></canvas>
+  <a x-ref="dlLink" hidden></a>
+  <div id="ocrToast" class="ocr-toast" :class="toastVisible ? 'show' : ''" role="status" aria-live="polite" x-text="toastMsg"></div>
 </div>
-<div id="ocrToast" class="ocr-toast" role="status" aria-live="polite"></div>
 {{ tool_section_end() }}
 {% endblock %}
 {% block scripts %}
@@ -338,824 +373,1226 @@
 <script nonce="{{ nonce }}" src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js" integrity="sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI" crossorigin="anonymous" defer></script>
 <script nonce="{{ nonce }}">
 window.imageToText = function() {
-
-'use strict';
-var dz=document.getElementById('ocrUploadZone'),fi=document.getElementById('ocrFileInput'),pi=document.getElementById('ocrPreviewImg'),fn_=document.getElementById('ocrFileName'),im=document.getElementById('ocrImageMeta'),cb=document.getElementById('ocrClearBtn'),runBtn=document.getElementById('ocrRunBtn'),langSel=document.getElementById('ocrLang'),psmSel=document.getElementById('ocrPsm'),grayChk=document.getElementById('ocrGrayscale'),threshRange=document.getElementById('ocrThreshold'),threshVal=document.getElementById('ocrThresholdVal'),resultsCard=document.getElementById('ocrResultsCard'),statusCard=document.getElementById('ocrStatusCard'),statusText=document.getElementById('ocrStatusText'),spinner=document.getElementById('ocrSpinner'),emptyPreview=document.getElementById('ocrEmptyPreview'),previewTarget=document.getElementById('ocrPreviewTarget'),previewWrap=document.getElementById('ocrPreviewWrap'),statChars=document.getElementById('ocrStatChars'),statWords=document.getElementById('ocrStatWords'),statConf=document.getElementById('ocrStatConf'),toast=document.getElementById('ocrToast'),copyBtn=document.getElementById('ocrCopyBtn'),downloadBtn=document.getElementById('ocrDownloadBtn'),histList=document.getElementById('ocrHistoryList'),clearHist=document.getElementById('ocrClearHistory'),wc=document.getElementById('ocrWorkerCount'),ms=document.getElementById('ocrMergeStrategy'),ab=document.getElementById('ocrAddBatchBtn'),bc=document.getElementById('ocrBatchClearBtn'),rb=document.getElementById('ocrBatchRunBtn'),bi=document.getElementById('ocrBatchItems'),bp=document.getElementById('ocrBatchProgress'),bf=document.getElementById('ocrBatchFill'),bpt=document.getElementById('ocrBatchProgressText'),ctr=document.getElementById('ocrContrast'),ctrv=document.getElementById('ocrContrastVal'),shp=document.getElementById('ocrSharpen'),shpa=document.getElementById('ocrSharpenAmt'),shpav=document.getElementById('ocrSharpenAmtVal'),dns=document.getElementById('ocrDenoise'),ath=document.getElementById('ocrAutoThreshold'),ppb=document.getElementById('ocrPreprocessBtn'),ppv=document.getElementById('ocrPreprocessPreview'),tp=document.getElementById('ocrTabPlain'),tj=document.getElementById('ocrTabJson'),th=document.getElementById('ocrTabHocr'),op=document.getElementById('ocrOutputPlain'),oj=document.getElementById('ocrOutputJson'),oh=document.getElementById('ocrOutputHocr'),cvb=document.getElementById('ocrConfVizBtn'),cvb2=document.getElementById('ocrConfVizBtn2'),cvc=document.getElementById('ocrConfCanvas'),lb=document.getElementById('ocrLayoutBtn'),lb2=document.getElementById('ocrLayoutBtn2'),lc=document.getElementById('ocrLayoutCanvas'),lcl=document.getElementById('ocrLayoutClear'),li=document.getElementById('ocrLayoutInfo'),sc=document.getElementById('ocrSpellCheck'),sh=document.getElementById('ocrStatHighConf'),sm=document.getElementById('ocrStatMedConf'),sl=document.getElementById('ocrStatLowConf'),su=document.getElementById('ocrStatUnknown'),dj=document.getElementById('ocrDownloadJson'),dh=document.getElementById('ocrDownloadHocrBtn'),shpRow=document.getElementById('ocrSharpenRow');
-var currentFile=null,currentDataUrl=null,worker=null,isRunning=false,isBatchRunning=false,historyKey='ocr_history',batchQueue=[],zones=[],lastBlocks=null,lastText=null,lastImgWidth=null,lastImgHeight=null,lastJson=null,lastHocr=null,layoutEnabled=false,confVizEnabled=false,isDrawing=false,drawStartX=0,drawStartY=0,currentRect=null,currentTab='plain';
-var tt=document.getElementById('ocrTabTable'),ot=document.getElementById('ocrOutputTable'),ocrRotate=document.getElementById('ocrRotate'),ocrRotateVal=document.getElementById('ocrRotateVal'),ocrAutoDeskew=document.getElementById('ocrAutoDeskew'),currentCsv=null;
+  'use strict';
+  var _worker = null;
+  var _lastBlocks = null;
+  var _toastTimer = null;
+  var historyKey = 'ocr_history';
 
 var dict = new Set(['the','be','to','of','and','a','in','that','have','i','it','for','not','on','with','he','as','you','do','at','this','but','his','by','from','they','we','say','her','she','or','an','will','my','one','all','would','there','their','what','so','up','out','if','about','who','get','which','go','me','when','make','can','like','time','no','just','him','know','take','people','into','year','your','good','some','could','them','see','other','than','then','now','look','only','come','its','over','think','also','back','after','use','two','how','our','work','first','well','way','even','new','want','because','any','these','give','day','most','us','great','such','every','right','still','own','help','long','here','thing','number','large','small','place','point','home','man','woman','world','hand','eye','head','face','state','nation','country','company','group','family','school','child','student','teacher','water','land','food','air','earth','fire','money','power','energy','business','life','time','day','week','month','year','night','morning','afternoon','evening','order','light','dark','door','room','house','city','town','road','street','line','end','part','side','area','body','book','page','letter','word','name','form','case','show','set','turn','move','play','start','stop','open','close','run','keep','find','give','take','come','went','made','said','seen','felt','told','done','being','under','above','below','between','among','before','after','since','until','during','through','against','without','within','along','across','around','behind','beyond','down','near','off','past','top','bottom','left','right','front','back','side','center','middle','inside','outside','away','here','there','where','place','level','high','low','big','small','long','short','old','new','young','good','bad','high','low','hot','cold','warm','cool','soft','hard','dark','light','clean','dirty','fast','slow','dry','wet','full','empty','deep','shallow','wide','narrow','true','false','able','unable','alive','dead','alone','together','common','rare','easy','hard','simple','complex','free','cheap','expensive','happy','sad','angry','calm','brave','strong','weak','rich','poor','wise','foolish','kind','mean','proud','humble','eager','lazy','busy','idle','quiet','loud','sweet','sour','bitter','fresh','stale','whole','broken','safe','dangerous','public','private','special','general','certain','possible','likely','unlikely','usual','strange','natural','artificial','modern','ancient','native','foreign','local','global','human','animal','male','female','married','single','present','absent','ready','quick','sudden','gradual','direct','indirect','correct','wrong','proper','fit','tight','loose','thick','thin','heavy','light','rough','smooth','clear','vague','sharp','dull','flat','round','straight','curved','various','similar','different','separate','joined','main','minor','major','basic','extra','mere','sheer','utter','very','quite','almost','nearly','hardly','scarcely','just','still','already','yet','soon','early','late','once','twice','often','always','never','sometimes','seldom','frequently','rarely','annually','daily','weekly','monthly','yearly','forward','backward','upward','downward','inward','outward','northward','southward','eastward','westward','hence','thence','whence','thus','therefore','however','moreover','nevertheless','nonetheless','accordingly','consequently','besides','furthermore','likewise','meanwhile','otherwise','perhaps','maybe','indeed','surely','certainly','definitely','absolutely','probably','possibly','barely','merely','mostly','chiefly','mainly','largely','partly','entirely','totally','completely','fully','partially','deeply','highly','greatly','widely','broadly','narrowly','closely','tightly','loosely','directly','indirectly','quickly','slowly','suddenly','gradually','immediately','presently','shortly','briefly','easily','hard','well','badly','carefully','carelessly','properly','wrongly','smoothly','roughly','equally','similarly','differently','variously','respectively','collectively','separately','together','apart','aside','abroad','ahead','behind','below','beneath','underneath','alongside','abroad','ashore','indoors','outdoors','downtown','nearby','faraway','forever','briefly','eternally','basically','essentially','fundamentally','practically','theoretically','ideally','actually','really','truly','apparently','evidently','obviously','clearly','plainly','simply','easily','smoothly','roughly','faithfully','loyally','honestly','fairly','justly','rightfully','wrongfully','lawfully','illegally','legally','illegally','logically','rationally','reasonably','emotionally','physically','mentally','spiritually','financially','economically','politically','socially','culturally','technically','scientifically','medically','legally','officially','formally','informally','personally','privately','publicly','secretly','openly','candidly','freely','willingly','reluctantly','eagerly','anxiously','nervously','calmly','peacefully','quietly','loudly','silently','patiently','impatiently','proudly','humbly','boldly','timidly','firmly','gently','kindly','cruelly','generously','selfishly','politely','rudely','wisely','foolishly','bravely','cowardly','cheerfully','sadly','bitterly','sweetly','softly','tenderly','warmly','coldly','angrily','furiously','joyfully','happily','gladly','merrily','gaily','wearily','sleepily','dreamily','wildly','madly','crazily','busily','idly','actively','passively','productively','creatively','constructively','destructively','gainfully','usefully','vainly','fruitlessly','effectively','efficiently','adequately','sufficiently','barely','largely','mostly','chiefly','mainly','primarily','secondarily','especially','particularly','specifically','generally','broadly','typically','normally','usually','ordinarily','commonly','traditionally','conventionally','unusually','extraordinarily','remarkably','notably','strikingly','impressively','surprisingly','amazingly','astonishingly','shockingly','dismally','miserably','wretchedly','horribly','terribly','awfully','dreadfully','frightfully','extremely','exceedingly','excessively','unduly','overly','super','ultra','hyper','extra','special','especial','peculiar','singular','unique','uncommon','unusual','exceptional','remarkable','notable','noteworthy','outstanding','striking','impressive','distinctive','distinct','different','diverse','varied','various','manifold','multiple','numerous','countless','innumerable','untold','endless','infinite','boundless','limitless','vast','immense','enormous','huge','giant','gigantic','colossal','massive','tremendous','great','large','big','grand','mighty','powerful','strong','potent','forceful','vigorous','energetic','dynamic','active','lively','vivid','brilliant','bright','shining','glowing','radiant','luminous','dazzling','blinding','gleaming','glistening','glittering','sparkling','twinkling','flashing','flickering','shimmering','glowing','burning','blazing','flaming','fiery','hot','scorching','searing','sweltering','steaming','roasting','baking','boiling','scalding','sizzling','smoldering','cool','chilly','cold','freezing','icy','frigid','arctic','polar','wintry','frosty','chilled','cooled','refrigerated','icy','glacial','numb','crisp','brisk','fresh','vigorous','clear','fair','fine','pleasant','sunny','bright','cloudy','overcast','gloomy','dreary','dull','gray','murky','foggy','misty','hazy','smoky','clear','translucent','transparent','opaque','solid','liquid','gaseous','vapor','steam','mist','fog','cloud','rain','snow','sleet','hail','storm','wind','breeze','gale','hurricane','tornado','typhoon','cyclone','blizzard','drought','flood','tide','wave','surf','current','stream','flow','river','lake','pond','pool','sea','ocean','bay','gulf','cove','harbor','port','dock','pier','wharf','quay','jetty','breakwater','lighthouse','beacon','signal','flare','torch','lantern','lamp','light','bulb','candle','wick','flame','spark','ember','ash','dust','dirt','soil','earth','ground','land','field','meadow','pasture','plain','plateau','hill','mountain','peak','summit','ridge','valley','canyon','gorge','ravine','cliff','bluff','crag','rock','stone','boulder','pebble','gravel','sand','mud','clay','loam','silt','sediment','layer','stratum','crust','core','mantle','surface','interior','exterior','outside','inside','edge','border','boundary','frontier','limit','margin','rim','brink','verge','threshold','doorway','gateway','entrance','exit','passage','corridor','hall','lobby','foyer','room','chamber','cell','cabin','cottage','villa','mansion','palace','castle','fort','tower','spire','dome','arch','column','pillar','beam','rafter','joist','girder','foundation','base','basis','root','source','origin','beginning','start','commencement','outset','onset','launch','birth','creation','formation','establishment','institution','foundation','organization','association','society','union','league','guild','club','group','band','crew','team','squad','troop','company','corps','regiment','division','battalion','brigade','army','navy','air','force','marines','guard','reserve','militia','police','fire','emergency','rescue','relief','aid','assistance','help','support','backing','sponsorship','patronage','endorsement','approval','sanction','permission','authorization','consent','agreement','contract','treaty','pact','alliance','coalition','federation','confederation','union','merger','acquisition','takeover','consolidation','integration','combination','amalgamation','blend','mixture','compound','composite','synthesis','fusion','alloy','hybrid','cross','mix','variety','diversity','multitude','array','range','spectrum','gamut','compass','scope','extent','breadth','width','length','height','depth','volume','capacity','size','dimension','measurement','magnitude','quantity','amount','number','count','total','sum','aggregate','whole','entirety','total','gross','net','balance','remainder','residue','surplus','excess','overflow','surfeit','glut','abundance','plenty','wealth','riches','fortune','treasure','hoard','cache','store','reserve','stock','supply','provision','ration','allotment','portion','share','part','piece','segment','section','division','subdivision','chapter','verse','passage','paragraph','sentence','phrase','clause','expression','idiom','saying','proverb','maxim','aphorism','adage','epigram','quote','quotation','citation','reference','mention','allusion','hint','clue','indication','sign','signal','token','symbol','emblem','badge','insignia','crest','seal','stamp','mark','brand','trademark','logo','emblem','device','motif','pattern','design','model','template','prototype','archetype','exemplar','example','instance','case','illustration','sample','specimen','representative','typical','normal','standard','average','mean','median','mode','norm','benchmark','yardstick','criterion','gauge','measure','test','trial','experiment','pilot','study','research','investigation','examination','inspection','scrutiny','analysis','evaluation','assessment','appraisal','review','survey','poll','census','ballot','vote','election','selection','choice','option','alternative','preference','pick','decision','judgment','verdict','ruling','sentence','decree','edict','order','command','instruction','direction','guidance','leadership','management','administration','governance','government','authority','rule','reign','regime','empire','kingdom','domain','realm','territory','region','area','zone','district','quarter','neighborhood','community','population','public','citizen','resident','inhabitant','native','foreigner','alien','immigrant','emigrant','refugee','exile','migrant','traveler','voyager','tourist','visitor','guest','host','stranger','acquaintance','friend','companion','colleague','partner','ally','associate','comrade','fellow','peer','equal','match','counterpart','equivalent','rival','competitor','opponent','adversary','enemy','foe','antagonist','villain','criminal','thief','robber','burglar','bandit','outlaw','pirate','marauder','raider','invader','conqueror','victor','winner','champion','hero','legend','myth','tale','story','narrative','account','report','record','chronicle','history','biography','autobiography','memoir','diary','journal','log','blog','article','essay','paper','thesis','dissertation','treatise','monograph','book','volume','edition','publication','issue','number','copy','print','reprint','reproduction','facsimile','scan','image','picture','photograph','photo','snapshot','portrait','landscape','still','video','film','movie','cinema','theater','stage','screen','display','monitor','panel','board','plank','sheet','page','leaf','folio','document','file','record','archive','library','museum','gallery','exhibit','collection','set','series','sequence','chain','train','string','row','line','queue','list','catalog','index','register','directory','roster','schedule','agenda','calendar','timetable','program','plan','blueprint','map','chart','graph','diagram','figure','illustration','plate','table','spreadsheet','database','inventory','stock','store','shop','market','mall','plaza','square','park','garden','yard','lawn','field','court','alley','lane','path','trail','route','way','road','highway','freeway','expressway','turnpike','street','avenue','boulevard','drive','circle','place','square','court','plaza','terrace','walk','esplanade','promenade','boardwalk','sidewalk','crosswalk','bridge','tunnel','underpass','overpass','ramp','stair','step','ladder','elevator','escalator','conveyor','transit','transport','vehicle','car','truck','bus','train','plane','boat','ship','bicycle','motorcycle','scooter','taxi','cab','ride','drive','trip','journey','travel','voyage','expedition','excursion','outing','tour','visit','stay','stop','pause','rest','break','interruption','hiatus','gap','space','hole','cavity','hollow','pit','well','spring','fountain','spout','jet','spray','splash','drip','drop','bead','globule','bubble','foam','froth','lather','suds','soap','detergent','cleaner','polish','wax','paint','dye','stain','pigment','color','hue','shade','tint','tone','cast','tinge','blush','flush','glow','glare','shine','sheen','luster','patina','finish','surface','texture','grain','grit','feel','touch','contact','impact','collision','crash','smash','break','crack','split','tear','rip','cut','slice','chop','hack','slash','stab','pierce','puncture','penetrate','enter','invade','occupy','settle','colonize','populate','inhabit','dwell','reside','live','exist','survive','thrive','prosper','flourish','bloom','blossom','grow','develop','mature','age','evolve','transform','change','alter','modify','adjust','adapt','accommodate','fit','suit','match','correspond','agree','harmonize','coordinate','integrate','unite','merge','combine','join','link','connect','attach','fasten','secure','lock','close','shut','seal','block','obstruct','bar','hinder','impede','prevent','stop','halt','cease','end','finish','complete','conclude','resolve','solve','settle','decide','determine','establish','set','fix','repair','mend','correct','rectify','improve','enhance','boost','increase','raise','elevate','lift','heighten','strengthen','reinforce','intensify','magnify','amplify','expand','extend','broaden','widen','deepen','enrich','augment','supplement','complement','complete','fill','occupy','cover','blanket','coat','layer','overlay','wrap','envelop','surround','enclose','encircle','circle','ring','round','loop','coil','spiral','twist','turn','rotate','spin','whirl','swirl','revolve','orbit','circle','wheel','roll','tumble','fall','drop','descend','sink','plunge','dive','immerse','submerge','dip','duck','lower','reduce','decrease','diminish','lessen','shrink','contract','compress','condense','concentrate','focus','direct','aim','point','steer','guide','lead','conduct','escort','accompany','follow','pursue','chase','track','trail','hunt','seek','search','look','find','discover','detect','identify','recognize','notice','observe','watch','view','see','witness','perceive','discern','distinguish','differentiate','separate','divide','split','part','break','cleave','sever','detach','disconnect','loosen','release','free','liberate','emancipate','rescue','save','protect','defend','guard','shield','shelter','cover','hide','conceal','mask','veil','cloak','disguise','camouflage','obscure','shroud','screen','filter','separate','sort','classify','categorize','group','arrange','order','organize','systematize','structure','framework','skeleton','outline','profile','silhouette','shape','form','figure','image','likeness','resemblance','similarity','analogy','comparison','contrast','difference','distinction','variation','deviation','departure','divergence','drift','shift','move','motion','action','activity','operation','function','behavior','conduct','manner','way','method','technique','system','approach','strategy','tactic','plan','scheme','plot','design','device','contraption','apparatus','machine','engine','motor','mechanism','tool','instrument','implement','utensil','device','gadget','widget','appliance','fixture','fitting','accessory','attachment','component','part','piece','element','constituent','ingredient','factor','aspect','feature','attribute','quality','property','characteristic','trait','mark','stamp','hallmark','earmark','signature','identity','character','nature','essence','core','heart','soul','spirit','mind','intellect','intelligence','wisdom','knowledge','understanding','comprehension','grasp','awareness','consciousness','sense','perception','insight','intuition','instinct','feeling','emotion','passion','sentiment','affection','warmth','kindness','compassion','sympathy','empathy','tenderness','love','adoration','devotion','loyalty','fidelity','faith','trust','belief','conviction','certainty','confidence','assurance','poise','calm','composure','serenity','peace','tranquility','harmony','balance','stability','security','safety','protection','refuge','sanctuary','haven','retreat','escape','release','relief','comfort','solace','consolation','support','encouragement','inspiration','motivation','drive','ambition','aspiration','goal','objective','target','aim','purpose','intention','intent','design','plan','scheme','project','undertaking','enterprise','venture','initiative','campaign','drive','effort','attempt','try','endeavor','struggle','fight','battle','war','conflict','combat','engagement','clash','confrontation','encounter','meeting','rendezvous','appointment','date','engagement','interview','audience','session','conference','meeting','gathering','assembly','congregation','audience','crowd','throng','multitude','mass','horde','mob','riot','uprising','revolt','rebellion','revolution','coup','overthrow','defeat','conquest','victory','triumph','win','success','achievement','accomplishment','milestone','breakthrough','advance','progress','development','evolution','growth','expansion','extension','spread','diffusion','dissemination','distribution','allocation','assignment','designation','appointment','nomination','election','selection','choice','option','alternative','substitute','replacement','standby','reserve','backup','auxiliary','secondary','supplementary','additional','extra','further','more','else','other','another','different','unlike','distinct','separate','individual','single','sole','only','unique','alone','lonely','solitary','isolated','secluded','remote','distant','far','near','close','adjacent','neighboring','proximate','immediate','direct','straight','forthright','candid','frank','open','honest','truthful','sincere','genuine','real','authentic','original','actual','true','factual','correct','accurate','precise','exact','specific','particular','detailed','thorough','comprehensive','complete','entire','full','total','whole','absolute','utter','perfect','flawless','impeccable','faultless','ideal','supreme','superb','excellent','wonderful','marvelous','splendid','glorious','magnificent','grand','majestic','noble','dignified','elegant','graceful','refined','cultured','polished','sophisticated','urbane','cultivated','civilized','enlightened','educated','learned','scholarly','academic','intellectual','erudite','knowledgeable','informed','aware','conscious','cognizant','mindful','attentive','alert','watchful','vigilant','observant','perceptive','discerning','keen','sharp','acute','astute','shrewd','clever','smart','intelligent','bright','brilliant','genius','gifted','talented','skilled','proficient','adept','expert','master','specialist','professional','experienced','seasoned','veteran','accomplished','consummate','virtuoso','maestro','authority','connoisseur','arbiter','judge','critic','reviewer','commentator','analyst','observer','spectator','onlooker','witness','bystander','passerby','viewer','listener','audience','reader','student','pupil','learner','trainee','apprentice','novice','beginner','starter','rookie','newcomer','freshman','greenhorn','tyro','neophyte','initiate','convert','proselyte','believer','follower','disciple','adherent','supporter','champion','advocate','proponent','spokesperson','representative','delegate','agent','proxy','deputy','substitute','alternate','standby','understudy','backup','relief','replacement','successor','heir','legatee','beneficiary','recipient','receiver','acquirer','gainer','winner','victor','champion','titleholder','recordholder','leader','pioneer','frontrunner','pacesetter','trailblazer','innovator','creator','originator','founder','instituteur','father','mother','parent','grandparent','ancestor','forefather','progenitor','descendant','offspring','child','baby','infant','toddler','youth','adolescent','teenager','adult','grownup','senior','elder','aged','retiree','pensioner','dependent','ward','charge','protégé','student','trainee','intern','resident','fellow','scholar','scientist','researcher','investigator','explorer','pioneer','colonist','settler','immigrant','emigrant','refugee','exile','displaced','homeless','itinerant','nomad','traveler','wayfarer','vagabond','wanderer','rover','drifter','transient','migrant','seasonal','temporary','permanent','constant','steady','stable','fixed','firm','solid','strong','durable','lasting','enduring','perpetual','eternal','everlasting','immortal','undying','infinite','boundless','limitless','endless','ceaseless','unending','continuous','continual','constant','persistent','incessant','uninterrupted','unbroken','steady','regular','rhythmic','periodic','recurring','cyclic','seasonal','annual','biennial','centennial','millennial','decade','century','era','epoch','age','period','phase','stage','step','grade','rank','level','degree','extent','intensity','strength','force','power','energy','might','potency','vigor','vitality','spirit','animation','liveliness','vivacity','enthusiasm','eagerness','zeal','passion','ardor','fervor','fire','spark','dynamism','drive','initiative','enterprise','ambition','aspiration','motivation','inspiration','creativity','imagination','ingenuity','inventiveness','resourcefulness','adaptability','flexibility','elasticity','resilience','toughness','hardiness','stamina','endurance','persistence','perseverance','determination','resolve','resolution','firmness','steadfastness','tenacity','grit','backbone','courage','bravery','valor','heroism','gallantry','chivalry','nobility','virtue','morality','ethics','principle','integrity','honesty','truthfulness','sincerity','candor','frankness','openness','transparency','accountability','responsibility','duty','obligation','commitment','dedication','devotion','loyalty','allegiance','fidelity','faithfulness','constancy','steadiness','reliability','dependability','trustworthiness','credibility','believability','plausibility','validity','soundness','logic','reason','rationality','judgment','discernment','acumen','sagacity','wisdom','prudence','caution','carefulness','circumspection','discretion','tact','diplomacy','politeness','courtesy','civility','decorum','propriety','etiquette','manners','protocol','formality','ceremony','ritual','rite','custom','tradition','convention','practice','usage','habit','routine','regimen','discipline','order','organization','system','structure','framework','pattern','model','standard','norm','usual','common','ordinary','typical','regular','normal','average','medium','moderate','middling','fair','adequate','passable','tolerable','acceptable','satisfactory','decent','respectable','proper','appropriate','suitable','fitting','right','correct','true','accurate','exact','precise','strict','rigorous','stringent','demanding','challenging','difficult','hard','tough','rough','harsh','stern','severe','extreme','intense','fierce','violent','forceful','powerful','strong','mighty','robust','vigorous','energetic','dynamic','active','lively','animated','spirited','passionate','intense','burning','fiery','heated','feverish','frantic','frenzied','wild','crazy','mad','insane','deranged','unhinged','disturbed','troubled','anxious','worried','concerned','nervous','restless','uneasy','tense','strained','stressed','overwrought','agitated','upset','distressed','frustrated','irritated','annoyed','vexed','exasperated','irked','piqued','angry','furious','enraged','incensed','livid','wrathful','irate','infuriated','apoplectic','boiling','seething','fuming','raging','storming','explosive','volatile','touchy','irritable','cranky','grumpy','sullen','moody','temperamental','testy','peevish','petulant','crabby','crotchety','ornery','cantankerous','difficult','impossible','unreasonable','absurd','ridiculous','ludicrous','preposterous','outrageous','shocking','scandalous','appalling','horrifying','terrifying','frightening','alarming','disturbing','disquieting','unsettling','unerving','disconcerting','bewildering','perplexing','confusing','baffling','mystifying','puzzling','enigmatic','cryptic','obscure','ambiguous','vague','nebulous','indefinite','uncertain','unclear','doubtful','questionable','debatable','arguable','controversial','contentious','disputed','litigious','polemical','divisive','polarizing','splitting','fragmenting','breaking','cracking','splintering','shattering','smashing','crushing','squashing','flattening','leveling','smoothing','polishing','burnishing','buffing','waxing','coating','painting','varnishing','lacquering','glazing','enameling','plating','gilding','silvering','gold','silver','bronze','copper','brass','steel','iron','tin','lead','zinc','nickel','chrome','aluminum','titanium','platinum','palladium','rhodium','iridium','osmium','ruthenium','cobalt','manganese','tungsten','vanadium','chromium','molybdenum','niobium','tantalum','hafnium','zirconium','ytrium','scandium','lanthanum','actinium','cerium','praseodymium','neodymium','promethium','samarium','europium','gadolinium','terbium','dysprosium','holmium','erbium','thulium','ytterbium','lutetium','radium','francium','radon','xenon','krypton','argon','neon','helium','hydrogen','oxygen','nitrogen','carbon','sulfur','phosphorus','chlorine','fluorine','bromine','iodine','astatine','tennessine','oganesson','nobelium','mendelevium','fermium','einsteinium','californium','berkelium','curium','americium','plutonium','neptunium','uranium','protactinium','thorium','actinium','radium','francium','astatine','polonium','bismuth','lead','thallium','mercury','gold','platinum','iridium','osmium','rhenium','tungsten','tantalum','hafnium','lutetium','ytterbium','thulium','erbium','holmium','dysprosium','terbium','gadolinium','europium','samarium','promethium','neodymium','praseodymium','cerium','lanthanum','barium','cesium','xenon','iodine','tellurium','antimony','tin','indium','cadmium','silver','palladium','rhodium','ruthenium','technetium','molybdenum','niobium','zirconium','strontium','rubidium','krypton','bromine','selenium','arsenic','germanium','gallium','zinc','copper','nickel','cobalt','iron','manganese','chromium','vanadium','titanium','scandium','calcium','potassium','argon','chlorine','sulfur','phosphorus','silicon','aluminum','magnesium','sodium','fluorine','oxygen','nitrogen','carbon','boron','beryllium','lithium','helium','hydrogen'])
 
-function showToast(m){toast.textContent=m;toast.classList.add('show');setTimeout(function(){toast.classList.remove('show')},2200)}
+  function fmtBytes(b) {
+    return b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
+  }
 
-function fmtBytes(b){return b<1024?b+' B':b<1048576?(b/1024).toFixed(1)+' KB':(b/1048576).toFixed(1)+' MB'}
+  function escHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
 
-function loadHistory(){try{var raw=localStorage.getItem(historyKey);return raw?JSON.parse(raw):[]}catch(e){return[]}}
-function saveHistory(data){try{localStorage.setItem(historyKey,JSON.stringify(data))}catch(e){}}
-function renderHistory(){
-  var h=loadHistory();
-  if(!h.length){histList.innerHTML='<p class="text-xs text-base-content/40 text-center py-3">No OCR history yet.</p>';return}
-  var html='';
-  for(var i=h.length-1;i>=0;i--){var e=h[i];html+='<div class="ocr-history-item" data-idx="'+i+'"><span class="preview-text">'+escHtml(e.text.slice(0,80))+(e.text.length>80?'…':'')+'</span><span class="time">'+e.time+'</span><button type="button" class="btn btn-ghost btn-xs text-error history-del" data-idx="'+i+'" title="Delete">&times;</button></div>'}
-  histList.innerHTML=html}
-function escHtml(s){var d=document.createElement('div');d.appendChild(document.createTextNode(s));return d.innerHTML}
-function addHistory(text,conf){
-  if(!text.trim())return;
-  var h=loadHistory();h.push({text:text.slice(0,500),conf:conf,time:new Date().toLocaleString()});if(h.length>20)h=h.slice(-20);saveHistory(h);renderHistory()}
-function restoreHistory(idx){
-  var h=loadHistory();if(!h[idx])return;
-  op.value=h[idx].text;resultsCard.style.display='';updateStats(h[idx].text);showToast('Restored from history')}
-function deleteHistory(idx){
-  var h=loadHistory();h.splice(idx,1);saveHistory(h);renderHistory()}
-
-histList.addEventListener('click',function(e){
-  var delBtn=e.target.closest('.history-del');var item=e.target.closest('.ocr-history-item');
-  if(delBtn){var idx=parseInt(delBtn.dataset.idx);deleteHistory(idx);return}
-  if(item){var idx=parseInt(item.dataset.idx);restoreHistory(idx)}});
-
-clearHist.addEventListener('click',function(){if(confirm('Delete all OCR history?')){saveHistory([]);renderHistory();showToast('History cleared')}});
-
-threshRange.addEventListener('input',function(){
-  var v=parseInt(this.value);threshVal.textContent=v===0?'Off':v});
-
-ctr.addEventListener('input',function(){ctrv.textContent=this.value});
-shp.addEventListener('change',function(){shpRow.style.display=this.checked?'':'none'});
-shpa.addEventListener('input',function(){shpav.textContent=this.value});
-
-async function initWorker(){
-  if(worker)return worker;
-  try{
-    statusCard.style.display='';statusText.textContent='Loading OCR engine...';
-    worker=await Tesseract.createWorker(langSel.value,1,{
-      logger:function(m){
-        if(m.status==='loading tesseract core')statusText.textContent='Loading OCR engine (1/3)...';
-        else if(m.status==='initializing tesseract')statusText.textContent='Starting OCR engine (2/3)...';
-        else if(m.status==='loading language traineddata')statusText.textContent='Downloading language data...';
-        else if(m.status==='initializing api')statusText.textContent='Ready';
-        else if(m.status==='recognizing text')statusText.textContent='Recognizing text...';
-        else if(m.status==='done'){statusText.textContent='Complete!'}
+  function adjustContrast(ctx, w, h, factor) {
+    var id = ctx.getImageData(0, 0, w, h), d = id.data;
+    for (var i = 0; i < d.length; i += 4) {
+      for (var j = 0; j < 3; j++) {
+        var v = d[i + j];
+        v = ((v / 255 - 0.5) * factor + 0.5) * 255;
+        d[i + j] = Math.max(0, Math.min(255, Math.round(v)));
       }
+    }
+    ctx.putImageData(id, 0, 0);
+  }
+
+  function sharpenImage(ctx, w, h, amount) {
+    var id = ctx.getImageData(0, 0, w, h), d = id.data, out = new Uint8ClampedArray(d);
+    var kernel = [0, -1, 0, -1, 5, -1, 0, -1, 0];
+    for (var y = 1; y < h - 1; y++) {
+      for (var x = 1; x < w - 1; x++) {
+        var idx = (y * w + x) * 4;
+        for (var c = 0; c < 3; c++) {
+          var sum = 0;
+          for (var ky = -1; ky <= 1; ky++) {
+            for (var kx = -1; kx <= 1; kx++) {
+              var pidx = ((y + ky) * w + (x + kx)) * 4 + c;
+              sum += d[pidx] * kernel[(ky + 1) * 3 + (kx + 1)];
+            }
+          }
+          out[idx + c] = Math.max(0, Math.min(255, Math.round(d[idx + c] * (1 - amount) + sum * amount)));
+        }
+      }
+    }
+    for (var i = 0; i < d.length; i++) { d[i] = out[i]; }
+    ctx.putImageData(id, 0, 0);
+  }
+
+  function medianFilter(ctx, w, h) {
+    var id = ctx.getImageData(0, 0, w, h), d = id.data, out = new Uint8ClampedArray(d);
+    for (var y = 1; y < h - 1; y++) {
+      for (var x = 1; x < w - 1; x++) {
+        var idx = (y * w + x) * 4;
+        for (var c = 0; c < 3; c++) {
+          var vals = [];
+          for (var ky = -1; ky <= 1; ky++) {
+            for (var kx = -1; kx <= 1; kx++) {
+              vals.push(d[((y + ky) * w + (x + kx)) * 4 + c]);
+            }
+          }
+          vals.sort(function(a, b) { return a - b; });
+          out[idx + c] = vals[4];
+        }
+      }
+    }
+    for (var i = 0; i < d.length; i++) { d[i] = out[i]; }
+    ctx.putImageData(id, 0, 0);
+  }
+
+  function otsuThreshold(ctx, w, h) {
+    var id = ctx.getImageData(0, 0, w, h), d = id.data, hist = new Array(256).fill(0);
+    for (var i = 0; i < d.length; i += 4) {
+      var g = Math.round(d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114);
+      hist[Math.min(255, Math.max(0, g))]++;
+    }
+    var total = w * h, sum = 0;
+    for (var k = 0; k < 256; k++) { sum += k * hist[k]; }
+    var sumB = 0, wB = 0, wF = 0, maxV = 0, thr = 0;
+    for (var t = 0; t < 256; t++) {
+      wB += hist[t]; if (wB === 0) { continue; }
+      wF = total - wB; if (wF === 0) { break; }
+      sumB += t * hist[t];
+      var mB = sumB / wB, mF = (sum - sumB) / wF;
+      var between = wB * wF * (mB - mF) * (mB - mF);
+      if (between > maxV) { maxV = between; thr = t; }
+    }
+    for (var j = 0; j < d.length; j += 4) {
+      var g2 = Math.round(d[j] * 0.299 + d[j + 1] * 0.587 + d[j + 2] * 0.114);
+      var b2 = g2 >= thr ? 255 : 0;
+      d[j] = d[j + 1] = d[j + 2] = b2;
+    }
+    ctx.putImageData(id, 0, 0);
+  }
+
+  function detectSkew(c, ctx, w, h) {
+    var imageData = ctx.getImageData(0, 0, w, h);
+    var data = imageData.data;
+    var edgeData = new Uint8Array(w * h);
+    for (var y = 1; y < h - 1; y++) {
+      for (var x = 1; x < w - 1; x++) {
+        var idxL = (y * w + (x - 1)) * 4;
+        var idxR = (y * w + (x + 1)) * 4;
+        var grayL = 0.299 * data[idxL] + 0.587 * data[idxL + 1] + 0.114 * data[idxL + 2];
+        var grayR = 0.299 * data[idxR] + 0.587 * data[idxR + 1] + 0.114 * data[idxR + 2];
+        if (Math.abs(grayR - grayL) > 30) { edgeData[y * w + x] = 255; }
+      }
+    }
+    var bestAngle = 0, bestScore = 0;
+    for (var a = -15; a <= 15; a += 0.5) {
+      var rad = a * Math.PI / 180, score = 0, count = 0;
+      var cosA = Math.cos(rad), sinA = Math.sin(rad);
+      for (var y2 = 20; y2 < h - 20; y2 += 4) {
+        for (var x2 = 20; x2 < w - 20; x2 += 4) {
+          var px = Math.round(x2 * cosA - y2 * sinA + w / 2 * (1 - cosA) + h / 2 * sinA);
+          var py = Math.round(x2 * sinA + y2 * cosA - w / 2 * sinA + h / 2 * (1 - cosA));
+          if (px >= 0 && px < w && py >= 0 && py < h && edgeData[py * w + px]) { score++; count++; }
+        }
+      }
+      if (count > 0) {
+        var norm = score / count;
+        if (norm > bestScore) { bestScore = norm; bestAngle = a; }
+      }
+    }
+    return bestAngle;
+  }
+
+  function applyDeskew(c, ctx, w, h, angle, deskewCanvas) {
+    if (Math.abs(angle) < 0.5 || !deskewCanvas) { return false; }
+    deskewCanvas.width = w;
+    deskewCanvas.height = h;
+    var tCtx = deskewCanvas.getContext('2d');
+    tCtx.drawImage(c, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate(angle * Math.PI / 180);
+    ctx.drawImage(deskewCanvas, -w / 2, -h / 2, w, h);
+    ctx.restore();
+    return true;
+  }
+
+  function applyPreprocessing(ctx, w, h, opts) {
+    if (opts.grayscale) {
+      var id = ctx.getImageData(0, 0, w, h), d = id.data;
+      for (var i = 0; i < d.length; i += 4) {
+        var g = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+        d[i] = d[i + 1] = d[i + 2] = g;
+      }
+      ctx.putImageData(id, 0, 0);
+    }
+    var t = parseInt(opts.threshold, 10) || 0;
+    if (t > 0 && !opts.grayscale) {
+      var id2 = ctx.getImageData(0, 0, w, h), d2 = id2.data;
+      for (var j = 0; j < d2.length; j += 4) {
+        var g2 = d2[j] * 0.299 + d2[j + 1] * 0.587 + d2[j + 2] * 0.114;
+        var b2 = g2 >= t ? 255 : 0;
+        d2[j] = d2[j + 1] = d2[j + 2] = b2;
+      }
+      ctx.putImageData(id2, 0, 0);
+    }
+    if (opts.autoThreshold) { otsuThreshold(ctx, w, h); }
+    var cf = (parseInt(opts.contrast, 10) || 100) / 100;
+    if (cf !== 1) { adjustContrast(ctx, w, h, cf); }
+    if (opts.sharpen) { sharpenImage(ctx, w, h, (parseInt(opts.sharpenAmt, 10) || 0) / 100); }
+    if (opts.denoise) { medianFilter(ctx, w, h); }
+  }
+
+  function preprocessImage(c, opts) {
+    var ctx = c.getContext('2d', { willReadFrequently: true }), w = c.width, h = c.height;
+    var rot = parseInt(opts.rotateDeg, 10) || 0;
+    if (rot !== 0) { applyDeskew(c, ctx, w, h, rot, opts.deskewCanvas); }
+    applyPreprocessing(ctx, w, h, opts);
+    if (opts.autoDeskew) {
+      var skewAngle = detectSkew(c, ctx, w, h);
+      if (Math.abs(skewAngle) >= 0.5) { applyDeskew(c, ctx, w, h, skewAngle, opts.deskewCanvas); }
+    }
+    return c;
+  }
+
+  function mergeBlocksByBest(allBlocks) {
+    var wordMap = {};
+    for (var wi = 0; wi < allBlocks.length; wi++) {
+      var blocks = allBlocks[wi];
+      for (var b = 0; b < blocks.length; b++) {
+        var block = blocks[b];
+        if (block.paragraphs) {
+          for (var p = 0; p < block.paragraphs.length; p++) {
+            var para = block.paragraphs[p];
+            if (para.words) {
+              for (var wo = 0; wo < para.words.length; wo++) {
+                var word = para.words[wo];
+                if (word.text && word.text.trim()) {
+                  var key = Math.round(word.bbox && word.bbox.x0 || 0) + '_' + Math.round(word.bbox && word.bbox.y0 || 0) + '_' + word.text.trim().toLowerCase();
+                  if (!wordMap[key] || word.confidence > wordMap[key].confidence) { wordMap[key] = word; }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    var mergedWords = [];
+    for (var k in wordMap) { if (Object.prototype.hasOwnProperty.call(wordMap, k)) { mergedWords.push(wordMap[k]); } }
+    mergedWords.sort(function(a, b) {
+      var ay = a.bbox ? Math.round(a.bbox.y0 * 100) : 0, by = b.bbox ? Math.round(b.bbox.y0 * 100) : 0;
+      if (ay !== by) { return ay - by; }
+      var ax = a.bbox ? Math.round(a.bbox.x0 * 100) : 0, bx = b.bbox ? Math.round(b.bbox.x0 * 100) : 0;
+      return ax - bx;
     });
-    statusCard.style.display='none';
-    return worker
-  }catch(e){
-    statusCard.style.display='none';
-    showToast('Failed to load OCR engine: '+e.message);
-    return null}
-}
-
-function applyPreprocessing(c,ctx,w,h){
-  if(grayChk.checked){
-    var id=ctx.getImageData(0,0,w,h),d=id.data;
-    for(var i=0;i<d.length;i+=4){var g=d[i]*0.299+d[i+1]*0.587+d[i+2]*0.114;d[i]=d[i+1]=d[i+2]=g}
-    ctx.putImageData(id,0,0)}
-  var t=parseInt(threshRange.value);
-  if(t>0&&!grayChk.checked){
-    var id2=ctx.getImageData(0,0,w,h),d2=id2.data;
-    for(var i=0;i<d2.length;i+=4){var g2=d2[i]*0.299+d2[i+1]*0.587+d2[i+2]*0.114;var b2=g2>=t?255:0;d2[i]=d2[i+1]=d2[i+2]=b2}
-    ctx.putImageData(id2,0,0)}
-  if(ath.checked){otsuThreshold(ctx,w,h)}
-  var cf=parseInt(ctr.value)/100;
-  if(cf!==1){adjustContrast(ctx,w,h,cf)}
-  if(shp.checked){sharpenImage(ctx,w,h,parseInt(shpa.value)/100)}
-  if(dns.checked){medianFilter(ctx,w,h)}
-}
-
-function adjustContrast(ctx,w,h,factor){
-  var id=ctx.getImageData(0,0,w,h),d=id.data;
-  for(var i=0;i<d.length;i+=4){
-    for(var j=0;j<3;j++){var v=d[i+j];v=((v/255-0.5)*factor+0.5)*255;d[i+j]=Math.max(0,Math.min(255,Math.round(v)))}}
-  ctx.putImageData(id,0,0)}
-
-function sharpenImage(ctx,w,h,amount){
-  var id=ctx.getImageData(0,0,w,h),d=id.data,out=new Uint8ClampedArray(d);
-  var kernel=[0,-1,0,-1,5,-1,0,-1,0];
-  for(var y=1;y<h-1;y++){for(var x=1;x<w-1;x++){
-    var idx=(y*w+x)*4;
-    for(var c=0;c<3;c++){
-      var sum=0;
-      for(var ky=-1;ky<=1;ky++){for(var kx=-1;kx<=1;kx++){
-        var pidx=((y+ky)*w+(x+kx))*4+c;
-        sum+=d[pidx]*kernel[(ky+1)*3+(kx+1)]}}
-      out[idx+c]=Math.max(0,Math.min(255,Math.round(d[idx+c]*(1-amount)+sum*amount)))}}
+    var text = '', lastY = null;
+    for (var i = 0; i < mergedWords.length; i++) {
+      var wd = mergedWords[i];
+      if (lastY !== null && wd.bbox && Math.abs(wd.bbox.y0 - lastY) > 10 && wd.bbox.y0 > lastY + 5) { text += '\n'; }
+      text += wd.text + ' ';
+      lastY = wd.bbox ? wd.bbox.y0 : null;
+    }
+    var avg = mergedWords.length > 0 ? mergedWords.reduce(function(s, w) { return s + (w.confidence || 0); }, 0) / mergedWords.length : 0;
+    return [{ text: text, paragraphs: [{ words: mergedWords }], confidence: avg }];
   }
-  for(var i=0;i<d.length;i++){d[i]=out[i]}
-  ctx.putImageData(id,0,0)}
 
-function medianFilter(ctx,w,h){
-  var id=ctx.getImageData(0,0,w,h),d=id.data,out=new Uint8ClampedArray(d);
-  for(var y=1;y<h-1;y++){for(var x=1;x<w-1;x++){
-    var idx=(y*w+x)*4;
-    for(var c=0;c<3;c++){
-      var vals=[];
-      for(var ky=-1;ky<=1;ky++){for(var kx=-1;kx<=1;kx++){
-        vals.push(d[((y+ky)*w+(x+kx))*4+c])}}
-      vals.sort(function(a,b){return a-b});
-      out[idx+c]=vals[4]}}
-  }
-  for(var i=0;i<d.length;i++){d[i]=out[i]}
-  ctx.putImageData(id,0,0)}
-
-function otsuThreshold(ctx,w,h){
-  var id=ctx.getImageData(0,0,w,h),d=id.data,hist=new Array(256).fill(0);
-  for(var i=0;i<d.length;i+=4){var g=Math.round(d[i]*0.299+d[i+1]*0.587+d[i+2]*0.114);hist[Math.min(255,Math.max(0,g))]++}
-  var total=w*h,sum=0;
-  for(var i=0;i<256;i++){sum+=i*hist[i]}
-  var sumB=0,wB=0,wF=0,maxV=0,thr=0;
-  for(var i=0;i<256;i++){
-    wB+=hist[i];if(wB===0)continue;wF=total-wB;if(wF===0)break;
-    sumB+=i*hist[i];var mB=sumB/wB,mF=(sum-sumB)/wF;
-    var between=wB*wF*(mB-mF)*(mB-mF);
-    if(between>maxV){maxV=between;thr=i}}
-  for(var i=0;i<d.length;i+=4){var g2=Math.round(d[i]*0.299+d[i+1]*0.587+d[i+2]*0.114);var b2=g2>=thr?255:0;d[i]=d[i+1]=d[i+2]=b2}
-  ctx.putImageData(id,0,0)}
-
-function preprocessImage(c){
-  var ctx=c.getContext('2d',{willReadFrequently:true}),w=c.width,h=c.height;
-  var rot=ocrRotate?parseInt(ocrRotate.value):0;
-  if(rot&&rot!==0){applyDeskew(c,ctx,w,h,rot)}
-  applyPreprocessing(c,ctx,w,h);
-  if(ocrAutoDeskew&&ocrAutoDeskew.checked){
-    var skewAngle=detectSkew(c,ctx,w,h);
-    if(Math.abs(skewAngle)>=0.5){applyDeskew(c,ctx,w,h,skewAngle)}
-  }
-  return c}
-
-function detectSkew(c,ctx,w,h){
-  var imageData=ctx.getImageData(0,0,w,h);var data=imageData.data;
-  var edgeData=new Uint8Array(w*h);
-  for(var y=1;y<h-1;y++){for(var x=1;x<w-1;x++){
-    var idx=(y*w+x)*4;var gray=0.299*data[idx]+0.587*data[idx+1]+0.114*data[idx+2];
-    var idxL=((y)*w+(x-1))*4;var grayL=0.299*data[idxL]+0.587*data[idxL+1]+0.114*data[idxL+2];
-    var idxR=((y)*w+(x+1))*4;var grayR=0.299*data[idxR]+0.587*data[idxR+1]+0.114*data[idxR+2];
-    var gradX=Math.abs(grayR-grayL);var gradY=Math.abs(grayR-grayL);
-    if(gradX>30||gradY>30){edgeData[y*w+x]=255}}
-  }
-  var bestAngle=0,bestScore=0;
-  for(var a=-15;a<=15;a+=0.5){
-    var rad=a*Math.PI/180;var score=0;var count=0;
-    for(var y=20;y<h-20;y+=4){for(var x=20;x<w-20;x+=4){
-      var px=Math.round(x*Math.cos(rad)-y*Math.sin(rad)+w/2*(1-Math.cos(rad))+h/2*Math.sin(rad));
-      var py=Math.round(x*Math.sin(rad)+y*Math.cos(rad)-w/2*Math.sin(rad)+h/2*(1-Math.cos(rad)));
-      if(px>=0&&px<w&&py>=0&&py<h&&edgeData[py*w+px]){score++;count++}
-    }}
-    if(count>0){var norm=score/count;if(norm>bestScore){bestScore=norm;bestAngle=a}}
-  }
-  return bestAngle;
-}
-
-function applyDeskew(c,ctx,w,h,angle){
-  if(Math.abs(angle)<0.5)return false;
-  var tC=document.createElement('canvas');tC.width=w;tC.height=h;
-  var tCtx=tC.getContext('2d');tCtx.drawImage(c,0,0);
-  ctx.clearRect(0,0,w,h);ctx.save();
-  ctx.translate(w/2,h/2);ctx.rotate(angle*Math.PI/180);
-  ctx.drawImage(tC,-w/2,-h/2,w,h);ctx.restore();
-  return true;
-}
-
-ppb.addEventListener('click',function(){
-  if(!currentDataUrl){showToast('Upload an image first');return}
-  var img=new Image();img.onload=function(){
-    var c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;
-    var ctx=c.getContext('2d');ctx.drawImage(img,0,0);
-    preprocessImage(c);
-    var ratio=Math.min(80/c.height,1);var dispW=Math.round(c.width*ratio),dispHP=Math.round(c.height*ratio);
-    var pc=document.createElement('canvas');pc.width=dispW;pc.height=dispHP;
-    var pctx=pc.getContext('2d');pctx.drawImage(c,0,0,dispW,dispHP);
-    ppv.width=dispW;ppv.height=dispHP;
-    var vctx=ppv.getContext('2d');vctx.drawImage(pc,0,0);
-    ppv.style.display='block'};
-  img.src=currentDataUrl});
-
-async function runOcr(dataUrl,batchMode,batchIdx,batchTotal){
-  if(!batchMode&&isRunning)return;
-  if(!batchMode){isRunning=true;runBtn.disabled=true;
-  runBtn.innerHTML='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="animate-spin" style="margin-right:4px"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg> Processing...';}
-  try{
-    if(!batchMode){op.value='';resultsCard.style.display='none';statusCard.style.display='';
-    statusText.textContent='Initializing...';}
-    var img=new Image();img.src=dataUrl;await new Promise(function(r){img.onload=r});
-    var nw=img.naturalWidth,nh=img.naturalHeight;
-    lastImgWidth=nw;lastImgHeight=nh;
-    var c=document.createElement('canvas');c.width=nw;c.height=nh;
-    var ctx=c.getContext('2d');ctx.drawImage(img,0,0);
-    var zoneMode=zones.length>0;
-    var zoneBlobs=[];var scaleX=1,scaleY=1;
-    if(zoneMode){
-      scaleX=nw/(previewTarget.offsetWidth||1);
-      scaleY=nh/(previewTarget.offsetHeight||1);
-      for(var zi=0;zi<zones.length;zi++){
-        var z=zones[zi];
-        var zx=Math.round(z.x*scaleX),zy=Math.round(z.y*scaleY),zw=Math.max(10,Math.round(z.w*scaleX)),zh=Math.max(10,Math.round(z.h*scaleY));
-        var zc=document.createElement('canvas');zc.width=zw;zc.height=zh;
-        var zctx=zc.getContext('2d');zctx.drawImage(img,zx,zy,zw,zh,0,0,zw,zh);
-        preprocessImage(zc);
-        zoneBlobs.push(await new Promise(function(rr){zc.toBlob(rr,'image/png')}))}
-    }else{
-      preprocessImage(c)}
-    var blob=zoneMode?null:await new Promise(function(rr){c.toBlob(rr,'image/png')});
-    if(!batchMode){statusText.textContent='Recognizing text...';}
-    var psmVal=parseInt(psmSel.value);
-    var numWorkers=parseInt(wc.value);
-    var text='',blocks=[],totalConf=0,confCount=0;
-
-    if(numWorkers>1&&!batchMode&&!zoneMode){
-      statusText.textContent='Starting '+numWorkers+' workers...';
-      var scheduler=Tesseract.createScheduler();
-      var workers=[];
-      for(var wi=0;wi<numWorkers;wi++){
-        var w2=await Tesseract.createWorker(langSel.value,1,{});
-        scheduler.addWorker(w2);workers.push(w2)}
-      statusText.textContent='Processing with '+numWorkers+' workers...';
-      var jobPromises=[];
-      for(var wi=0;wi<numWorkers;wi++){
-        jobPromises.push(scheduler.addJob('recognize',blob,{},{text:true,blocks:true}))}
-      var results=await Promise.all(jobPromises);
-      for(var wi=0;wi<workers.length;wi++){try{workers[wi].terminate()}catch(e){}}
-      worker=null;
-      var allTexts=[];var allBlocks=[];
-      for(var ri=0;ri<results.length;ri++){
-        var rText=results[ri].data.text||'';
-        var rBlocks=results[ri].data.blocks||[];
-        allTexts.push(rText);allBlocks.push(rBlocks);
-        for(var b=0;b<rBlocks.length;b++){
-          var bl=rBlocks[b];
-          if(bl.confidence>0){totalConf+=bl.confidence;confCount++}
-          if(bl.paragraphs){for(var p=0;p<bl.paragraphs.length;p++){var pa=bl.paragraphs[p];
-            if(pa.words){for(var wo=0;wo<pa.words.length;wo++){if(pa.words[wo].confidence>0){totalConf+=pa.words[wo].confidence;confCount++}}}}}}
+  function blocksToText(blocks) {
+    var parts = [];
+    for (var b = 0; b < blocks.length; b++) {
+      var block = blocks[b];
+      if (block.text) { parts.push(block.text); continue; }
+      if (block.paragraphs) {
+        for (var p = 0; p < block.paragraphs.length; p++) {
+          var para = block.paragraphs[p];
+          if (para.text) { parts.push(para.text); continue; }
+          if (para.words) {
+            var line = '', lh = null;
+            for (var wo = 0; wo < para.words.length; wo++) {
+              var wd = para.words[wo];
+              if (lh !== null && wd.bbox && Math.abs(wd.bbox.y0 - lh) > 5) { parts.push(line.trim()); line = ''; }
+              line += wd.text + ' ';
+              lh = wd.bbox ? wd.bbox.y0 : null;
+            }
+            if (line.trim()) { parts.push(line.trim()); }
+          }
+        }
       }
-      var strategy=ms.value;
-      if(strategy==='best'){
-        var mergedBlocks=mergeBlocksByBest(allBlocks);
-        blocks=mergedBlocks;
-        text=blocksToText(mergedBlocks);
-      }else if(strategy==='avg'){
-        text=allTexts[0];
-        blocks=allBlocks[0];
-      }else{
-        text=allTexts[0];
-        blocks=allBlocks[0];
+    }
+    return parts.join('\n');
+  }
+
+  function spellCheckText(text) {
+    var words = text.split(/(\s+)/);
+    var unknownCount = 0;
+    for (var i = 0; i < words.length; i++) {
+      var clean = words[i].replace(/[^a-zA-Z]/g, '').toLowerCase();
+      if (clean.length > 1 && !dict.has(clean)) { unknownCount++; words[i] = '*' + words[i]; }
+    }
+    return { text: words.join(''), unknownCount: unknownCount };
+  }
+
+  function generateJsonOutput(text, blocks, conf) {
+    var jsonObj = { text: text, confidence: conf, blocks: [] };
+    for (var b = 0; b < blocks.length; b++) {
+      var bl = blocks[b];
+      var blockObj = { text: bl.text || '', confidence: bl.confidence || 0, bbox: bl.bbox || null, paragraphs: [] };
+      if (bl.paragraphs) {
+        for (var p = 0; p < bl.paragraphs.length; p++) {
+          var pa = bl.paragraphs[p];
+          var paraObj = { text: pa.text || '', confidence: pa.confidence || 0, bbox: pa.bbox || null, lines: [] };
+          if (pa.words) {
+            var currentLine = [], lineWords = [];
+            for (var wo = 0; wo < pa.words.length; wo++) {
+              var wd = pa.words[wo];
+              currentLine.push(wd.text || '');
+              lineWords.push({ text: wd.text || '', confidence: wd.confidence || 0, bbox: wd.bbox || null });
+            }
+            paraObj.lines.push({ text: currentLine.join(' '), words: lineWords });
+          }
+          blockObj.paragraphs.push(paraObj);
+        }
       }
-      totalConf=0;confCount=0;
-      for(var b=0;b<blocks.length;b++){var bl2=blocks[b];
-        if(bl2.confidence>0){totalConf+=bl2.confidence;confCount++}
-        if(bl2.paragraphs){for(var p=0;p<bl2.paragraphs.length;p++){var pa2=bl2.paragraphs[p];
-          if(pa2.words){for(var wo=0;wo<pa2.words.length;wo++){if(pa2.words[wo].confidence>0){totalConf+=pa2.words[wo].confidence;confCount++}}}}}}
-    }else{
-      var w=await initWorker();if(!w)return;
-      if(zoneMode){
-        var zTexts=[];var zBlocks=[];
-        for(var zi=0;zi<zoneBlobs.length;zi++){
-          if(!batchMode){statusText.textContent='Recognizing zone '+(zi+1)+'/'+zoneBlobs.length+'...';}
-          var zRes=await w.recognize(zoneBlobs[zi],{},{text:true,blocks:true});
-          zTexts.push(zRes.data.text||'');zBlocks=zBlocks.concat(zRes.data.blocks||[])};
-        text=zTexts.join('\n');blocks=zBlocks;
-      }else{
-        var result=await w.recognize(blob,{},{text:true,blocks:true});
-        text=result.data.text||'';blocks=result.data.blocks||[]}
-      totalConf=0;confCount=0;
-      for(var b=0;b<blocks.length;b++){var bl3=blocks[b];
-        if(bl3.confidence>0){totalConf+=bl3.confidence;confCount++}
-        if(bl3.paragraphs){for(var p=0;p<bl3.paragraphs.length;p++){var pa3=bl3.paragraphs[p];
-          if(pa3.words){for(var wo=0;wo<pa3.words.length;wo++){if(pa3.words[wo].confidence>0){totalConf+=pa3.words[wo].confidence;confCount++}}}}}}
+      jsonObj.blocks.push(blockObj);
     }
-
-    if(sc.checked){
-      var spellResult=spellCheckText(text);
-      text=spellResult.text;
-      lastText=text;
-    }else{
-      lastText=text;
-    }
-    lastBlocks=blocks;
-
-    if(!batchMode){
-      op.value=text;resultsCard.style.display='';updateStats(text,blocks);
-      var avgConf=confCount>0?(totalConf/confCount).toFixed(1):'--';
-      statConf.textContent=avgConf;
-      lastJson=generateJsonOutput(text,blocks);
-      oj.value=lastJson;
-      lastHocr=generateHocrOutput(text,blocks,nw,nh);
-      oh.value=lastHocr;
-      switchTab(currentTab);
-      statusCard.style.display='none';showToast('Text extracted');
-      addHistory(text,avgConf);
-      if(cvc&&!cvc.classList.contains('hidden')){resizeCanvases();drawConfidenceOverlay(cvc,blocks,nw,nh,cvc.width,cvc.height)}
-    }
-    return {text:text,blocks:blocks,avgConf:confCount>0?(totalConf/confCount).toFixed(1):'--'}
-  }catch(e){
-    if(!batchMode){statusCard.style.display='none';showToast('OCR failed: '+e.message)}
-    return null
-  }finally{
-    if(!batchMode){isRunning=false;runBtn.disabled=false;
-    runBtn.innerHTML='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg> Extract Text'}
+    return JSON.stringify(jsonObj, null, 2);
   }
-}
 
-function mergeBlocksByBest(allBlocks){
-  var wordMap={};
-  for(var wi=0;wi<allBlocks.length;wi++){
-    var blocks=allBlocks[wi];
-    for(var b=0;b<blocks.length;b++){var block=blocks[b];
-      if(block.paragraphs){for(var p=0;p<block.paragraphs.length;p++){var para=block.paragraphs[p];
-        if(para.words){for(var wo=0;wo<para.words.length;wo++){var word=para.words[wo];
-          if(word.text&&word.text.trim()){
-            var key=Math.round(word.bbox&&word.bbox.x0||0)+'_'+Math.round(word.bbox&&word.bbox.y0||0)+'_'+word.text.trim().toLowerCase();
-            if(!wordMap[key]||word.confidence>wordMap[key].confidence){wordMap[key]=word}}}}}}}}
-  var mergedWords=[];
-  for(var k in wordMap){if(wordMap.hasOwnProperty(k)){mergedWords.push(wordMap[k])}}
-  mergedWords.sort(function(a,b){
-    var ay=a.bbox?Math.round(a.bbox.y0*100):0,by=b.bbox?Math.round(b.bbox.y0*100):0;
-    if(ay!==by)return ay-by;
-    var ax=a.bbox?Math.round(a.bbox.x0*100):0,bx=b.bbox?Math.round(b.bbox.x0*100):0;
-    return ax-bx});
-  var text='';
-  var lastY=null;
-  for(var i=0;i<mergedWords.length;i++){
-    var wd=mergedWords[i];
-    if(lastY!==null&&wd.bbox&&Math.abs(wd.bbox.y0-lastY)>10&&wd.bbox.y0>lastY+5){text+='\n'}
-    text+=wd.text+' ';lastY=wd.bbox?wd.bbox.y0:null}
-  return [{text:text,paragraphs:[{words:mergedWords}],confidence:mergedWords.length>0?mergedWords.reduce(function(s,w){return s+(w.confidence||0)},0)/mergedWords.length:0}]}
-
-function blocksToText(blocks){
-  var parts=[];
-  for(var b=0;b<blocks.length;b++){var block=blocks[b];
-    if(block.text){parts.push(block.text);continue}
-    if(block.paragraphs){for(var p=0;p<block.paragraphs.length;p++){var para=block.paragraphs[p];
-      if(para.text){parts.push(para.text);continue}
-      if(para.words){var line='';var lh=null;
-        for(var wo=0;wo<para.words.length;wo++){var wd=para.words[wo];
-          if(lh!==null&&wd.bbox&&Math.abs(wd.bbox.y0-lh)>5){parts.push(line.trim());line=''}
-          line+=wd.text+' ';lh=wd.bbox?wd.bbox.y0:null}
-        if(line.trim()){parts.push(line.trim())}}}}}
-  return parts.join('\n')}
-
-function updateStats(text,blocks){
-  var chars=text.length;var words=text.trim()?text.trim().split(/\s+/).length:0;
-  statChars.textContent=chars;statWords.textContent=words;
-  var highC=0,medC=0,lowC=0;
-  if(blocks){for(var b=0;b<blocks.length;b++){var bl=blocks[b];
-    if(bl.paragraphs){for(var p=0;p<bl.paragraphs.length;p++){var pa=bl.paragraphs[p];
-      if(pa.words){for(var wo=0;wo<pa.words.length;wo++){var w=pa.words[wo];
-        if(w.confidence!==undefined){
-          if(w.confidence>=80)highC++;
-          else if(w.confidence>=50)medC++;
-          else lowC++}}}}}}}
-  sh.textContent=highC;sm.textContent=medC;sl.textContent=lowC;
-  if(sc.checked){
-    var ukCount=0;var tWords=text.trim().split(/\s+/);
-    for(var i=0;i<tWords.length;i++){var tw=tWords[i].replace(/^[*]+/,'').replace(/[^a-zA-Z]/g,'').toLowerCase();
-      if(tw.length>1&&!dict.has(tw)){ukCount++}}
-    su.textContent=ukCount}else{su.textContent='--'}}
-
-function handleFile(file){
-  if(!file||!file.type.match(/^image\//)){showToast('Please select an image file');return}
-  currentFile=file;var reader=new FileReader();
-  reader.onload=function(e){
-    currentDataUrl=e.target.result;pi.src=currentDataUrl;pi.classList.remove('hidden');
-    fn_.textContent=file.name;im.classList.remove('hidden');
-    dz.querySelector('.placeholder').classList.add('hidden');
-    previewTarget.classList.remove('hidden');emptyPreview.classList.add('hidden');
-    previewWrap.style.display='';resultsCard.style.display='none';
-    ppv.style.display='none';resetCanvases();
-    previewTarget.onload=function(){resizeCanvases()};
-    previewTarget.src=currentDataUrl;
-    showToast(fmtBytes(file.size)+' loaded')};
-  reader.readAsDataURL(file)}
-
-function resizeCanvases(){
-  if(!previewTarget||previewTarget.classList.contains('hidden'))return;
-  var dw=previewTarget.offsetWidth,dh=previewTarget.offsetHeight;
-  if(dw>0&&dh>0){
-    cvc.width=dw;cvc.height=dh;
-    lc.width=dw;lc.height=dh}}
-
-function resetCanvases(){
-  cvc.classList.add('hidden');cvc.width=0;cvc.height=0;
-  lc.classList.add('hidden');lc.width=0;lc.height=0;
-  confVizEnabled=false;cvb.textContent='Show Confidence';cvb.classList.remove('on');cvb2.textContent='Show Confidence';cvb2.classList.remove('on')}
-
-fi.addEventListener('change',function(e){if(e.target.files&&e.target.files[0])handleFile(e.target.files[0])});
-dz.addEventListener('click',function(){fi.click()});
-dz.addEventListener('dragover',function(e){e.preventDefault();dz.classList.add('dragover')});
-dz.addEventListener('dragleave',function(){dz.classList.remove('dragover')});
-dz.addEventListener('drop',function(e){e.preventDefault();dz.classList.remove('dragover');if(e.dataTransfer.files&&e.dataTransfer.files[0])handleFile(e.dataTransfer.files[0])});
-document.addEventListener('paste',function(e){
-  var items=e.clipboardData&&e.clipboardData.items;if(!items)return;
-  for(var i=0;i<items.length;i++){if(items[i].type.indexOf('image')!==-1){var blob=items[i].getAsFile();if(blob){handleFile(blob);return}}}});
-
-cb.addEventListener('click',function(){
-  currentFile=null;currentDataUrl=null;
-  fi.value='';pi.classList.add('hidden');im.classList.add('hidden');dz.querySelector('.placeholder').classList.remove('hidden');
-  previewTarget.src='';previewTarget.classList.add('hidden');emptyPreview.classList.remove('hidden');previewWrap.style.display='none';
-  resultsCard.style.display='none';op.value='';oj.value='';oh.value='';
-  statChars.textContent='0';statWords.textContent='0';statConf.textContent='--';sh.textContent='0';sm.textContent='0';sl.textContent='0';su.textContent='--';
-  ppv.style.display='none';resetCanvases();zones=[];redrawZones()});
-
-langSel.addEventListener('change',function(){
-  if(worker){worker.terminate();worker=null}});
-
-runBtn.addEventListener('click',function(){
-  if(!currentDataUrl){showToast('Upload an image first');return}
-  runOcr(currentDataUrl,false,0,0)});
-
-copyBtn.addEventListener('click',function(){
-  var activePane=op;
-  if(!tp.classList.contains('active')){if(!tj.classList.contains('active')){activePane=oh}else{activePane=oj}}
-  if(!activePane.value){showToast('No text to copy');return}
-  navigator.clipboard.writeText(activePane.value).then(function(){showToast('Copied!')})});
-
-downloadBtn.addEventListener('click',function(){
-  if(!op.value&&!oj.value&&!oh.value){showToast('No text to download');return}
-  var content,filename;
-  if(!tp.classList.contains('active')){if(!tj.classList.contains('active')){content=oh.value;filename='extracted_text.hocr.html'}else{content=oj.value;filename='extracted_text.json'}}else{content=op.value;filename='extracted_text.txt'}
-  if(!content){showToast('No content to download');return}
-  var blob=new Blob([content],{type:'text/plain;charset=utf-8'});var url=URL.createObjectURL(blob);
-  var a=document.createElement('a');a.href=url;a.download=filename;a.click();URL.revokeObjectURL(url)});
-
-dj.addEventListener('click',function(){
-  if(!lastJson){showToast('No JSON output yet');return}
-  var blob=new Blob([lastJson],{type:'application/json;charset=utf-8'});var url=URL.createObjectURL(blob);
-  var a=document.createElement('a');a.href=url;a.download='extracted_text.json';a.click();URL.revokeObjectURL(url)});
-
-dh.addEventListener('click',function(){
-  if(!lastHocr){showToast('No HOCR output yet');return}
-  var blob=new Blob([lastHocr],{type:'text/html;charset=utf-8'});var url=URL.createObjectURL(blob);
-  var a=document.createElement('a');a.href=url;a.download='extracted_text.hocr.html';a.click();URL.revokeObjectURL(url)});
-
-window.addEventListener('beforeunload',function(){if(worker){try{worker.terminate()}catch(e){}}});
-
-ab.addEventListener('click',function(){
-  if(!currentDataUrl){showToast('Upload an image first');return}
-  batchQueue.push({filename:currentFile?currentFile.name:'image',dataUrl:currentDataUrl});
-  renderBatch();showToast('Added to batch ('+batchQueue.length+' items)')});
-
-bc.addEventListener('click',function(){batchQueue=[];renderBatch();bp.classList.add('hidden');showToast('Batch cleared')});
-
-function renderBatch(){
-  if(!batchQueue.length){bi.innerHTML='<p class="text-[10px] text-base-content/40 text-center py-2">No items in batch queue.</p>';return}
-  var html='';
-  for(var i=0;i<batchQueue.length;i++){html+='<div class="ocr-batch-item" data-idx="'+i+'"><span>'+escHtml(batchQueue[i].filename)+'</span><span class="remove" data-idx="'+i+'">&times;</span></div>'}
-  bi.innerHTML=html}
-
-bi.addEventListener('click',function(e){
-  var rm=e.target.closest('.remove');
-  if(rm){var idx=parseInt(rm.dataset.idx);batchQueue.splice(idx,1);renderBatch();if(!batchQueue.length)bp.classList.add('hidden')}});
-
-rb.addEventListener('click',async function(){
-  if(!batchQueue.length){showToast('Batch queue is empty');return}
-  if(isBatchRunning)return;isBatchRunning=true;rb.disabled=true;
-  bp.classList.remove('hidden');bpt.textContent='0/'+batchQueue.length;bf.style.width='0%';
-  var allTexts=[];var allConfs=[];op.value='';resultsCard.style.display='none';
-  for(var i=0;i<batchQueue.length;i++){
-    bpt.textContent='Processing '+(i+1)+'/'+batchQueue.length;bf.style.width=((i+1)/batchQueue.length*100)+'%';
-    var result=await runOcr(batchQueue[i].dataUrl,true,i+1,batchQueue.length);
-    if(result){allTexts.push('--- '+batchQueue[i].filename+' ---\n'+result.text);allConfs.push(result.avgConf)}}
-  var combined=allTexts.join('\n\n');
-  op.value=combined;resultsCard.style.display='';updateStats(combined,lastBlocks);
-  var avgC=allConfs.length;var sumC=0;
-  for(var i=0;i<allConfs.length;i++){if(allConfs[i]!=='--'){sumC+=parseFloat(allConfs[i]);avgC--}}
-  avgC=allConfs.length>0?(sumC/(allConfs.length)).toFixed(1):'--';
-  if(isNaN(avgC))avgC='--';
-  statConf.textContent=avgC;
-  bpt.textContent='Complete!';bf.style.width='100%';
-  setTimeout(function(){bp.classList.add('hidden')},2000);
-  showToast('Batch complete ('+batchQueue.length+' items)');
-  isBatchRunning=false;rb.disabled=false});
-
-function switchTab(tab){
-  currentTab=tab;
-  tp.classList.remove('active');tj.classList.remove('active');th.classList.remove('active');tt.classList.remove('active');
-  op.classList.add('hidden');oj.classList.add('hidden');oh.classList.add('hidden');ot.classList.add('hidden');
-  if(tab==='json'){tj.classList.add('active');oj.classList.remove('hidden')}
-  else if(tab==='hocr'){th.classList.add('active');oh.classList.remove('hidden')}
-  else if(tab==='table'){tt.classList.add('active');ot.classList.remove('hidden');
-    var tableHtml='No table structure detected.';
-    if(lastBlocks){
-      var tableData=detectTable(lastBlocks);
-      if(tableData){tableHtml=tableData.html;currentCsv=tableData.csv}
-    }
-    ot.value=tableHtml;
-  }
-  else{tp.classList.add('active');op.classList.remove('hidden')}}
-
-tp.addEventListener('click',function(){switchTab('plain')});
-tj.addEventListener('click',function(){switchTab('json')});
-th.addEventListener('click',function(){switchTab('hocr')});
-tt.addEventListener('click',function(){switchTab('table')});
-
-function generateJsonOutput(text,blocks){
-  var jsonObj={text:text,confidence:statConf.textContent,blocks:[]};
-  for(var b=0;b<blocks.length;b++){var bl=blocks[b];
-    var blockObj={text:bl.text||'',confidence:bl.confidence||0,bbox:bl.bbox||null,paragraphs:[]};
-    if(bl.paragraphs){for(var p=0;p<bl.paragraphs.length;p++){var pa=bl.paragraphs[p];
-      var paraObj={text:pa.text||'',confidence:pa.confidence||0,bbox:pa.bbox||null,lines:[]};
-      if(pa.words){
-        var currentLine=[];var lineWords=[];
-        for(var wo=0;wo<pa.words.length;wo++){var wd=pa.words[wo];
-          currentLine.push(wd.text||'');
-          lineWords.push({text:wd.text||'',confidence:wd.confidence||0,bbox:wd.bbox||null})}
-        paraObj.lines.push({text:currentLine.join(' '),words:lineWords})}
-      blockObj.paragraphs.push(paraObj)}}
-    jsonObj.blocks.push(blockObj)}
-  return JSON.stringify(jsonObj,null,2)}
-
-function generateHocrOutput(text,blocks,imgWidth,imgHeight){
-  var html='<div class="ocr_page" title="bbox 0 0 '+imgWidth+' '+imgHeight+'">\n';
-  for(var b=0;b<blocks.length;b++){var bl=blocks[b];
-    var bbox=bl.bbox?('bbox '+Math.round(bl.bbox.x0)+' '+Math.round(bl.bbox.y0)+' '+Math.round(bl.bbox.x1)+' '+Math.round(bl.bbox.y1)):'';
-    html+='  <div class="ocr_carea" title="'+bbox+'">\n';
-    if(bl.paragraphs){for(var p=0;p<bl.paragraphs.length;p++){var pa=bl.paragraphs[p];
-      var pbbox=pa.bbox?('bbox '+Math.round(pa.bbox.x0)+' '+Math.round(pa.bbox.y0)+' '+Math.round(pa.bbox.x1)+' '+Math.round(pa.bbox.y1)):'';
-      html+='    <p class="ocr_par" title="'+pbbox+'">\n';
-      if(pa.words){
-        var lineStarted=false;
-        for(var wo=0;wo<pa.words.length;wo++){var wd=pa.words[wo];
-          if(wd.bbox){var wbbox='bbox '+Math.round(wd.bbox.x0)+' '+Math.round(wd.bbox.y0)+' '+Math.round(wd.bbox.x1)+' '+Math.round(wd.bbox.y1);var conf='x_confidence '+Math.round(wd.confidence||0);html+='      <span class="ocrx_word" title="'+wbbox+'; '+conf+'">'+escHtml(wd.text||'')+'</span>\n'}
-        }html+='    </p>\n'}}
-    html+='  </div>\n'}
-  html+='</div>';
-  return html}}
-
-function drawConfidenceOverlay(canvas,blocks,imgWidth,imgHeight,displayWidth,displayHeight){
-  if(!canvas||!blocks||!blocks.length)return;
-  var ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);
-  var sx=displayWidth/imgWidth,sy=displayHeight/imgHeight;
-  for(var b=0;b<blocks.length;b++){var bl=blocks[b];
-    if(bl.paragraphs){for(var p=0;p<bl.paragraphs.length;p++){var pa=bl.paragraphs[p];
-      if(pa.words){for(var wo=0;wo<pa.words.length;wo++){var wd=pa.words[wo];
-        if(wd.bbox&&wd.text&&wd.text.trim()){
-          var x=wd.bbox.x0*sx,y=wd.bbox.y0*sy,w=(wd.bbox.x1-wd.bbox.x0)*sx,h=(wd.bbox.y1-wd.bbox.y0)*sy;
-          if(w<2)w=2;if(h<2)h=2;
-          var conf=wd.confidence||0;var color;
-          if(conf>=80){color='rgba(0,204,0,0.4)'}else if(conf>=50){color='rgba(204,204,0,0.4)'}else{color='rgba(204,0,0,0.4)'}
-          ctx.fillStyle=color;ctx.fillRect(x,y,w,h);
-          ctx.strokeStyle=color.replace('0.4','0.8');ctx.lineWidth=1;ctx.strokeRect(x,y,w,h);
-          ctx.fillStyle='rgba(0,0,0,0.7)';ctx.font='9px monospace';ctx.fillText(wd.text,x,y-2)}}}}}}}
-
-function resizeConfCanvas(){
-  if(!previewTarget||previewTarget.classList.contains('hidden'))return;
-  var dw=previewTarget.offsetWidth,dh=previewTarget.offsetHeight;
-  if(dw>0&&dh>0){cvc.width=dw;cvc.height=dh;cvc.style.width=dw+'px';cvc.style.height=dh+'px';cvc.style.top='0';cvc.style.left='0';
-    if(!cvc.classList.contains('hidden')&&lastBlocks){drawConfidenceOverlay(cvc,lastBlocks,lastImgWidth||dw,lastImgHeight||dh,cvc.width,cvc.height)}}
-}
-
-function toggleConfViz(){
-  if(!lastBlocks||!lastBlocks.length||!lastImgWidth){showToast('Run OCR first');return}
-  confVizEnabled=!confVizEnabled;
-  if(confVizEnabled){
-    cvc.classList.remove('hidden');resizeConfCanvas();
-    cvb.textContent='Hide Confidence';cvb.classList.add('on');
-    cvb2.textContent='Hide Confidence';cvb2.classList.add('on')
-  }else{
-    cvc.classList.add('hidden');
-    cvb.textContent='Show Confidence';cvb.classList.remove('on');
-    cvb2.textContent='Show Confidence';cvb2.classList.remove('on')}}
-
-cvb.addEventListener('click',toggleConfViz);
-cvb2.addEventListener('click',toggleConfViz);
-
-function toggleLayout(){
-  layoutEnabled=!layoutEnabled;
-  if(layoutEnabled){
-    if(!previewTarget||previewTarget.classList.contains('hidden')){showToast('Upload an image first');layoutEnabled=false;return}
-    lc.classList.remove('hidden');resizeLayoutCanvas();redrawZones();
-    lb.textContent='Done Selecting';lb.classList.add('on');
-    lb2.textContent='Done Selecting';lb2.classList.add('on');
-    li.textContent='Click and drag to draw a zone. Click existing zone to remove.';li.style.display=''
-  }else{
-    lc.classList.add('hidden');
-    lb.textContent='Select Zone';lb.classList.remove('on');
-    lb2.textContent='Select Zone';lb2.classList.remove('on');
-    li.textContent=''}}
-
-lb.addEventListener('click',toggleLayout);
-lb2.addEventListener('click',toggleLayout);
-
-lcl.addEventListener('click',function(){zones=[];redrawZones();li.textContent='Zones cleared'});
-
-function resizeLayoutCanvas(){
-  if(!previewTarget||previewTarget.classList.contains('hidden'))return;
-  var dw=previewTarget.offsetWidth,dh=previewTarget.offsetHeight;
-  if(dw>0&&dh>0){lc.width=dw;lc.height=dh;lc.style.width=dw+'px';lc.style.height=dh+'px';lc.style.top='0';lc.style.left='0'}}
-
-function redrawZones(){
-  if(!lc||lc.classList.contains('hidden'))return;
-  var ctx=lc.getContext('2d');ctx.clearRect(0,0,lc.width,lc.height);
-  for(var i=0;i<zones.length;i++){var z=zones[i];
-    ctx.fillStyle='rgba(99,102,241,0.2)';ctx.fillRect(z.x,z.y,z.w,z.h);
-    ctx.strokeStyle='rgba(99,102,241,0.8)';ctx.lineWidth=2;ctx.strokeRect(z.x,z.y,z.w,z.h);
-    ctx.fillStyle='rgba(99,102,241,0.9)';ctx.font='9px monospace';ctx.fillText('Zone '+(i+1),z.x+3,z.y+12)}
-  if(isDrawing&&currentRect){
-    ctx.fillStyle='rgba(99,102,241,0.15)';ctx.fillRect(currentRect.x,currentRect.y,currentRect.w,currentRect.h);
-    ctx.strokeStyle='rgba(99,102,241,0.6)';ctx.lineWidth=1;ctx.setLineDash([4,4]);ctx.strokeRect(currentRect.x,currentRect.y,currentRect.w,currentRect.h);ctx.setLineDash([])}}
-
-lc.addEventListener('mousedown',function(e){
-  if(!layoutEnabled)return;
-  var rect=lc.getBoundingClientRect();
-  var x=e.clientX-rect.left,y=e.clientY-rect.top;
-  for(var i=0;i<zones.length;i++){var z=zones[i];
-    if(x>=z.x&&x<=z.x+z.w&&y>=z.y&&y<=z.y+z.h){zones.splice(i,1);redrawZones();li.textContent='Zone removed';return}}
-  isDrawing=true;drawStartX=x;drawStartY=y;currentRect={x:x,y:y,w:0,h:0}});
-
-lc.addEventListener('mousemove',function(e){
-  if(!isDrawing)return;
-  var rect=lc.getBoundingClientRect();
-  var x=e.clientX-rect.left,y=e.clientY-rect.top;
-  currentRect={x:Math.min(drawStartX,x),y:Math.min(drawStartY,y),w:Math.abs(x-drawStartX),h:Math.abs(y-drawStartY)};
-  redrawZones()});
-
-lc.addEventListener('mouseup',function(e){
-  if(!isDrawing||!currentRect)return;
-  if(currentRect.w>10&&currentRect.h>10){
-    zones.push({x:currentRect.x,y:currentRect.y,w:currentRect.w,h:currentRect.h});
-    li.textContent=zones.length+' zone(s) selected. Run OCR on selected zones.'}
-  isDrawing=false;currentRect=null;redrawZones()});
-
-lc.addEventListener('mouseleave',function(){if(isDrawing){isDrawing=false;currentRect=null;redrawZones()}});
-
-function detectTable(blocks){
-  if(!blocks||!blocks.length)return null;
-  var words=[];
-  for(var b=0;b<blocks.length;b++){var bl=blocks[b];
-    if(bl.paragraphs){for(var p=0;p<bl.paragraphs.length;p++){var pa=bl.paragraphs[p];
-      if(pa.words){for(var wo=0;wo<pa.words.length;wo++){var wd=pa.words[wo];
-        if(wd.bbox&&wd.text&&wd.text.trim()){
-          words.push({text:wd.text,x:wd.bbox.x0,y:wd.bbox.y0,x2:wd.bbox.x1,y2:wd.bbox.y1})}}
-      }}
-    }}
-  if(words.length<8)return null;
-  var rows={};var rowThreshold=Math.max((words[words.length-1].y2-words[0].y)/40,8);
-  for(var i=0;i<words.length;i++){
-    var found=false;
-    for(var ry in rows){
-      if(Math.abs(words[i].y-parseFloat(ry))<rowThreshold){rows[ry].push(words[i]);found=true;break}
-    }
-    if(!found){rows[words[i].y]=[words[i]]}
-  }
-  var rowKeys=Object.keys(rows).sort(function(a,b){return parseFloat(a)-parseFloat(b)});
-  if(rowKeys.length<3)return null;
-  var cols={};var colThreshold=(words[words.length-1].x2-words[0].x)/20;
-  for(var i=0;i<rowKeys.length;i++){var row=rows[rowKeys[i]];
-    for(var j=0;j<row.length;j++){
-      var found=false;
-      for(var cx in cols){
-        if(Math.abs(row[j].x-parseFloat(cx))<colThreshold){cols[cx].push(row[j].text);found=true;break}
+  function generateHocrOutput(blocks, imgWidth, imgHeight) {
+    var html = '<div class="ocr_page" title="bbox 0 0 ' + imgWidth + ' ' + imgHeight + '">\n';
+    for (var b = 0; b < blocks.length; b++) {
+      var bl = blocks[b];
+      var bbox = bl.bbox ? ('bbox ' + Math.round(bl.bbox.x0) + ' ' + Math.round(bl.bbox.y0) + ' ' + Math.round(bl.bbox.x1) + ' ' + Math.round(bl.bbox.y1)) : '';
+      html += '  <div class="ocr_carea" title="' + bbox + '">\n';
+      if (bl.paragraphs) {
+        for (var p = 0; p < bl.paragraphs.length; p++) {
+          var pa = bl.paragraphs[p];
+          var pbbox = pa.bbox ? ('bbox ' + Math.round(pa.bbox.x0) + ' ' + Math.round(pa.bbox.y0) + ' ' + Math.round(pa.bbox.x1) + ' ' + Math.round(pa.bbox.y1)) : '';
+          html += '    <p class="ocr_par" title="' + pbbox + '">\n';
+          if (pa.words) {
+            for (var wo = 0; wo < pa.words.length; wo++) {
+              var wd = pa.words[wo];
+              if (wd.bbox) {
+                var wbbox = 'bbox ' + Math.round(wd.bbox.x0) + ' ' + Math.round(wd.bbox.y0) + ' ' + Math.round(wd.bbox.x1) + ' ' + Math.round(wd.bbox.y1);
+                var conf = 'x_confidence ' + Math.round(wd.confidence || 0);
+                html += '      <span class="ocrx_word" title="' + wbbox + '; ' + conf + '">' + escHtml(wd.text || '') + '</span>\n';
+              }
+            }
+            html += '    </p>\n';
+          }
+        }
+        html += '  </div>\n';
       }
-      if(!found){
-        cols[row[j].x]=[row[j].text];
-        for(var k=0;k<rowKeys.length-1;k++){if(cols[row[j].x].length<=k)cols[row[j].x].push('')}
+      html += '</div>';
+    }
+    return html;
+  }
+
+  function drawConfidenceOverlay(canvas, blocks, imgWidth, imgHeight, displayWidth, displayHeight) {
+    if (!canvas || !blocks || !blocks.length) { return; }
+    var ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    var sx = displayWidth / imgWidth, sy = displayHeight / imgHeight;
+    for (var b = 0; b < blocks.length; b++) {
+      var bl = blocks[b];
+      if (bl.paragraphs) {
+        for (var p = 0; p < bl.paragraphs.length; p++) {
+          var pa = bl.paragraphs[p];
+          if (pa.words) {
+            for (var wo = 0; wo < pa.words.length; wo++) {
+              var wd = pa.words[wo];
+              if (wd.bbox && wd.text && wd.text.trim()) {
+                var x = wd.bbox.x0 * sx, y = wd.bbox.y0 * sy;
+                var w = Math.max(2, (wd.bbox.x1 - wd.bbox.x0) * sx);
+                var h = Math.max(2, (wd.bbox.y1 - wd.bbox.y0) * sy);
+                var conf = wd.confidence || 0;
+                var color = conf >= 80 ? 'rgba(0,204,0,0.4)' : conf >= 50 ? 'rgba(204,204,0,0.4)' : 'rgba(204,0,0,0.4)';
+                ctx.fillStyle = color; ctx.fillRect(x, y, w, h);
+                ctx.strokeStyle = color.replace('0.4', '0.8'); ctx.lineWidth = 1; ctx.strokeRect(x, y, w, h);
+                ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.font = '9px monospace'; ctx.fillText(wd.text, x, y - 2);
+              }
+            }
+          }
+        }
       }
     }
   }
-  var colKeys=Object.keys(cols).sort(function(a,b){return parseFloat(a)-parseFloat(b)});
-  if(colKeys.length<2)return null;
-  var html='<table border="1" cellpadding="4" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:12px">';
-  html+='<thead><tr>';for(var c=0;c<colKeys.length;c++){html+='<th style="background:#f0f0f0;text-align:left">Column '+(c+1)+'</th>'}html+='</tr></thead><tbody>';
-  for(var r=0;r<rowKeys.length;r++){
-    html+='<tr>';
-    for(var c=0;c<colKeys.length;c++){
-      var cellText='';
-      if(r<cols[colKeys[c]].length){cellText=cols[colKeys[c]][r]||''}
-      html+='<td>'+escHtml(cellText)+'</td>'
+
+  function detectTable(blocks) {
+    if (!blocks || !blocks.length) { return null; }
+    var words = [];
+    for (var b = 0; b < blocks.length; b++) {
+      var bl = blocks[b];
+      if (bl.paragraphs) {
+        for (var p = 0; p < bl.paragraphs.length; p++) {
+          var pa = bl.paragraphs[p];
+          if (pa.words) {
+            for (var wo = 0; wo < pa.words.length; wo++) {
+              var wd = pa.words[wo];
+              if (wd.bbox && wd.text && wd.text.trim()) {
+                words.push({ text: wd.text, x: wd.bbox.x0, y: wd.bbox.y0, x2: wd.bbox.x1, y2: wd.bbox.y1 });
+              }
+            }
+          }
+        }
+      }
     }
-    html+='</tr>'
+    if (words.length < 8) { return null; }
+    var rows = {}, rowThreshold = Math.max((words[words.length - 1].y2 - words[0].y) / 40, 8);
+    for (var i = 0; i < words.length; i++) {
+      var found = false;
+      for (var ry in rows) {
+        if (Math.abs(words[i].y - parseFloat(ry)) < rowThreshold) { rows[ry].push(words[i]); found = true; break; }
+      }
+      if (!found) { rows[words[i].y] = [words[i]]; }
+    }
+    var rowKeys = Object.keys(rows).sort(function(a, b) { return parseFloat(a) - parseFloat(b); });
+    if (rowKeys.length < 3) { return null; }
+    var cols = {}, colThreshold = (words[words.length - 1].x2 - words[0].x) / 20;
+    for (var rIdx = 0; rIdx < rowKeys.length; rIdx++) {
+      var row = rows[rowKeys[rIdx]];
+      for (var j = 0; j < row.length; j++) {
+        var foundCol = false;
+        for (var cx in cols) {
+          if (Math.abs(row[j].x - parseFloat(cx)) < colThreshold) { cols[cx].push(row[j].text); foundCol = true; break; }
+        }
+        if (!foundCol) {
+          cols[row[j].x] = [row[j].text];
+          for (var k = 0; k < rowKeys.length - 1; k++) { if (cols[row[j].x].length <= k) { cols[row[j].x].push(''); } }
+        }
+      }
+    }
+    var colKeys = Object.keys(cols).sort(function(a, b) { return parseFloat(a) - parseFloat(b); });
+    if (colKeys.length < 2) { return null; }
+    var html = '<table border="1" cellpadding="4" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:12px"><thead><tr>';
+    for (var c = 0; c < colKeys.length; c++) { html += '<th style="background:#f0f0f0;text-align:left">Column ' + (c + 1) + '</th>'; }
+    html += '</tr></thead><tbody>';
+    for (var r = 0; r < rowKeys.length; r++) {
+      html += '<tr>';
+      for (var c2 = 0; c2 < colKeys.length; c2++) {
+        var cellText = r < cols[colKeys[c2]].length ? (cols[colKeys[c2]][r] || '') : '';
+        html += '<td>' + escHtml(cellText) + '</td>';
+      }
+      html += '</tr>';
+    }
+    html += '</tbody></table>';
+    var csv = '';
+    for (var c3 = 0; c3 < colKeys.length; c3++) { csv += '"Column ' + (c3 + 1) + '"' + (c3 < colKeys.length - 1 ? ',' : ''); }
+    csv += '\n';
+    for (var r2 = 0; r2 < rowKeys.length; r2++) {
+      for (var c4 = 0; c4 < colKeys.length; c4++) {
+        var ct = r2 < cols[colKeys[c4]].length ? (cols[colKeys[c4]][r2] || '') : '';
+        csv += '"' + ct.replace(/"/g, '""') + '"' + (c4 < colKeys.length - 1 ? ',' : '');
+      }
+      csv += '\n';
+    }
+    return { html: html, csv: csv, rows: rowKeys.length, cols: colKeys.length };
   }
-  html+='</tbody></table>';
-  var csv='';
-  for(var c=0;c<colKeys.length;c++){csv+='"Column '+(c+1)+'"';if(c<colKeys.length-1)csv+=','}csv+='\n';
-  for(var r=0;r<rowKeys.length;r++){
-    for(var c=0;c<colKeys.length;c++){
-      var ct='';if(r<cols[colKeys[c]].length)ct=cols[colKeys[c]][r]||'';
-      csv+='"'+ct.replace(/"/g,'""')+'"';if(c<colKeys.length-1)csv+=','
-    }
-    csv+='\n'
+
+  function generateSearchablePDF(text, blocks, imgDataUrl, imgWidth, imgHeight) {
+    if (typeof PDFLib === 'undefined') { return Promise.resolve(null); }
+    return PDFLib.PDFDocument.create().then(function(doc) {
+      var page = doc.addPage([imgWidth || 612, imgHeight || 792]);
+      if (imgDataUrl) {
+        var imgBin = atob(imgDataUrl.split(',')[1]);
+        var imgBytes = new Uint8Array(imgBin.length);
+        for (var i = 0; i < imgBin.length; i++) { imgBytes[i] = imgBin.charCodeAt(i); }
+        return doc.embedPng(imgBytes).then(function(img) {
+          var pw = page.getWidth(), ph = page.getHeight();
+          var sw = pw / (imgWidth || pw), sh = ph / (imgHeight || ph), s = Math.min(sw, sh);
+          var iw = (imgWidth || pw) * s, ih = (imgHeight || ph) * s;
+          page.drawImage(img, { x: (pw - iw) / 2, y: (ph - ih) / 2, width: iw, height: ih, opacity: 1 });
+          return doc.embedFont(PDFLib.StandardFonts.Helvetica).then(function(font) {
+            var fontSize = 9;
+            var safeBlocks = blocks || [];
+            for (var b = 0; b < safeBlocks.length; b++) {
+              var bl = safeBlocks[b];
+              if (bl.paragraphs) {
+                for (var p = 0; p < bl.paragraphs.length; p++) {
+                  var pa = bl.paragraphs[p];
+                  if (pa.words) {
+                    for (var wo = 0; wo < pa.words.length; wo++) {
+                      var wd = pa.words[wo];
+                      if (wd.bbox && wd.text && wd.text.trim()) {
+                        var bx = wd.bbox.x0 * s + 8, by = ph - (wd.bbox.y1 * s + 8);
+                        var bh = (wd.bbox.y1 - wd.bbox.y0) * s;
+                        try {
+                          page.drawText(wd.text, { x: bx, y: by, size: Math.max(4, Math.min(fontSize, bh * 0.8)), font: font, color: PDFLib.rgb(0, 0, 0), opacity: 0 });
+                        } catch (e) {}
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            return doc.save();
+          });
+        });
+      }
+      return doc.embedFont(PDFLib.StandardFonts.Helvetica).then(function(font) {
+        page.drawText(text || '', { x: 50, y: page.getHeight() - 50, size: 11, font: font, color: PDFLib.rgb(0, 0, 0), maxWidth: page.getWidth() - 100 });
+        return doc.save();
+      });
+    });
   }
-  return {html:html,csv:csv,rows:rowKeys.length,cols:colKeys.length}
-}
 
-function generateSearchablePDF(text,blocks,imgDataUrl,imgWidth,imgHeight){
-  if(typeof PDFLib==='undefined'){showToast('PDF library not loaded');return Promise.resolve(null)}
-  return PDFLib.PDFDocument.create().then(function(doc){
-    var page=doc.addPage([imgWidth||612,imgHeight||792]);
-    if(imgDataUrl){
-      var imgBin=atob(imgDataUrl.split(',')[1]);var imgBytes=new Uint8Array(imgBin.length);
-      for(var i=0;i<imgBin.length;i++){imgBytes[i]=imgBin.charCodeAt(i)}
-      return doc.embedPng(imgBytes).then(function(img){
-        var pw=page.getWidth(),ph=page.getHeight();
-        var sw=pw/(imgWidth||pw),sh=ph/(imgHeight||ph);var s=Math.min(sw,sh);
-        var iw=(imgWidth||pw)*s,ih=(imgHeight||ph)*s;
-        page.drawImage(img,{x:(pw-iw)/2,y:(ph-ih)/2,width:iw,height:ih,opacity:1});
-        return doc.embedFont(PDFLib.StandardFonts.Helvetica).then(function(font){
-          var fontSize=9;
-          for(var b=0;b<blocks.length;b++){var bl=blocks[b];
-            if(bl.paragraphs){for(var p=0;p<bl.paragraphs.length;p++){var pa=bl.paragraphs[p];
-              if(pa.words){for(var wo=0;wo<pa.words.length;wo++){var wd=pa.words[wo];
-                if(wd.bbox&&wd.text&&wd.text.trim()){
-                  var bx=wd.bbox.x0*s+8,by=ph-(wd.bbox.y1*s+8);
-                  var bw=(wd.bbox.x1-wd.bbox.x0)*s,bh=(wd.bbox.y1-wd.bbox.y0)*s;
-                  try{
-                    page.drawText(wd.text,{
-                      x:bx,y:by,size:Math.max(4,Math.min(fontSize,bh*0.8)),
-                      font:font,color:PDFLib.rgb(0,0,0),opacity:0
-                    })
-                  }catch(e){}
-                }}
-              }}
-            }}
-          return doc.save()
-        })
-      })
-    }else{
-      return doc.embedFont(PDFLib.StandardFonts.Helvetica).then(function(font){
-        page.drawText(text||'',{x:50,y:page.getHeight()-50,size:11,font:font,color:PDFLib.rgb(0,0,0),maxWidth:page.getWidth()-100});
-        return doc.save()
-      })
-    }
-  })
-}
-
-function spellCheckText(text){
-  var words=text.split(/(\s+)/);
-  var unknownCount=0;
-  for(var i=0;i<words.length;i++){
-    var clean=words[i].replace(/[^a-zA-Z]/g,'').toLowerCase();
-    if(clean.length>1&&!dict.has(clean)){unknownCount++;words[i]='*'+words[i]}}
-  return {text:words.join(''),unknownCount:unknownCount}}
-
-window.addEventListener('resize',function(){if(confVizEnabled){resizeConfCanvas()}});
-
-document.querySelectorAll('[data-preset]').forEach(function(b){
-  b.addEventListener('click',function(){
-    document.querySelectorAll('[data-preset]').forEach(function(x){x.classList.remove('on')});
-    this.classList.add('on');
-    var preset=this.getAttribute('data-preset');
-    if(preset=='default'){
-      ocrGrayscale.checked=false;ocrThreshold.value='0';ocrThresholdVal.textContent='Off';
-      ocrContrast.value='100';ocrContrastVal.textContent='100';
-      ocrSharpen.checked=false;ocrDenoise.checked=false;ocrAutoThreshold.checked=false;
-    }else if(preset=='document'){
-      ocrGrayscale.checked=true;ocrThreshold.value='0';ocrThresholdVal.textContent='Off';
-      ocrContrast.value='100';ocrContrastVal.textContent='100';
-      ocrSharpen.checked=false;ocrDenoise.checked=true;ocrAutoThreshold.checked=true;
-    }else if(preset=='receipt'){
-      ocrGrayscale.checked=false;ocrThreshold.value='150';ocrThresholdVal.textContent='150';
-      ocrContrast.value='160';ocrContrastVal.textContent='160';
-      ocrSharpen.checked=true;ocrDenoise.checked=false;ocrAutoThreshold.checked=false;
-    }else if(preset=='screenshot'){
-      ocrGrayscale.checked=false;ocrThreshold.value='0';ocrThresholdVal.textContent='Off';
-      ocrContrast.value='120';ocrContrastVal.textContent='120';
-      ocrSharpen.checked=false;ocrDenoise.checked=false;ocrAutoThreshold.checked=false;
-    }else if(preset=='handwriting'){
-      ocrGrayscale.checked=true;ocrThreshold.value='0';ocrThresholdVal.textContent='Off';
-      ocrContrast.value='180';ocrContrastVal.textContent='180';
-      ocrSharpen.checked=true;ocrDenoise.checked=true;ocrAutoThreshold.checked=true;
-    }
-    if(ocrSharpenAmt){var sv=document.getElementById('ocrSharpenAmtVal');
-      ocrSharpenAmt.value='70';if(sv)sv.textContent='70'}
-    var sr=document.getElementById('ocrSharpenRow');
-    if(sr)sr.style.display=ocrSharpen.checked?'':'none'
-  })
-});
-
-if(ocrRotate){
-  ocrRotate.addEventListener('input',function(){
-    ocrRotateVal.textContent=this.value;
-  })
-}
-
-document.getElementById('ocrDownloadPdf').addEventListener('click',function(){
-  if(!lastText){showToast('No OCR results to download');return}
-  generateSearchablePDF(lastText,lastBlocks,currentDataUrl,lastImgWidth,lastImgHeight).then(function(bytes){
-    if(!bytes)return;
-    var blob=new Blob([bytes],{type:'application/pdf'});
-    var url=URL.createObjectURL(blob);
-    var a=document.createElement('a');a.href=url;a.download='ocr-result.pdf';a.click();
-    URL.revokeObjectURL(url);
-  })
-});
-
-document.getElementById('ocrDownloadCsv').addEventListener('click',function(){
-  if(!currentCsv){showToast('No table data to download. Switch to Table tab first.');return}
-  var blob=new Blob([currentCsv],{type:'text/csv;charset=utf-8'});
-  var url=URL.createObjectURL(blob);
-  var a=document.createElement('a');a.href=url;a.download='ocr-table.csv';a.click();
-  URL.revokeObjectURL(url);
-});
-
-renderHistory();
-
+  function preOpts(self) {
+    return {
+      grayscale: self.grayscale,
+      threshold: self.threshold,
+      autoThreshold: self.autoThreshold,
+      contrast: self.contrast,
+      sharpen: self.sharpen,
+      sharpenAmt: self.sharpenAmt,
+      denoise: self.denoise,
+      rotateDeg: self.rotateDeg,
+      autoDeskew: self.autoDeskew,
+      deskewCanvas: self.$refs.deskewCanvas
+    };
+  }
 
   return {
+    emptyGif: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+    dragOver: false,
+    dataUrl: null,
+    fileName: '',
+    lang: 'eng',
+    psm: '3',
+    grayscale: false,
+    threshold: 0,
+    activePreset: 'default',
+    isRunning: false,
+    statusVisible: false,
+    statusText: 'Initializing...',
+    workerCount: '1',
+    mergeStrategy: 'best',
+    batchQueue: [],
+    batchProgressVisible: false,
+    batchPct: 0,
+    batchProgressText: '0/0',
+    isBatchRunning: false,
+    contrast: 100,
+    sharpen: false,
+    sharpenAmt: 50,
+    denoise: false,
+    autoThreshold: false,
+    preprocessPreviewReady: false,
+    layoutEnabled: false,
+    layoutInfo: '',
+    rotateDeg: 0,
+    autoDeskew: false,
+    confVizEnabled: false,
+    spellCheck: false,
+    resultsVisible: false,
+    currentTab: 'plain',
+    plainText: '',
+    jsonText: '',
+    hocrText: '',
+    tableText: '',
+    statChars: 0,
+    statWords: 0,
+    statConf: '--',
+    statHighConf: 0,
+    statMedConf: 0,
+    statLowConf: 0,
+    statUnknown: '--',
+    history: [],
+    confirmClearHist: false,
+    toastVisible: false,
+    toastMsg: '',
+    zones: [],
+    isDrawing: false,
+    drawStartX: 0,
+    drawStartY: 0,
+    currentRect: null,
+    lastText: null,
+    lastImgWidth: null,
+    lastImgHeight: null,
+    lastJson: null,
+    lastHocr: null,
+    currentCsv: null,
+
+    get reversedHistory() {
+      var out = [];
+      for (var i = this.history.length - 1; i >= 0; i--) {
+        var h = this.history[i];
+        out.push({ text: h.text, conf: h.conf, time: h.time, origIdx: i });
+      }
+      return out;
+    },
+
     init: function() {
-      if (typeof calc === 'function') calc();
-      else if (typeof generate === 'function') generate();
-      else if (typeof gen === 'function') gen();
-      else if (typeof render === 'function') render();
-      else if (typeof update === 'function') update();
-      else if (typeof calculate === 'function') calculate();
-      else if (typeof build === 'function') build();
+      this.loadHistory();
+    },
+
+    showToast: function(m) {
+      var self = this;
+      this.toastMsg = m;
+      this.toastVisible = true;
+      if (_toastTimer) { clearTimeout(_toastTimer); }
+      _toastTimer = setTimeout(function() { self.toastVisible = false; }, 2200);
+    },
+
+    cleanupWorker: function() {
+      if (_worker) {
+        try { _worker.terminate(); } catch (e) {}
+        _worker = null;
+      }
+    },
+
+    onLangChange: function() {
+      this.cleanupWorker();
+    },
+
+    loadHistory: function() {
+      try {
+        var raw = localStorage.getItem(historyKey);
+        this.history = raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        this.history = [];
+      }
+    },
+
+    saveHistoryList: function(data) {
+      this.history = data;
+      try { localStorage.setItem(historyKey, JSON.stringify(data)); } catch (e) {}
+    },
+
+    addHistory: function(text, conf) {
+      if (!text || !text.trim()) { return; }
+      var h = this.history.slice();
+      h.push({ text: text.slice(0, 500), conf: conf, time: new Date().toLocaleString() });
+      if (h.length > 20) { h = h.slice(-20); }
+      this.saveHistoryList(h);
+    },
+
+    restoreHistory: function(idx) {
+      var h = this.history[idx];
+      if (!h) { return; }
+      this.plainText = h.text;
+      this.lastText = h.text;
+      this.resultsVisible = true;
+      this.currentTab = 'plain';
+      this.updateStats(h.text, null);
+      this.showToast('Restored from history');
+    },
+
+    deleteHistory: function(idx) {
+      var h = this.history.slice();
+      h.splice(idx, 1);
+      this.saveHistoryList(h);
+    },
+
+    clearAllHistory: function() {
+      this.saveHistoryList([]);
+      this.confirmClearHist = false;
+      this.showToast('History cleared');
+    },
+
+    applyPreset: function(preset) {
+      this.activePreset = preset;
+      if (preset === 'default') {
+        this.grayscale = false; this.threshold = 0; this.contrast = 100;
+        this.sharpen = false; this.denoise = false; this.autoThreshold = false;
+      } else if (preset === 'document') {
+        this.grayscale = true; this.threshold = 0; this.contrast = 100;
+        this.sharpen = false; this.denoise = true; this.autoThreshold = true;
+      } else if (preset === 'receipt') {
+        this.grayscale = false; this.threshold = 150; this.contrast = 160;
+        this.sharpen = true; this.denoise = false; this.autoThreshold = false;
+      } else if (preset === 'screenshot') {
+        this.grayscale = false; this.threshold = 0; this.contrast = 120;
+        this.sharpen = false; this.denoise = false; this.autoThreshold = false;
+      } else if (preset === 'handwriting') {
+        this.grayscale = true; this.threshold = 0; this.contrast = 180;
+        this.sharpen = true; this.denoise = true; this.autoThreshold = true;
+      }
+      this.sharpenAmt = 70;
+    },
+
+    handleFile: function(file) {
+      if (!file || !file.type || !file.type.match(/^image\//)) {
+        this.showToast('Please select an image file');
+        return;
+      }
+      var self = this;
+      var reader = new FileReader();
+      reader.onload = function(e) {
+        self.dataUrl = e.target.result;
+        self.fileName = file.name || 'pasted-image.png';
+        self.resultsVisible = false;
+        self.preprocessPreviewReady = false;
+        self.resetCanvases();
+        self.showToast(fmtBytes(file.size) + ' loaded');
+      };
+      reader.readAsDataURL(file);
+    },
+
+    onFileChange: function(e) {
+      var files = e && e.target ? e.target.files : null;
+      if (files && files[0]) { this.handleFile(files[0]); }
+    },
+
+    onDrop: function(e) {
+      this.dragOver = false;
+      var files = e && e.dataTransfer ? e.dataTransfer.files : null;
+      if (files && files[0]) { this.handleFile(files[0]); }
+    },
+
+    onPaste: function(e) {
+      var items = e.clipboardData && e.clipboardData.items;
+      if (!items) { return; }
+      for (var i = 0; i < items.length; i++) {
+        if (items[i].type.indexOf('image') !== -1) {
+          var blob = items[i].getAsFile();
+          if (blob) { this.handleFile(blob); return; }
+        }
+      }
+    },
+
+    clearImage: function() {
+      this.dataUrl = null;
+      this.fileName = '';
+      if (this.$refs.fileInput) { this.$refs.fileInput.value = ''; }
+      this.resultsVisible = false;
+      this.plainText = '';
+      this.jsonText = '';
+      this.hocrText = '';
+      this.tableText = '';
+      this.statChars = 0;
+      this.statWords = 0;
+      this.statConf = '--';
+      this.statHighConf = 0;
+      this.statMedConf = 0;
+      this.statLowConf = 0;
+      this.statUnknown = '--';
+      this.preprocessPreviewReady = false;
+      this.zones = [];
+      this.layoutEnabled = false;
+      this.resetCanvases();
+      this.redrawZones();
+    },
+
+    previewPreprocess: function() {
+      if (!this.dataUrl) { this.showToast('Upload an image first'); return; }
+      var self = this;
+      var img = new Image();
+      img.onload = function() {
+        var c = self.$refs.workCanvas;
+        c.width = img.naturalWidth;
+        c.height = img.naturalHeight;
+        var ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        preprocessImage(c, preOpts(self));
+        var ratio = Math.min(80 / c.height, 1);
+        var dispW = Math.round(c.width * ratio), dispHP = Math.round(c.height * ratio);
+        var pc = self.$refs.scaleCanvas;
+        pc.width = dispW; pc.height = dispHP;
+        var pctx = pc.getContext('2d');
+        pctx.drawImage(c, 0, 0, dispW, dispHP);
+        var ppv = self.$refs.preprocessPreview;
+        ppv.width = dispW; ppv.height = dispHP;
+        ppv.getContext('2d').drawImage(pc, 0, 0);
+        self.preprocessPreviewReady = true;
+      };
+      img.src = this.dataUrl;
+    },
+
+    initWorker: async function() {
+      if (_worker) { return _worker; }
+      if (typeof Tesseract === 'undefined') {
+        this.showToast('OCR engine is still loading, try again in a moment.');
+        return null;
+      }
+      var self = this;
+      try {
+        this.statusVisible = true;
+        this.statusText = 'Loading OCR engine...';
+        _worker = await Tesseract.createWorker(this.lang, 1, {
+          logger: function(m) {
+            if (m.status === 'loading tesseract core') { self.statusText = 'Loading OCR engine (1/3)...'; }
+            else if (m.status === 'initializing tesseract') { self.statusText = 'Starting OCR engine (2/3)...'; }
+            else if (m.status === 'loading language traineddata') { self.statusText = 'Downloading language data...'; }
+            else if (m.status === 'initializing api') { self.statusText = 'Ready'; }
+            else if (m.status === 'recognizing text') { self.statusText = 'Recognizing text...'; }
+            else if (m.status === 'done') { self.statusText = 'Complete!'; }
+          }
+        });
+        this.statusVisible = false;
+        return _worker;
+      } catch (e) {
+        this.statusVisible = false;
+        this.showToast('Failed to load OCR engine: ' + e.message);
+        return null;
+      }
+    },
+
+    updateStats: function(text, blocks) {
+      this.statChars = text.length;
+      this.statWords = text.trim() ? text.trim().split(/\s+/).length : 0;
+      var highC = 0, medC = 0, lowC = 0;
+      if (blocks) {
+        for (var b = 0; b < blocks.length; b++) {
+          var bl = blocks[b];
+          if (bl.paragraphs) {
+            for (var p = 0; p < bl.paragraphs.length; p++) {
+              var pa = bl.paragraphs[p];
+              if (pa.words) {
+                for (var wo = 0; wo < pa.words.length; wo++) {
+                  var w = pa.words[wo];
+                  if (w.confidence !== undefined) {
+                    if (w.confidence >= 80) { highC++; }
+                    else if (w.confidence >= 50) { medC++; }
+                    else { lowC++; }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      this.statHighConf = highC;
+      this.statMedConf = medC;
+      this.statLowConf = lowC;
+      if (this.spellCheck) {
+        var ukCount = 0;
+        var tWords = text.trim() ? text.trim().split(/\s+/) : [];
+        for (var i = 0; i < tWords.length; i++) {
+          var tw = tWords[i].replace(/^[*]+/, '').replace(/[^a-zA-Z]/g, '').toLowerCase();
+          if (tw.length > 1 && !dict.has(tw)) { ukCount++; }
+        }
+        this.statUnknown = ukCount;
+      } else {
+        this.statUnknown = '--';
+      }
+    },
+
+    startSingleOcr: function() {
+      if (!this.dataUrl) { this.showToast('Upload an image first'); return; }
+      this.runOcr(this.dataUrl, false);
+    },
+
+    runOcr: async function(dataUrl, batchMode) {
+      if (!batchMode && this.isRunning) { return null; }
+      if (!batchMode) { this.isRunning = true; }
+      try {
+        if (!batchMode) {
+          this.plainText = '';
+          this.resultsVisible = false;
+          this.statusVisible = true;
+          this.statusText = 'Initializing...';
+        }
+        var img = new Image();
+        img.src = dataUrl;
+        await new Promise(function(r) { img.onload = r; });
+        var nw = img.naturalWidth, nh = img.naturalHeight;
+        this.lastImgWidth = nw;
+        this.lastImgHeight = nh;
+
+        var c = this.$refs.workCanvas;
+        c.width = nw; c.height = nh;
+        c.getContext('2d').drawImage(img, 0, 0);
+
+        var opts = preOpts(this);
+        var zoneMode = this.zones.length > 0;
+        var zoneBlobs = [];
+        if (zoneMode) {
+          var pt = this.$refs.previewTarget;
+          var scaleX = nw / (pt && pt.offsetWidth ? pt.offsetWidth : 1);
+          var scaleY = nh / (pt && pt.offsetHeight ? pt.offsetHeight : 1);
+          var zc = this.$refs.zoneCanvas;
+          var zctx = zc.getContext('2d');
+          for (var zi = 0; zi < this.zones.length; zi++) {
+            var z = this.zones[zi];
+            var zx = Math.round(z.x * scaleX), zy = Math.round(z.y * scaleY);
+            var zw = Math.max(10, Math.round(z.w * scaleX)), zh = Math.max(10, Math.round(z.h * scaleY));
+            zc.width = zw; zc.height = zh;
+            zctx.drawImage(img, zx, zy, zw, zh, 0, 0, zw, zh);
+            preprocessImage(zc, opts);
+            zoneBlobs.push(await new Promise(function(rr) { zc.toBlob(rr, 'image/png'); }));
+          }
+        } else {
+          preprocessImage(c, opts);
+        }
+        var blob = zoneMode ? null : await new Promise(function(rr) { c.toBlob(rr, 'image/png'); });
+        if (!batchMode) { this.statusText = 'Recognizing text...'; }
+
+        var numWorkers = parseInt(this.workerCount, 10) || 1;
+        var text = '', blocks = [], totalConf = 0, confCount = 0;
+
+        if (numWorkers > 1 && !batchMode && !zoneMode) {
+          if (typeof Tesseract === 'undefined') {
+            this.showToast('OCR engine is still loading.');
+            return null;
+          }
+          this.statusText = 'Starting ' + numWorkers + ' workers...';
+          var scheduler = Tesseract.createScheduler();
+          var workers = [];
+          for (var wi = 0; wi < numWorkers; wi++) {
+            var w2 = await Tesseract.createWorker(this.lang, 1, {});
+            scheduler.addWorker(w2);
+            workers.push(w2);
+          }
+          this.statusText = 'Processing with ' + numWorkers + ' workers...';
+          var jobPromises = [];
+          for (var wi2 = 0; wi2 < numWorkers; wi2++) {
+            jobPromises.push(scheduler.addJob('recognize', blob, {}, { text: true, blocks: true }));
+          }
+          var results = await Promise.all(jobPromises);
+          for (var wi3 = 0; wi3 < workers.length; wi3++) { try { workers[wi3].terminate(); } catch (e) {} }
+          _worker = null;
+          var allTexts = [], allBlocks = [];
+          for (var ri = 0; ri < results.length; ri++) {
+            allTexts.push(results[ri].data.text || '');
+            allBlocks.push(results[ri].data.blocks || []);
+          }
+          if (this.mergeStrategy === 'best') {
+            blocks = mergeBlocksByBest(allBlocks);
+            text = blocksToText(blocks);
+          } else {
+            text = allTexts[0];
+            blocks = allBlocks[0];
+          }
+        } else {
+          var w = await this.initWorker();
+          if (!w) { return null; }
+          if (zoneMode) {
+            var zTexts = [], zBlocks = [];
+            for (var zj = 0; zj < zoneBlobs.length; zj++) {
+              if (!batchMode) { this.statusText = 'Recognizing zone ' + (zj + 1) + '/' + zoneBlobs.length + '...'; }
+              var zRes = await w.recognize(zoneBlobs[zj], {}, { text: true, blocks: true });
+              zTexts.push(zRes.data.text || '');
+              zBlocks = zBlocks.concat(zRes.data.blocks || []);
+            }
+            text = zTexts.join('\n');
+            blocks = zBlocks;
+          } else {
+            var result = await w.recognize(blob, {}, { text: true, blocks: true });
+            text = result.data.text || '';
+            blocks = result.data.blocks || [];
+          }
+        }
+
+        for (var b = 0; b < blocks.length; b++) {
+          var bl = blocks[b];
+          if (bl.confidence > 0) { totalConf += bl.confidence; confCount++; }
+          if (bl.paragraphs) {
+            for (var p = 0; p < bl.paragraphs.length; p++) {
+              var pa = bl.paragraphs[p];
+              if (pa.words) {
+                for (var wo = 0; wo < pa.words.length; wo++) {
+                  if (pa.words[wo].confidence > 0) { totalConf += pa.words[wo].confidence; confCount++; }
+                }
+              }
+            }
+          }
+        }
+
+        if (this.spellCheck) { text = spellCheckText(text).text; }
+        this.lastText = text;
+        _lastBlocks = blocks;
+        var avgConf = confCount > 0 ? (totalConf / confCount).toFixed(1) : '--';
+
+        if (!batchMode) {
+          this.plainText = text;
+          this.resultsVisible = true;
+          this.updateStats(text, blocks);
+          this.statConf = avgConf;
+          this.lastJson = generateJsonOutput(text, blocks, avgConf);
+          this.jsonText = this.lastJson;
+          this.lastHocr = generateHocrOutput(blocks, nw, nh);
+          this.hocrText = this.lastHocr;
+          this.switchTab(this.currentTab);
+          this.statusVisible = false;
+          this.showToast('Text extracted');
+          this.addHistory(text, avgConf);
+          if (this.confVizEnabled) {
+            this.resizeConfCanvas();
+          }
+        }
+        return { text: text, blocks: blocks, avgConf: avgConf };
+      } catch (e) {
+        if (!batchMode) {
+          this.statusVisible = false;
+          this.showToast('OCR failed: ' + e.message);
+        }
+        return null;
+      } finally {
+        if (!batchMode) { this.isRunning = false; }
+      }
+    },
+
+    switchTab: function(tab) {
+      this.currentTab = tab;
+      if (tab === 'table') {
+        var tableHtml = 'No table structure detected.';
+        if (_lastBlocks) {
+          var tableData = detectTable(_lastBlocks);
+          if (tableData) { tableHtml = tableData.html; this.currentCsv = tableData.csv; }
+        }
+        this.tableText = tableHtml;
+      }
+    },
+
+    copyOutput: function() {
+      var val = this.plainText;
+      if (this.currentTab === 'json') { val = this.jsonText; }
+      else if (this.currentTab === 'hocr') { val = this.hocrText; }
+      else if (this.currentTab === 'table') { val = this.tableText; }
+      if (!val) { this.showToast('No text to copy'); return; }
+      var self = this;
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(val).then(function() { self.showToast('Copied!'); });
+      }
+    },
+
+    triggerDownload: function(blob, filename) {
+      var url = URL.createObjectURL(blob);
+      var a = this.$refs.dlLink;
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+    },
+
+    downloadActive: function() {
+      if (!this.plainText && !this.jsonText && !this.hocrText && !this.tableText) {
+        this.showToast('No text to download');
+        return;
+      }
+      var content = this.plainText, filename = 'extracted_text.txt';
+      if (this.currentTab === 'json') { content = this.jsonText; filename = 'extracted_text.json'; }
+      else if (this.currentTab === 'hocr') { content = this.hocrText; filename = 'extracted_text.hocr.html'; }
+      else if (this.currentTab === 'table') { content = this.tableText; filename = 'extracted_table.html'; }
+      if (!content) { this.showToast('No content to download'); return; }
+      this.triggerDownload(new Blob([content], { type: 'text/plain;charset=utf-8' }), filename);
+    },
+
+    downloadJson: function() {
+      if (!this.lastJson) { this.showToast('No JSON output yet'); return; }
+      this.triggerDownload(new Blob([this.lastJson], { type: 'application/json;charset=utf-8' }), 'extracted_text.json');
+    },
+
+    downloadHocr: function() {
+      if (!this.lastHocr) { this.showToast('No HOCR output yet'); return; }
+      this.triggerDownload(new Blob([this.lastHocr], { type: 'text/html;charset=utf-8' }), 'extracted_text.hocr.html');
+    },
+
+    downloadPdf: function() {
+      if (!this.lastText) { this.showToast('No OCR results to download'); return; }
+      if (typeof PDFLib === 'undefined') { this.showToast('PDF library not loaded'); return; }
+      var self = this;
+      generateSearchablePDF(this.lastText, _lastBlocks, this.dataUrl, this.lastImgWidth, this.lastImgHeight).then(function(bytes) {
+        if (!bytes) { return; }
+        self.triggerDownload(new Blob([bytes], { type: 'application/pdf' }), 'ocr-result.pdf');
+      });
+    },
+
+    downloadCsv: function() {
+      if (!this.currentCsv) {
+        this.showToast('No table data to download. Switch to Table tab first.');
+        return;
+      }
+      this.triggerDownload(new Blob([this.currentCsv], { type: 'text/csv;charset=utf-8' }), 'ocr-table.csv');
+    },
+
+    addToBatch: function() {
+      if (!this.dataUrl) { this.showToast('Upload an image first'); return; }
+      this.batchQueue.push({ filename: this.fileName || 'image', dataUrl: this.dataUrl });
+      this.showToast('Added to batch (' + this.batchQueue.length + ' items)');
+    },
+
+    removeBatchItem: function(idx) {
+      this.batchQueue.splice(idx, 1);
+      if (!this.batchQueue.length) { this.batchProgressVisible = false; }
+    },
+
+    clearBatch: function() {
+      this.batchQueue = [];
+      this.batchProgressVisible = false;
+      this.showToast('Batch cleared');
+    },
+
+    runBatch: async function() {
+      if (!this.batchQueue.length) { this.showToast('Batch queue is empty'); return; }
+      if (this.isBatchRunning) { return; }
+      this.isBatchRunning = true;
+      this.batchProgressVisible = true;
+      this.batchProgressText = '0/' + this.batchQueue.length;
+      this.batchPct = 0;
+      this.plainText = '';
+      this.resultsVisible = false;
+      var allTexts = [], allConfs = [];
+      for (var i = 0; i < this.batchQueue.length; i++) {
+        this.batchProgressText = 'Processing ' + (i + 1) + '/' + this.batchQueue.length;
+        this.batchPct = ((i + 1) / this.batchQueue.length) * 100;
+        var res = await this.runOcr(this.batchQueue[i].dataUrl, true);
+        if (res) {
+          allTexts.push('--- ' + this.batchQueue[i].filename + ' ---\n' + res.text);
+          allConfs.push(res.avgConf);
+        }
+      }
+      var combined = allTexts.join('\n\n');
+      this.plainText = combined;
+      this.resultsVisible = true;
+      this.updateStats(combined, _lastBlocks);
+      var sumC = 0, validCount = 0;
+      for (var j = 0; j < allConfs.length; j++) {
+        if (allConfs[j] !== '--') { sumC += parseFloat(allConfs[j]); validCount++; }
+      }
+      this.statConf = validCount > 0 ? (sumC / validCount).toFixed(1) : '--';
+      this.batchProgressText = 'Complete!';
+      this.batchPct = 100;
+      var self = this;
+      setTimeout(function() { self.batchProgressVisible = false; }, 2000);
+      this.showToast('Batch complete (' + this.batchQueue.length + ' items)');
+      this.isBatchRunning = false;
+    },
+
+    resizeCanvases: function() {
+      var pt = this.$refs.previewTarget, cvc = this.$refs.confCanvas, lc = this.$refs.layoutCanvas;
+      if (!pt || !this.dataUrl) { return; }
+      var dw = pt.offsetWidth, dh = pt.offsetHeight;
+      if (dw > 0 && dh > 0) {
+        if (cvc) { cvc.width = dw; cvc.height = dh; }
+        if (lc) { lc.width = dw; lc.height = dh; }
+      }
+    },
+
+    resetCanvases: function() {
+      var cvc = this.$refs.confCanvas, lc = this.$refs.layoutCanvas;
+      if (cvc) { cvc.width = 0; cvc.height = 0; }
+      if (lc) { lc.width = 0; lc.height = 0; }
+      this.confVizEnabled = false;
+    },
+
+    resizeConfCanvas: function() {
+      var pt = this.$refs.previewTarget, cvc = this.$refs.confCanvas;
+      if (!pt || !this.dataUrl || !cvc) { return; }
+      var dw = pt.offsetWidth, dh = pt.offsetHeight;
+      if (dw > 0 && dh > 0) {
+        cvc.width = dw; cvc.height = dh;
+        cvc.style.width = dw + 'px'; cvc.style.height = dh + 'px';
+        cvc.style.top = '0'; cvc.style.left = '0';
+        if (this.confVizEnabled && _lastBlocks) {
+          drawConfidenceOverlay(cvc, _lastBlocks, this.lastImgWidth || dw, this.lastImgHeight || dh, cvc.width, cvc.height);
+        }
+      }
+    },
+
+    toggleConfViz: function() {
+      if (!_lastBlocks || !_lastBlocks.length || !this.lastImgWidth) {
+        this.showToast('Run OCR first');
+        return;
+      }
+      this.confVizEnabled = !this.confVizEnabled;
+      if (this.confVizEnabled) {
+        var self = this;
+        this.$nextTick(function() { self.resizeConfCanvas(); });
+      }
+    },
+
+    resizeLayoutCanvas: function() {
+      var pt = this.$refs.previewTarget, lc = this.$refs.layoutCanvas;
+      if (!pt || !this.dataUrl || !lc) { return; }
+      var dw = pt.offsetWidth, dh = pt.offsetHeight;
+      if (dw > 0 && dh > 0) {
+        lc.width = dw; lc.height = dh;
+        lc.style.width = dw + 'px'; lc.style.height = dh + 'px';
+        lc.style.top = '0'; lc.style.left = '0';
+      }
+    },
+
+    toggleLayout: function() {
+      this.layoutEnabled = !this.layoutEnabled;
+      if (this.layoutEnabled) {
+        if (!this.dataUrl) {
+          this.showToast('Upload an image first');
+          this.layoutEnabled = false;
+          return;
+        }
+        this.layoutInfo = 'Click and drag to draw a zone. Click existing zone to remove.';
+        var self = this;
+        this.$nextTick(function() {
+          self.resizeLayoutCanvas();
+          self.redrawZones();
+        });
+      } else {
+        this.layoutInfo = '';
+      }
+    },
+
+    clearZones: function() {
+      this.zones = [];
+      this.redrawZones();
+      this.layoutInfo = 'Zones cleared';
+    },
+
+    redrawZones: function() {
+      var lc = this.$refs.layoutCanvas;
+      if (!lc || !this.layoutEnabled) { return; }
+      var ctx = lc.getContext('2d');
+      ctx.clearRect(0, 0, lc.width, lc.height);
+      for (var i = 0; i < this.zones.length; i++) {
+        var z = this.zones[i];
+        ctx.fillStyle = 'rgba(99,102,241,0.2)'; ctx.fillRect(z.x, z.y, z.w, z.h);
+        ctx.strokeStyle = 'rgba(99,102,241,0.8)'; ctx.lineWidth = 2; ctx.strokeRect(z.x, z.y, z.w, z.h);
+        ctx.fillStyle = 'rgba(99,102,241,0.9)'; ctx.font = '9px monospace'; ctx.fillText('Zone ' + (i + 1), z.x + 3, z.y + 12);
+      }
+      if (this.isDrawing && this.currentRect) {
+        var cr = this.currentRect;
+        ctx.fillStyle = 'rgba(99,102,241,0.15)'; ctx.fillRect(cr.x, cr.y, cr.w, cr.h);
+        ctx.strokeStyle = 'rgba(99,102,241,0.6)'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]); ctx.strokeRect(cr.x, cr.y, cr.w, cr.h); ctx.setLineDash([]);
+      }
+    },
+
+    onLayoutMouseDown: function(e) {
+      if (!this.layoutEnabled || !this.$refs.layoutCanvas) { return; }
+      var rect = this.$refs.layoutCanvas.getBoundingClientRect();
+      var x = e.clientX - rect.left, y = e.clientY - rect.top;
+      for (var i = 0; i < this.zones.length; i++) {
+        var z = this.zones[i];
+        if (x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h) {
+          this.zones.splice(i, 1);
+          this.redrawZones();
+          this.layoutInfo = 'Zone removed';
+          return;
+        }
+      }
+      this.isDrawing = true;
+      this.drawStartX = x;
+      this.drawStartY = y;
+      this.currentRect = { x: x, y: y, w: 0, h: 0 };
+    },
+
+    onLayoutMouseMove: function(e) {
+      if (!this.isDrawing || !this.$refs.layoutCanvas) { return; }
+      var rect = this.$refs.layoutCanvas.getBoundingClientRect();
+      var x = e.clientX - rect.left, y = e.clientY - rect.top;
+      this.currentRect = {
+        x: Math.min(this.drawStartX, x),
+        y: Math.min(this.drawStartY, y),
+        w: Math.abs(x - this.drawStartX),
+        h: Math.abs(y - this.drawStartY)
+      };
+      this.redrawZones();
+    },
+
+    onLayoutMouseUp: function() {
+      if (!this.isDrawing || !this.currentRect) { return; }
+      if (this.currentRect.w > 10 && this.currentRect.h > 10) {
+        this.zones.push({ x: this.currentRect.x, y: this.currentRect.y, w: this.currentRect.w, h: this.currentRect.h });
+        this.layoutInfo = this.zones.length + ' zone(s) selected. Run OCR on selected zones.';
+      }
+      this.isDrawing = false;
+      this.currentRect = null;
+      this.redrawZones();
+    },
+
+    onLayoutMouseLeave: function() {
+      if (this.isDrawing) {
+        this.isDrawing = false;
+        this.currentRect = null;
+        this.redrawZones();
+      }
     }
   };
 };

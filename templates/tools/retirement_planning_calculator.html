@@ -85,30 +85,31 @@
 {% endblock %}
 {% block content %}
 {{ tool_hero_section("piggy-bank", "Calculators", "Retirement Planning", "CALCULATOR", seo_data.description if seo_data else "Model your accumulation and drawdown phases. Compare strategies, add Social Security, see inflation-adjusted results.") }}
-<div x-data="retirementPlanningCalculator()" class="flex flex-col lg:flex-row gap-6 reveal" style="animation-delay:0.2s">
+<div x-data="retirementPlanningCalculator()" @resize.window.debounce.150ms="onResize()" class="flex flex-col lg:flex-row gap-6 reveal" style="animation-delay:0.2s">
+  <a x-ref="dlLink" hidden aria-hidden="true"></a>
   <div class="rp-lcol">
 
     <div class="rp-card">
-      <div class="rp-ccy">{{ lucide_icon("globe","w-4 h-4",16) | safe }} <label class="rp-label" for="rpCurrency" style="margin:0">Currency</label><select id="rpCurrency"><option value="USD">$ USD</option><option value="EUR">€ EUR</option><option value="GBP">£ GBP</option><option value="JPY">¥ JPY</option><option value="INR">₹ INR</option><option value="CAD">C$ CAD</option><option value="AUD">A$ AUD</option><option value="CHF">Fr CHF</option><option value="CNY">¥ CNY</option><option value="BRL">R$ BRL</option></select></div>
+      <div class="rp-ccy">{{ lucide_icon("globe","w-4 h-4",16) | safe }} <label class="rp-label" for="rpCurrency" style="margin:0">Currency</label><select id="rpCurrency" x-model="currency" @change="onCurrencyChange()"><option value="USD" :selected="currency === 'USD'">$ USD</option><option value="EUR" :selected="currency === 'EUR'">€ EUR</option><option value="GBP" :selected="currency === 'GBP'">£ GBP</option><option value="JPY" :selected="currency === 'JPY'">¥ JPY</option><option value="INR" :selected="currency === 'INR'">₹ INR</option><option value="CAD" :selected="currency === 'CAD'">C$ CAD</option><option value="AUD" :selected="currency === 'AUD'">A$ AUD</option><option value="CHF" :selected="currency === 'CHF'">Fr CHF</option><option value="CNY" :selected="currency === 'CNY'">¥ CNY</option><option value="BRL" :selected="currency === 'BRL'">R$ BRL</option></select></div>
       <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("user","w-4 h-4",16) | safe }} Your Profile</h2>
       <div class="flex flex-col gap-3">
-        <div><label class="rp-label" for="rpAge">Current Age</label><input type="text" id="rpAge" class="rp-input" value="30" inputmode="numeric"></div>
-        <div><label class="rp-label" for="rpRetireAge">Retirement Age</label><input type="text" id="rpRetireAge" class="rp-input" value="65" inputmode="numeric"></div>
-        <div><label class="rp-label" for="rpLifeExp">Life Expectancy</label><input type="text" id="rpLifeExp" class="rp-input" value="95" inputmode="numeric"></div>
+        <div><label class="rp-label" for="rpAge">Current Age</label><input type="text" id="rpAge" x-model="curAge" class="rp-input" inputmode="numeric"></div>
+        <div><label class="rp-label" for="rpRetireAge">Retirement Age</label><input type="text" id="rpRetireAge" x-model="retireAge" class="rp-input" inputmode="numeric"></div>
+        <div><label class="rp-label" for="rpLifeExp">Life Expectancy</label><input type="text" id="rpLifeExp" x-model="lifeExp" class="rp-input" inputmode="numeric"></div>
       </div>
     </div>
 
     <div class="rp-card mt-4">
       <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("wallet","w-4 h-4",16) | safe }} Savings &amp; Contributions</h2>
       <div class="flex flex-col gap-3">
-        <div><label class="rp-label" for="rpSavings">Current Retirement Savings</label><input type="text" id="rpSavings" class="rp-input" value="50000" inputmode="numeric"></div>
-        <div><label class="rp-label" for="rpMonthly">Monthly Contribution</label><input type="text" id="rpMonthly" class="rp-input" value="500" inputmode="numeric"></div>
-        <div><label class="rp-label" for="rpAnnualReturn">Expected Annual Return (%)</label><input type="text" id="rpAnnualReturn" class="rp-input" value="7" inputmode="decimal"></div>
-        <div><label class="rp-label" for="rpStdDev">Return Volatility (Std Dev %)</label><input type="text" id="rpStdDev" class="rp-input" value="15" inputmode="decimal"><span class="text-[11px] font-bold opacity-30 mt-1 block">Higher = riskier. Used in Monte Carlo simulations.</span></div>
+        <div><label class="rp-label" for="rpSavings">Current Retirement Savings</label><input type="text" id="rpSavings" x-model="savings" class="rp-input" inputmode="numeric"></div>
+        <div><label class="rp-label" for="rpMonthly">Monthly Contribution</label><input type="text" id="rpMonthly" x-model="monthly" class="rp-input" inputmode="numeric"></div>
+        <div><label class="rp-label" for="rpAnnualReturn">Expected Annual Return (%)</label><input type="text" id="rpAnnualReturn" x-model="annualReturn" class="rp-input" inputmode="decimal"></div>
+        <div><label class="rp-label" for="rpStdDev">Return Volatility (Std Dev %)</label><input type="text" id="rpStdDev" x-model="stdDev" class="rp-input" inputmode="decimal"><span class="text-[11px] font-bold opacity-30 mt-1 block">Higher = riskier. Used in Monte Carlo simulations.</span></div>
         <hr style="border:none;border-top:1px solid var(--color-base-300);margin:6px 0">
-        <div><label class="rp-label" for="rpTaxPct">Traditional (Pre-Tax) Allocation %</label><input type="text" id="rpTaxPct" class="rp-input" value="70" inputmode="decimal"><span class="text-[11px] font-bold opacity-30 mt-1 block">Remaining % goes to Roth (post-tax). Retirement withdrawals from Traditional are taxed.</span></div>
-        <div><label class="rp-label" for="rpRetireTaxRate">Expected Tax Rate in Retirement (%)</label><input type="text" id="rpRetireTaxRate" class="rp-input" value="15" inputmode="decimal"><span class="text-[11px] font-bold opacity-30 mt-1 block">Effective tax rate on Traditional withdrawals in retirement.</span></div>
-        <div class="rp-tax-bar"><div id="rpTaxBarTraditional" style="width:70%;background:var(--color-warning);border-radius:999px 0 0 999px" title="Traditional"></div><div id="rpTaxBarRoth" style="width:30%;background:var(--color-success);border-radius:0 999px 999px 0" title="Roth"></div></div>
+        <div><label class="rp-label" for="rpTaxPct">Traditional (Pre-Tax) Allocation %</label><input type="text" id="rpTaxPct" x-model="taxPct" class="rp-input" inputmode="decimal"><span class="text-[11px] font-bold opacity-30 mt-1 block">Remaining % goes to Roth (post-tax). Retirement withdrawals from Traditional are taxed.</span></div>
+        <div><label class="rp-label" for="rpRetireTaxRate">Expected Tax Rate in Retirement (%)</label><input type="text" id="rpRetireTaxRate" x-model="retireTaxRate" class="rp-input" inputmode="decimal"><span class="text-[11px] font-bold opacity-30 mt-1 block">Effective tax rate on Traditional withdrawals in retirement.</span></div>
+        <div class="rp-tax-bar"><div id="rpTaxBarTraditional" :style="'width:' + tradPctNum() + '%;background:var(--color-warning);border-radius:999px 0 0 999px'" title="Traditional"></div><div id="rpTaxBarRoth" :style="'width:' + (100 - tradPctNum()) + '%;background:var(--color-success);border-radius:0 999px 999px 0'" title="Roth"></div></div>
         <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;opacity:.35"><span>Traditional {{ lucide_icon("alert-triangle","w-2.5 h-2.5",10) | safe }} Taxed on withdrawal</span><span>Roth {{ lucide_icon("shield-check","w-2.5 h-2.5",10) | safe }} Tax-free</span></div>
       </div>
     </div>
@@ -116,21 +117,21 @@
     <div class="rp-card mt-4">
       <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("settings","w-4 h-4",16) | safe }} Adjustments</h2>
       <div class="flex flex-col gap-3">
-        <div><label class="rp-label" for="rpInflation">Inflation Rate (%)</label><input type="text" id="rpInflation" class="rp-input" value="3" inputmode="decimal"></div>
-        <div><label class="rp-label" for="rpEscalation">Contribution Escalation (%/yr)</label><input type="text" id="rpEscalation" class="rp-input" value="2" inputmode="decimal"><span class="text-[11px] font-bold opacity-30 mt-1 block">Annual increase to your monthly contribution</span></div>
+        <div><label class="rp-label" for="rpInflation">Inflation Rate (%)</label><input type="text" id="rpInflation" x-model="inflation" class="rp-input" inputmode="decimal"></div>
+        <div><label class="rp-label" for="rpEscalation">Contribution Escalation (%/yr)</label><input type="text" id="rpEscalation" x-model="escalation" class="rp-input" inputmode="decimal"><span class="text-[11px] font-bold opacity-30 mt-1 block">Annual increase to your monthly contribution</span></div>
       </div>
     </div>
 
     <div class="rp-card mt-4">
       <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("building","w-4 h-4",16) | safe }} Social Security</h2>
       <div class="flex items-center gap-2 mb-3">
-        <input type="checkbox" id="rpSsToggle" class="rp-cb" checked>
+        <input type="checkbox" id="rpSsToggle" x-model="includeSs" class="rp-cb">
         <label for="rpSsToggle" class="text-[11px] font-bold opacity-50">Include Social Security</label>
       </div>
-      <div id="rpSsFields">
+      <div id="rpSsFields" :style="{ opacity: includeSs ? '1' : '.3' }">
         <div class="flex flex-col gap-3">
-          <div><label class="rp-label" for="rpSsAmount">Monthly Benefit (in today's dollars)</label><input type="text" id="rpSsAmount" class="rp-input" value="1800" inputmode="numeric"></div>
-          <div><label class="rp-label" for="rpSsAge">Start Collecting at Age</label><input type="text" id="rpSsAge" class="rp-input" value="67" inputmode="numeric"></div>
+          <div><label class="rp-label" for="rpSsAmount">Monthly Benefit (in today's dollars)</label><input type="text" id="rpSsAmount" x-model="ssAmount" class="rp-input" inputmode="numeric"></div>
+          <div><label class="rp-label" for="rpSsAge">Start Collecting at Age</label><input type="text" id="rpSsAge" x-model="ssAge" class="rp-input" inputmode="numeric"></div>
         </div>
       </div>
     </div>
@@ -139,9 +140,9 @@
       <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("wallet-minimal","w-4 h-4",16) | safe }} Additional Retirement Income</h2>
       <p class="text-[11px] font-bold opacity-30 mb-3">Add guaranteed income sources during retirement</p>
       <div class="flex flex-col gap-3">
-        <div><label class="rp-label" for="rpPension">Monthly Pension</label><input type="text" id="rpPension" class="rp-input" value="0" inputmode="numeric"></div>
-        <div><label class="rp-label" for="rpRental">Monthly Rental Income</label><input type="text" id="rpRental" class="rp-input" value="0" inputmode="numeric"></div>
-        <div><label class="rp-label" for="rpPartTime">Monthly Part-Time Work</label><input type="text" id="rpPartTime" class="rp-input" value="0" inputmode="numeric"></div>
+        <div><label class="rp-label" for="rpPension">Monthly Pension</label><input type="text" id="rpPension" x-model="pension" class="rp-input" inputmode="numeric"></div>
+        <div><label class="rp-label" for="rpRental">Monthly Rental Income</label><input type="text" id="rpRental" x-model="rental" class="rp-input" inputmode="numeric"></div>
+        <div><label class="rp-label" for="rpPartTime">Monthly Part-Time Work</label><input type="text" id="rpPartTime" x-model="partTime" class="rp-input" inputmode="numeric"></div>
       </div>
     </div>
 
@@ -149,482 +150,254 @@
       <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("list-minus","w-4 h-4",16) | safe }} One-Time Expenses in Retirement</h2>
       <p class="text-[11px] font-bold opacity-30 mb-3">Add major one-time costs (healthcare, home repair, car, etc.)</p>
       <div id="rpExpenses">
-        <div class="rp-exp-row"><input type="text" class="rp-input-sm" placeholder="Age" id="rpExpAge0" inputmode="numeric" aria-label="Expense age"><input type="text" class="rp-input-sm" placeholder="Amount" id="rpExpAmt0" inputmode="numeric" aria-label="Expense amount"><button type="button" class="rp-del" data-idx="0" aria-label="Remove expense">✕</button></div>
-        <div class="rp-exp-row"><input type="text" class="rp-input-sm" placeholder="Age" id="rpExpAge1" inputmode="numeric" aria-label="Expense age"><input type="text" class="rp-input-sm" placeholder="Amount" id="rpExpAmt1" inputmode="numeric" aria-label="Expense amount"><button type="button" class="rp-del" data-idx="1" aria-label="Remove expense">✕</button></div>
-        <div class="rp-exp-row"><input type="text" class="rp-input-sm" placeholder="Age" id="rpExpAge2" inputmode="numeric" aria-label="Expense age"><input type="text" class="rp-input-sm" placeholder="Amount" id="rpExpAmt2" inputmode="numeric" aria-label="Expense amount"><button type="button" class="rp-del" data-idx="2" aria-label="Remove expense">✕</button></div>
+        <template x-for="(exp, idx) in expenses" :key="idx">
+          <div class="rp-exp-row">
+            <input type="text" class="rp-input-sm" placeholder="Age" x-model="exp.age" inputmode="numeric" aria-label="Expense age">
+            <input type="text" class="rp-input-sm" placeholder="Amount" x-model="exp.amt" inputmode="numeric" aria-label="Expense amount">
+            <button type="button" class="rp-del" @click="removeExpenseRow(idx)" aria-label="Remove expense">✕</button>
+          </div>
+        </template>
       </div>
-      <button type="button" id="rpAddExpense" class="rp-sec mt-2">{{ lucide_icon("plus","w-3 h-3",12) | safe }} Add Expense</button>
+      <button type="button" id="rpAddExpense" @click="addExpenseRow()" class="rp-sec mt-2">{{ lucide_icon("plus","w-3 h-3",12) | safe }} Add Expense</button>
     </div>
 
     <div class="rp-card mt-4">
       <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("arrow-right-left","w-4 h-4",16) | safe }} Withdrawal Strategy</h2>
       <div class="flex flex-col gap-3">
-        <div><label class="rp-label" for="rpWithdrawStrategy">Strategy</label><select id="rpWithdrawStrategy" class="rp-select"><option value="fixed">Fixed Dollar Amount</option><option value="fourpct">4% Rule</option><option value="variable">Variable Percentage</option></select><span class="text-[11px] font-bold opacity-30 mt-1 block">Fixed Dollar: withdraw your goal amount adjusted for inflation. 4% Rule: withdraw 4% of initial nest egg yearly, inflation-adjusted. Variable: withdraw a growing % of current balance.</span></div>
+        <div><label class="rp-label" for="rpWithdrawStrategy">Strategy</label><select id="rpWithdrawStrategy" x-model="withdrawStrategy" class="rp-select"><option value="fixed" :selected="withdrawStrategy === 'fixed'">Fixed Dollar Amount</option><option value="fourpct" :selected="withdrawStrategy === 'fourpct'">4% Rule</option><option value="variable" :selected="withdrawStrategy === 'variable'">Variable Percentage</option></select><span class="text-[11px] font-bold opacity-30 mt-1 block">Fixed Dollar: withdraw your goal amount adjusted for inflation. 4% Rule: withdraw 4% of initial nest egg yearly, inflation-adjusted. Variable: withdraw a growing % of current balance.</span></div>
       </div>
     </div>
 
     <div class="rp-card mt-4">
       <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("target","w-4 h-4",16) | safe }} Retirement Goal &amp; Goal Seek</h2>
-      <div><label class="rp-label" for="rpGoalIncome">Desired Monthly Income (in today's dollars)</label><input type="text" id="rpGoalIncome" class="rp-input" value="4000" inputmode="numeric"></div>
-      <button type="button" id="rpGoalSeekBtn" class="rp-pri mt-3" style="background:var(--color-secondary);color:var(--color-secondary-content);width:100%">{{ lucide_icon("search","w-3 h-3",12) | safe }} Goal Seek — Find Required Savings <span id="rpGsSpin" class="hidden loading loading-spinner loading-xs ml-1"></span></button>
-      <div id="rpGoalSeekResult"></div>
+      <div><label class="rp-label" for="rpGoalIncome">Desired Monthly Income (in today's dollars)</label><input type="text" id="rpGoalIncome" x-model="goalIncome" class="rp-input" inputmode="numeric"></div>
+      <button type="button" id="rpGoalSeekBtn" :disabled="gsLoading" @click="onGoalSeekClick()" class="rp-pri mt-3" style="background:var(--color-secondary);color:var(--color-secondary-content);width:100%">{{ lucide_icon("search","w-3 h-3",12) | safe }} Goal Seek — Find Required Savings <span id="rpGsSpin" x-show="gsLoading" x-cloak class="loading loading-spinner loading-xs ml-1"></span></button>
+      <div id="rpGoalSeekResult" x-show="gsState" x-cloak>
+        <div class="rp-gs-result" :style="gsState && gsState.status === 'err' ? 'border-color:var(--color-error)' : ''">
+          <div class="gs-v" :style="gsState && gsState.status === 'err' ? 'color:var(--color-error)' : ''" x-text="gsState ? gsState.val : ''"></div>
+          <div class="gs-l" x-show="gsState && gsState.label" x-text="gsState ? gsState.label : ''"></div>
+        </div>
+      </div>
     </div>
 
     <div class="flex gap-2 mt-4">
-      <button type="button" id="rpCalcBtn" class="rp-pri flex-1">{{ lucide_icon("calculator","w-3 h-3",12) | safe }} Calculate <span id="rpCalcSpin" class="hidden loading loading-spinner loading-xs ml-1"></span></button>
-      <button type="button" id="rpMcBtn" class="rp-pri" style="background:var(--color-info);color:#fff;flex:0 0 auto">{{ lucide_icon("dice-5","w-3 h-3",12) | safe }} MC <span id="rpMcSpin" class="hidden loading loading-spinner loading-xs ml-1"></span></button>
-      <button type="button" id="rpCopyBtn" class="rp-sec" aria-label="Copy results">{{ lucide_icon("copy","w-3 h-3",12) | safe }}</button>
-      <button type="button" id="rpDlBtn" class="rp-sec" aria-label="Download report" style="position:relative">{{ lucide_icon("download","w-3 h-3",12) | safe }}</button>
+      <button type="button" id="rpCalcBtn" :disabled="calcLoading" @click="onCalcClick()" class="rp-pri flex-1">{{ lucide_icon("calculator","w-3 h-3",12) | safe }} Calculate <span id="rpCalcSpin" x-show="calcLoading" x-cloak class="loading loading-spinner loading-xs ml-1"></span></button>
+      <button type="button" id="rpMcBtn" :disabled="mcLoading" @click="onMcClick()" class="rp-pri" style="background:var(--color-info);color:#fff;flex:0 0 auto">{{ lucide_icon("dice-5","w-3 h-3",12) | safe }} MC <span id="rpMcSpin" x-show="mcLoading" x-cloak class="loading loading-spinner loading-xs ml-1"></span></button>
+      <button type="button" id="rpCopyBtn" @click="copyAll()" class="rp-sec" aria-label="Copy results">{{ lucide_icon("copy","w-3 h-3",12) | safe }}</button>
+      <button type="button" id="rpDlBtn" @click="dlReport()" class="rp-sec" aria-label="Download report" style="position:relative">{{ lucide_icon("download","w-3 h-3",12) | safe }}</button>
     </div>
-    <div style="display:flex;gap:4px;margin-top:4px"><button type="button" id="rpCsvProjBtn" class="rp-sec" style="flex:1;font-size:.55rem">{{ lucide_icon("table","w-2.5 h-2.5",10) | safe }} CSV Projection</button><button type="button" id="rpCsvDrawBtn" class="rp-sec" style="flex:1;font-size:.55rem">{{ lucide_icon("table","w-2.5 h-2.5",10) | safe }} CSV Drawdown</button></div>
+    <div style="display:flex;gap:4px;margin-top:4px"><button type="button" id="rpCsvProjBtn" @click="exportCsv('proj')" class="rp-sec" style="flex:1;font-size:.55rem">{{ lucide_icon("table","w-2.5 h-2.5",10) | safe }} CSV Projection</button><button type="button" id="rpCsvDrawBtn" @click="exportCsv('draw')" class="rp-sec" style="flex:1;font-size:.55rem">{{ lucide_icon("table","w-2.5 h-2.5",10) | safe }} CSV Drawdown</button></div>
 
     <div class="rp-card mt-4">
       <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("git-compare","w-4 h-4",16) | safe }} Compare</h2>
       <p class="text-[11px] font-bold opacity-30 mb-3">Compare your current plan against an alternative strategy</p>
       <div class="flex flex-col gap-3" id="rpScenario2">
-        <div><label class="rp-label" for="rpS2Monthly">Alt. Monthly Contribution</label><input type="text" id="rpS2Monthly" class="rp-input" value="1000" inputmode="numeric"></div>
-        <div><label class="rp-label" for="rpS2Return">Alt. Annual Return (%)</label><input type="text" id="rpS2Return" class="rp-input" value="7" inputmode="decimal"></div>
-        <div><label class="rp-label" for="rpS2RetireAge">Alt. Retirement Age</label><input type="text" id="rpS2RetireAge" class="rp-input" value="65" inputmode="numeric"></div>
+        <div><label class="rp-label" for="rpS2Monthly">Alt. Monthly Contribution</label><input type="text" id="rpS2Monthly" x-model="s2Monthly" class="rp-input" inputmode="numeric"></div>
+        <div><label class="rp-label" for="rpS2Return">Alt. Annual Return (%)</label><input type="text" id="rpS2Return" x-model="s2Return" class="rp-input" inputmode="decimal"></div>
+        <div><label class="rp-label" for="rpS2RetireAge">Alt. Retirement Age</label><input type="text" id="rpS2RetireAge" x-model="s2RetireAge" class="rp-input" inputmode="numeric"></div>
       </div>
     </div>
 
     <div class="rp-card mt-4">
       <div class="flex items-center justify-between mb-2">
         <h2 class="text-sm font-black uppercase tracking-widest flex items-center gap-2">{{ lucide_icon("clock","w-4 h-4",16) | safe }} History</h2>
-        <button type="button" id="rpHiToggle" class="rp-toggle" aria-expanded="false">Show <span id="rpHiCount"></span></button>
+        <button type="button" id="rpHiToggle" class="rp-toggle" :class="{ 'on': historyOpen }" :aria-expanded="String(historyOpen)" @click="historyOpen = !historyOpen">Show <span id="rpHiCount" x-text="history.length ? '(' + history.length + ')' : ''"></span></button>
       </div>
-      <div id="rpHiWrap" hidden class="mt-2"><div id="rpHiList" class="rp-hist"></div><button type="button" id="rpHiClear" class="rp-sec mt-2" hidden>{{ lucide_icon("trash-2","w-3 h-3",12) | safe }} Clear</button></div>
+      <div id="rpHiWrap" x-show="historyOpen" x-cloak class="mt-2">
+        <div id="rpHiList" class="rp-hist">
+          <div x-show="history.length === 0" class="rp-empty">No calculations yet</div>
+          <template x-for="(item, idx) in history" :key="idx">
+            <div class="rp-hist-item" tabindex="0" role="button" @click="restoreHistoryItem(idx)">
+              <span class="preview" x-text="item.label"></span>
+              <span class="meta" x-text="relTime(item.ts)"></span>
+              <button type="button" class="hdel" @click.stop="deleteHistoryItem(idx)" aria-label="Delete">✕</button>
+            </div>
+          </template>
+        </div>
+        <button type="button" id="rpHiClear" x-show="history.length > 0" @click="clearHistory()" class="rp-sec mt-2">{{ lucide_icon("trash-2","w-3 h-3",12) | safe }} Clear</button>
+      </div>
     </div>
 
   </div>
   <div class="rp-rcol">
 
-    <div id="rpEmpty" class="rp-card text-center py-10" hidden>
+    <div id="rpEmpty" class="rp-card text-center py-10" x-show="!showResults" x-cloak>
       <div class="text-base-content/20 mb-3">{{ lucide_icon("piggy-bank","w-12 h-12",48) | safe }}</div>
       <p class="text-sm font-bold text-base-content/35">Enter your information and click Calculate</p>
     </div>
 
-    <div id="rpResults">
+    <div id="rpResults" x-show="showResults">
       <div class="rp-tab" id="rpTabs" role="tablist">
-        <button type="button" class="on" data-tab="overview" role="tab" aria-selected="true" aria-controls="rpTabOverview" id="rpTabBtnOverview">Overview</button>
-        <button type="button" data-tab="projection" role="tab" aria-selected="false" aria-controls="rpTabProjection" id="rpTabBtnProjection">Projection</button>
-        <button type="button" data-tab="drawdown" role="tab" aria-selected="false" aria-controls="rpTabDrawdown" id="rpTabBtnDrawdown">Drawdown</button>
-        <button type="button" data-tab="montecarlo" role="tab" aria-selected="false" aria-controls="rpTabMontecarlo" id="rpTabBtnMontecarlo">Monte Carlo</button>
-        <button type="button" data-tab="compare" role="tab" aria-selected="false" aria-controls="rpTabCompare" id="rpTabBtnCompare">Compare</button>
+        <button type="button" x-ref="tab_overview" :class="{ 'on': activeTab === 'overview' }" role="tab" :aria-selected="String(activeTab === 'overview')" aria-controls="rpTabOverview" id="rpTabBtnOverview" @click="setTab('overview')" @keydown="onTabKeydown($event, 0)">Overview</button>
+        <button type="button" x-ref="tab_projection" :class="{ 'on': activeTab === 'projection' }" role="tab" :aria-selected="String(activeTab === 'projection')" aria-controls="rpTabProjection" id="rpTabBtnProjection" @click="setTab('projection')" @keydown="onTabKeydown($event, 1)">Projection</button>
+        <button type="button" x-ref="tab_drawdown" :class="{ 'on': activeTab === 'drawdown' }" role="tab" :aria-selected="String(activeTab === 'drawdown')" aria-controls="rpTabDrawdown" id="rpTabBtnDrawdown" @click="setTab('drawdown')" @keydown="onTabKeydown($event, 2)">Drawdown</button>
+        <button type="button" x-ref="tab_montecarlo" :class="{ 'on': activeTab === 'montecarlo' }" role="tab" :aria-selected="String(activeTab === 'montecarlo')" aria-controls="rpTabMontecarlo" id="rpTabBtnMontecarlo" @click="setTab('montecarlo')" @keydown="onTabKeydown($event, 3)">Monte Carlo</button>
+        <button type="button" x-ref="tab_compare" :class="{ 'on': activeTab === 'compare' }" role="tab" :aria-selected="String(activeTab === 'compare')" aria-controls="rpTabCompare" id="rpTabBtnCompare" @click="setTab('compare')" @keydown="onTabKeydown($event, 4)">Compare</button>
       </div>
 
-      <div id="rpTabOverview" class="rp-section active" aria-labelledby="rpTabBtnOverview" role="tabpanel">
+      <div id="rpTabOverview" class="rp-section" :class="{ 'active': activeTab === 'overview' }" aria-labelledby="rpTabBtnOverview" role="tabpanel">
 
         <div class="rp-card mb-4">
           <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("trophy","w-4 h-4",16) | safe }} At a Glance</h2>
           <div class="rp-grid">
-            <div class="rp-stat full"><div class="sv" id="rpNestEgg" style="color:var(--color-primary)">$1,647,916</div><div class="sl">Nest Egg at Retirement</div></div>
-            <div class="rp-stat"><div class="sv" id="rpTotalContrib">$299,967</div><div class="sl">Total Contributions</div></div>
-            <div class="rp-stat"><div class="sv" id="rpTotalGrowth">$1,297,949</div><div class="sl">Investment Growth</div></div>
-            <div class="rp-stat success" id="rpGoalStatus"><div class="sv">On Track</div><div class="sl">Goal Status</div></div>
-            <div class="rp-stat"><div class="sv" id="rpMonthlyIncome">$4,000</div><div class="sl">Est. Monthly Income</div></div>
-            <div class="rp-stat"><div class="sv" id="rpRunway">30.0 yrs</div><div class="sl">Funds Last</div></div>
+            <div class="rp-stat full"><div class="sv" id="rpNestEgg" style="color:var(--color-primary)" x-text="nestEggText">$1,647,916</div><div class="sl">Nest Egg at Retirement</div></div>
+            <div class="rp-stat"><div class="sv" id="rpTotalContrib" x-text="totalContribText">$299,967</div><div class="sl">Total Contributions</div></div>
+            <div class="rp-stat"><div class="sv" id="rpTotalGrowth" x-text="totalGrowthText">$1,297,949</div><div class="sl">Investment Growth</div></div>
+            <div :class="goalStatusClass" id="rpGoalStatus"><div class="sv" x-text="goalStatusText">On Track</div><div class="sl">Goal Status</div></div>
+            <div class="rp-stat"><div class="sv" id="rpMonthlyIncome" x-text="monthlyIncomeText">$4,000</div><div class="sl">Est. Monthly Income</div></div>
+            <div class="rp-stat"><div class="sv" id="rpRunway" x-text="runwayText">30.0 yrs</div><div class="sl">Funds Last</div></div>
           </div>
         </div>
 
         <div class="rp-card mb-4">
           <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("chart-line","w-4 h-4",16) | safe }} Full Projection Chart</h2>
-          <div class="rp-chart-wrap"><canvas id="rpChart" height="260" aria-label="Retirement projection chart" role="img"></canvas></div>
+          <div class="rp-chart-wrap"><canvas id="rpChart" x-ref="rpChart" height="260" aria-label="Retirement projection chart" role="img"></canvas></div>
         </div>
 
         <div class="rp-card mb-4">
           <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("flag","w-4 h-4",16) | safe }} Goal Progress</h2>
-          <div id="rpGoalProgress"></div>
+          <div id="rpGoalProgress">
+            <div x-show="!goalProgress" class="rp-empty">No goal set</div>
+            <template x-if="goalProgress">
+              <div>
+                <div class="mb-2">
+                  <div style="display:flex;justify-content:space-between;font-size:10px;font-weight:800"><span x-text="goalProgress.incomeLabel"></span><span x-text="goalProgress.incomePctText"></span></div>
+                  <div class="rp-progress"><div class="rp-progress-fill" :style="'width:' + goalProgress.incomePct + '%;background:' + goalProgress.color"></div></div>
+                </div>
+                <div>
+                  <div style="display:flex;justify-content:space-between;font-size:10px;font-weight:800"><span x-text="goalProgress.durationLabel"></span><span x-text="goalProgress.durationPctText"></span></div>
+                  <div class="rp-progress"><div class="rp-progress-fill" :style="'width:' + goalProgress.durationPct + '%;background:' + goalProgress.color"></div></div>
+                </div>
+              </div>
+            </template>
+          </div>
         </div>
 
         <div class="rp-card mb-4">
           <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("lightbulb","w-4 h-4",16) | safe }} Insights</h2>
-          <div id="rpInsights"></div>
+          <div id="rpInsights">
+            <template x-for="(ins, idx) in insights" :key="idx">
+              <div class="rp-insight mb-1">
+                <span class="badge" :style="'background:' + ins.bg + ';color:' + ins.color" x-text="ins.badge"></span>
+                <span x-text="ins.text"></span>
+              </div>
+            </template>
+          </div>
         </div>
 
       </div>
 
-      <div id="rpTabProjection" class="rp-section" aria-labelledby="rpTabBtnProjection" role="tabpanel">
+      <div id="rpTabProjection" class="rp-section" :class="{ 'active': activeTab === 'projection' }" aria-labelledby="rpTabBtnProjection" role="tabpanel">
         <div class="rp-card mb-4">
           <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("trending-up","w-4 h-4",16) | safe }} Year-by-Year Growth</h2>
           <div class="rp-table-wrap"><table class="rp-table"><thead><tr><th>Age</th><th>Year</th><th style="text-align:right">Start</th><th style="text-align:right">Contributions</th><th style="text-align:right">Growth</th><th style="text-align:right">End</th></tr></thead><tbody id="rpProjBody">
-<tr><td>31</td><td>1</td><td style="text-align:right">$50,000</td><td style="text-align:right">$6,000</td><td style="text-align:right;color:var(--color-success)">$3,920</td><td style="text-align:right;font-weight:900">$59,920</td></tr>
-<tr><td>32</td><td>2</td><td style="text-align:right">$59,920</td><td style="text-align:right">$6,120</td><td style="text-align:right;color:var(--color-success)">$4,623</td><td style="text-align:right;font-weight:900">$70,663</td></tr>
-<tr><td>33</td><td>3</td><td style="text-align:right">$70,663</td><td style="text-align:right">$6,242</td><td style="text-align:right;color:var(--color-success)">$5,383</td><td style="text-align:right;font-weight:900">$82,289</td></tr>
-<tr><td>34</td><td>4</td><td style="text-align:right">$82,289</td><td style="text-align:right">$6,367</td><td style="text-align:right;color:var(--color-success)">$6,206</td><td style="text-align:right;font-weight:900">$94,862</td></tr>
-<tr><td>35</td><td>5</td><td style="text-align:right">$94,862</td><td style="text-align:right">$6,495</td><td style="text-align:right;color:var(--color-success)">$7,095</td><td style="text-align:right;font-weight:900">$108,451</td></tr>
-<tr><td>36</td><td>6</td><td style="text-align:right">$108,451</td><td style="text-align:right">$6,624</td><td style="text-align:right;color:var(--color-success)">$8,055</td><td style="text-align:right;font-weight:900">$123,131</td></tr>
-<tr><td>37</td><td>7</td><td style="text-align:right">$123,131</td><td style="text-align:right">$6,757</td><td style="text-align:right;color:var(--color-success)">$9,092</td><td style="text-align:right;font-weight:900">$138,980</td></tr>
-<tr><td>38</td><td>8</td><td style="text-align:right">$138,980</td><td style="text-align:right">$6,892</td><td style="text-align:right;color:var(--color-success)">$10,211</td><td style="text-align:right;font-weight:900">$156,083</td></tr>
-<tr><td>39</td><td>9</td><td style="text-align:right">$156,083</td><td style="text-align:right">$7,030</td><td style="text-align:right;color:var(--color-success)">$11,418</td><td style="text-align:right;font-weight:900">$174,531</td></tr>
-<tr><td>40</td><td>10</td><td style="text-align:right">$174,531</td><td style="text-align:right">$7,171</td><td style="text-align:right;color:var(--color-success)">$12,719</td><td style="text-align:right;font-weight:900">$194,421</td></tr>
-<tr><td>41</td><td>11</td><td style="text-align:right">$194,421</td><td style="text-align:right">$7,314</td><td style="text-align:right;color:var(--color-success)">$14,121</td><td style="text-align:right;font-weight:900">$215,856</td></tr>
-<tr><td>42</td><td>12</td><td style="text-align:right">$215,856</td><td style="text-align:right">$7,460</td><td style="text-align:right;color:var(--color-success)">$15,632</td><td style="text-align:right;font-weight:900">$238,949</td></tr>
-<tr><td>43</td><td>13</td><td style="text-align:right">$238,949</td><td style="text-align:right">$7,609</td><td style="text-align:right;color:var(--color-success)">$17,259</td><td style="text-align:right;font-weight:900">$263,817</td></tr>
-<tr><td>44</td><td>14</td><td style="text-align:right">$263,817</td><td style="text-align:right">$7,762</td><td style="text-align:right;color:var(--color-success)">$19,011</td><td style="text-align:right;font-weight:900">$290,589</td></tr>
-<tr><td>45</td><td>15</td><td style="text-align:right">$290,589</td><td style="text-align:right">$7,917</td><td style="text-align:right;color:var(--color-success)">$20,895</td><td style="text-align:right;font-weight:900">$319,402</td></tr>
-<tr><td>46</td><td>16</td><td style="text-align:right">$319,402</td><td style="text-align:right">$8,075</td><td style="text-align:right;color:var(--color-success)">$22,923</td><td style="text-align:right;font-weight:900">$350,400</td></tr>
-<tr><td>47</td><td>17</td><td style="text-align:right">$350,400</td><td style="text-align:right">$8,237</td><td style="text-align:right;color:var(--color-success)">$25,105</td><td style="text-align:right;font-weight:900">$383,742</td></tr>
-<tr><td>48</td><td>18</td><td style="text-align:right">$383,742</td><td style="text-align:right">$8,401</td><td style="text-align:right;color:var(--color-success)">$27,450</td><td style="text-align:right;font-weight:900">$419,593</td></tr>
-<tr><td>49</td><td>19</td><td style="text-align:right">$419,593</td><td style="text-align:right">$8,569</td><td style="text-align:right;color:var(--color-success)">$29,971</td><td style="text-align:right;font-weight:900">$458,134</td></tr>
-<tr><td>50</td><td>20</td><td style="text-align:right">$458,134</td><td style="text-align:right">$8,741</td><td style="text-align:right;color:var(--color-success)">$32,681</td><td style="text-align:right;font-weight:900">$499,556</td></tr>
-<tr><td>51</td><td>21</td><td style="text-align:right">$499,556</td><td style="text-align:right">$8,916</td><td style="text-align:right;color:var(--color-success)">$35,593</td><td style="text-align:right;font-weight:900">$544,065</td></tr>
-<tr><td>52</td><td>22</td><td style="text-align:right">$544,065</td><td style="text-align:right">$9,094</td><td style="text-align:right;color:var(--color-success)">$38,721</td><td style="text-align:right;font-weight:900">$591,880</td></tr>
-<tr><td>53</td><td>23</td><td style="text-align:right">$591,880</td><td style="text-align:right">$9,276</td><td style="text-align:right;color:var(--color-success)">$42,081</td><td style="text-align:right;font-weight:900">$643,237</td></tr>
-<tr><td>54</td><td>24</td><td style="text-align:right">$643,237</td><td style="text-align:right">$9,461</td><td style="text-align:right;color:var(--color-success)">$45,689</td><td style="text-align:right;font-weight:900">$698,387</td></tr>
-<tr><td>55</td><td>25</td><td style="text-align:right">$698,387</td><td style="text-align:right">$9,651</td><td style="text-align:right;color:var(--color-success)">$49,563</td><td style="text-align:right;font-weight:900">$757,600</td></tr>
-<tr><td>56</td><td>26</td><td style="text-align:right">$757,600</td><td style="text-align:right">$9,844</td><td style="text-align:right;color:var(--color-success)">$53,721</td><td style="text-align:right;font-weight:900">$821,165</td></tr>
-<tr><td>57</td><td>27</td><td style="text-align:right">$821,165</td><td style="text-align:right">$10,041</td><td style="text-align:right;color:var(--color-success)">$58,184</td><td style="text-align:right;font-weight:900">$889,390</td></tr>
-<tr><td>58</td><td>28</td><td style="text-align:right">$889,390</td><td style="text-align:right">$10,241</td><td style="text-align:right;color:var(--color-success)">$62,974</td><td style="text-align:right;font-weight:900">$962,605</td></tr>
-<tr><td>59</td><td>29</td><td style="text-align:right">$962,605</td><td style="text-align:right">$10,446</td><td style="text-align:right;color:var(--color-success)">$68,114</td><td style="text-align:right;font-weight:900">$1,041,165</td></tr>
-<tr><td>60</td><td>30</td><td style="text-align:right">$1,041,165</td><td style="text-align:right">$10,655</td><td style="text-align:right;color:var(--color-success)">$73,627</td><td style="text-align:right;font-weight:900">$1,125,447</td></tr>
-<tr><td>61</td><td>31</td><td style="text-align:right">$1,125,447</td><td style="text-align:right">$10,868</td><td style="text-align:right;color:var(--color-success)">$79,542</td><td style="text-align:right;font-weight:900">$1,215,858</td></tr>
-<tr><td>62</td><td>32</td><td style="text-align:right">$1,215,858</td><td style="text-align:right">$11,086</td><td style="text-align:right;color:var(--color-success)">$85,886</td><td style="text-align:right;font-weight:900">$1,312,829</td></tr>
-<tr><td>63</td><td>33</td><td style="text-align:right">$1,312,829</td><td style="text-align:right">$11,307</td><td style="text-align:right;color:var(--color-success)">$92,690</td><td style="text-align:right;font-weight:900">$1,416,826</td></tr>
-<tr><td>64</td><td>34</td><td style="text-align:right">$1,416,826</td><td style="text-align:right">$11,533</td><td style="text-align:right;color:var(--color-success)">$99,985</td><td style="text-align:right;font-weight:900">$1,528,345</td></tr>
-<tr><td>65</td><td>35</td><td style="text-align:right">$1,528,345</td><td style="text-align:right">$11,764</td><td style="text-align:right;color:var(--color-success)">$107,808</td><td style="text-align:right;font-weight:900">$1,647,916</td></tr>
-</tbody></table></div>
+            <tr x-show="projRows.length === 0"><td colspan="6" class="rp-empty">No data</td></tr>
+            <template x-for="r in projRows" :key="r.age">
+              <tr>
+                <td x-text="r.age"></td>
+                <td x-text="r.year"></td>
+                <td style="text-align:right" x-text="r.start"></td>
+                <td style="text-align:right" x-text="r.contrib"></td>
+                <td style="text-align:right;color:var(--color-success)" x-text="r.growth"></td>
+                <td style="text-align:right;font-weight:900" x-text="r.end"></td>
+              </tr>
+            </template>
+          </tbody></table></div>
         </div>
       </div>
 
-      <div id="rpTabDrawdown" class="rp-section" aria-labelledby="rpTabBtnDrawdown" role="tabpanel">
+      <div id="rpTabDrawdown" class="rp-section" :class="{ 'active': activeTab === 'drawdown' }" aria-labelledby="rpTabBtnDrawdown" role="tabpanel">
         <div class="rp-card mb-4">
           <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("arrow-down","w-4 h-4",16) | safe }} Withdrawal Phase</h2>
           <div class="rp-table-wrap"><table class="rp-table"><thead><tr><th>Age</th><th>Year</th><th style="text-align:right">Start Balance</th><th style="text-align:right">Withdrawal</th><th style="text-align:right">Tax on Withdrawal</th><th style="text-align:right">Social Security</th><th style="text-align:right">Additional Income</th><th style="text-align:right">Growth</th><th style="text-align:right">End Balance</th></tr></thead><tbody id="rpDrawBody">
-<tr><td>66</td><td>1</td><td style="text-align:right">$1,647,916</td><td style="text-align:right;color:var(--color-warning)">$48,000</td><td style="text-align:right">$5,040</td><td style="text-align:right;color:var(--color-info)">$0</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$111,641</td><td style="text-align:right;font-weight:900">$1,706,518</td></tr>
-<tr><td>67</td><td>2</td><td style="text-align:right">$1,706,518</td><td style="text-align:right;color:var(--color-warning)">$0</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$119,456</td><td style="text-align:right;font-weight:900">$1,825,974</td></tr>
-<tr><td>68</td><td>3</td><td style="text-align:right">$1,825,974</td><td style="text-align:right;color:var(--color-warning)">$0</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$127,818</td><td style="text-align:right;font-weight:900">$1,953,792</td></tr>
-<tr><td>69</td><td>4</td><td style="text-align:right">$1,953,792</td><td style="text-align:right;color:var(--color-warning)">$0</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$136,765</td><td style="text-align:right;font-weight:900">$2,090,558</td></tr>
-<tr><td>70</td><td>5</td><td style="text-align:right">$2,090,558</td><td style="text-align:right;color:var(--color-warning)">$0</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$146,339</td><td style="text-align:right;font-weight:900">$2,236,897</td></tr>
-<tr><td>71</td><td>6</td><td style="text-align:right">$2,236,897</td><td style="text-align:right;color:var(--color-warning)">$0</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$156,583</td><td style="text-align:right;font-weight:900">$2,393,479</td></tr>
-<tr><td>72</td><td>7</td><td style="text-align:right">$2,393,479</td><td style="text-align:right;color:var(--color-warning)">$0</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$167,544</td><td style="text-align:right;font-weight:900">$2,561,023</td></tr>
-<tr><td>73</td><td>8</td><td style="text-align:right">$2,561,023</td><td style="text-align:right;color:var(--color-warning)">$0</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$179,272</td><td style="text-align:right;font-weight:900">$2,740,294</td></tr>
-<tr><td>74</td><td>9</td><td style="text-align:right">$2,740,294</td><td style="text-align:right;color:var(--color-warning)">$26</td><td style="text-align:right">$3</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$191,819</td><td style="text-align:right;font-weight:900">$2,932,085</td></tr>
-<tr><td>75</td><td>10</td><td style="text-align:right">$2,932,085</td><td style="text-align:right;color:var(--color-warning)">$1,850</td><td style="text-align:right">$194</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$205,103</td><td style="text-align:right;font-weight:900">$3,135,144</td></tr>
-<tr><td>76</td><td>11</td><td style="text-align:right">$3,135,144</td><td style="text-align:right;color:var(--color-warning)">$3,729</td><td style="text-align:right">$391</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$219,172</td><td style="text-align:right;font-weight:900">$3,350,195</td></tr>
-<tr><td>77</td><td>12</td><td style="text-align:right">$3,350,195</td><td style="text-align:right;color:var(--color-warning)">$5,664</td><td style="text-align:right">$595</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$234,076</td><td style="text-align:right;font-weight:900">$3,578,013</td></tr>
-<tr><td>78</td><td>13</td><td style="text-align:right">$3,578,013</td><td style="text-align:right;color:var(--color-warning)">$7,657</td><td style="text-align:right">$804</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$249,869</td><td style="text-align:right;font-weight:900">$3,819,420</td></tr>
-<tr><td>79</td><td>14</td><td style="text-align:right">$3,819,420</td><td style="text-align:right;color:var(--color-warning)">$9,710</td><td style="text-align:right">$1,020</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$266,608</td><td style="text-align:right;font-weight:900">$4,075,299</td></tr>
-<tr><td>80</td><td>15</td><td style="text-align:right">$4,075,299</td><td style="text-align:right;color:var(--color-warning)">$11,825</td><td style="text-align:right">$1,242</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$284,356</td><td style="text-align:right;font-weight:900">$4,346,588</td></tr>
-<tr><td>81</td><td>16</td><td style="text-align:right">$4,346,588</td><td style="text-align:right;color:var(--color-warning)">$14,003</td><td style="text-align:right">$1,470</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$303,178</td><td style="text-align:right;font-weight:900">$4,634,293</td></tr>
-<tr><td>82</td><td>17</td><td style="text-align:right">$4,634,293</td><td style="text-align:right;color:var(--color-warning)">$16,246</td><td style="text-align:right">$1,706</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$323,144</td><td style="text-align:right;font-weight:900">$4,939,485</td></tr>
-<tr><td>83</td><td>18</td><td style="text-align:right">$4,939,485</td><td style="text-align:right;color:var(--color-warning)">$18,557</td><td style="text-align:right">$1,949</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$344,329</td><td style="text-align:right;font-weight:900">$5,263,307</td></tr>
-<tr><td>84</td><td>19</td><td style="text-align:right">$5,263,307</td><td style="text-align:right;color:var(--color-warning)">$20,937</td><td style="text-align:right">$2,198</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$366,812</td><td style="text-align:right;font-weight:900">$5,606,984</td></tr>
-<tr><td>85</td><td>20</td><td style="text-align:right">$5,606,984</td><td style="text-align:right;color:var(--color-warning)">$23,389</td><td style="text-align:right">$2,456</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$390,680</td><td style="text-align:right;font-weight:900">$5,971,819</td></tr>
-<tr><td>86</td><td>21</td><td style="text-align:right">$5,971,819</td><td style="text-align:right;color:var(--color-warning)">$25,914</td><td style="text-align:right">$2,721</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$416,023</td><td style="text-align:right;font-weight:900">$6,359,207</td></tr>
-<tr><td>87</td><td>22</td><td style="text-align:right">$6,359,207</td><td style="text-align:right;color:var(--color-warning)">$28,515</td><td style="text-align:right">$2,994</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$442,939</td><td style="text-align:right;font-weight:900">$6,770,637</td></tr>
-<tr><td>88</td><td>23</td><td style="text-align:right">$6,770,637</td><td style="text-align:right;color:var(--color-warning)">$31,194</td><td style="text-align:right">$3,275</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$471,532</td><td style="text-align:right;font-weight:900">$7,207,700</td></tr>
-<tr><td>89</td><td>24</td><td style="text-align:right">$7,207,700</td><td style="text-align:right;color:var(--color-warning)">$33,953</td><td style="text-align:right">$3,565</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$501,913</td><td style="text-align:right;font-weight:900">$7,672,095</td></tr>
-<tr><td>90</td><td>25</td><td style="text-align:right">$7,672,095</td><td style="text-align:right;color:var(--color-warning)">$36,795</td><td style="text-align:right">$3,863</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$534,201</td><td style="text-align:right;font-weight:900">$8,165,637</td></tr>
-<tr><td>91</td><td>26</td><td style="text-align:right">$8,165,637</td><td style="text-align:right;color:var(--color-warning)">$39,722</td><td style="text-align:right">$4,171</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$568,522</td><td style="text-align:right;font-weight:900">$8,690,266</td></tr>
-<tr><td>92</td><td>27</td><td style="text-align:right">$8,690,266</td><td style="text-align:right;color:var(--color-warning)">$42,737</td><td style="text-align:right">$4,487</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$605,013</td><td style="text-align:right;font-weight:900">$9,248,055</td></tr>
-<tr><td>93</td><td>28</td><td style="text-align:right">$9,248,055</td><td style="text-align:right;color:var(--color-warning)">$45,842</td><td style="text-align:right">$4,813</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$643,818</td><td style="text-align:right;font-weight:900">$9,841,217</td></tr>
-<tr><td>94</td><td>29</td><td style="text-align:right">$9,841,217</td><td style="text-align:right;color:var(--color-warning)">$49,041</td><td style="text-align:right">$5,149</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$685,092</td><td style="text-align:right;font-weight:900">$10,472,118</td></tr>
-<tr><td>95</td><td>30</td><td style="text-align:right">$10,472,118</td><td style="text-align:right;color:var(--color-warning)">$52,336</td><td style="text-align:right">$5,495</td><td style="text-align:right;color:var(--color-info)">$60,779</td><td style="text-align:right">$0</td><td style="text-align:right;color:var(--color-success)">$729,000</td><td style="text-align:right;font-weight:900">$11,143,288</td></tr>
-</tbody></table></div>
+            <tr x-show="drawRows.length === 0"><td colspan="9" class="rp-empty">No data</td></tr>
+            <template x-for="r in drawRows" :key="r.age">
+              <tr>
+                <td x-text="r.age"></td>
+                <td x-text="r.year"></td>
+                <td style="text-align:right" x-text="r.start"></td>
+                <td style="text-align:right;color:var(--color-error)" x-text="r.withdraw"></td>
+                <td style="text-align:right;color:var(--color-warning)" x-text="r.tax"></td>
+                <td style="text-align:right;color:var(--color-success)" x-text="r.ss"></td>
+                <td style="text-align:right;color:var(--color-info)" x-text="r.additional"></td>
+                <td style="text-align:right" x-text="r.growth"></td>
+                <td style="text-align:right;font-weight:900" x-text="r.end"></td>
+              </tr>
+            </template>
+          </tbody></table></div>
         </div>
       </div>
 
-      <div id="rpTabMontecarlo" class="rp-section" aria-labelledby="rpTabBtnMontecarlo" role="tabpanel">
+      <div id="rpTabMontecarlo" class="rp-section" :class="{ 'active': activeTab === 'montecarlo' }" aria-labelledby="rpTabBtnMontecarlo" role="tabpanel">
         <div class="rp-card mb-4">
           <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("dice-5","w-4 h-4",16) | safe }} Monte Carlo Simulation</h2>
           <p class="text-[11px] font-bold opacity-30 mb-3">Results across 2000 simulations with randomized annual returns</p>
-          <div id="rpMcEmpty" class="rp-empty">Click MC to run simulation</div>
-          <div id="rpMcContent" hidden>
+          <div id="rpMcEmpty" x-show="!mcHasResult" class="rp-empty">Click MC to run simulation</div>
+          <div id="rpMcContent" x-show="mcHasResult" x-cloak>
             <div class="rp-grid">
-              <div class="rp-mc-stat" style="grid-column:1/-1"><div class="mc-v" id="rpMcProb">--</div><div class="mc-l">Probability of Success</div></div>
-              <div class="rp-mc-stat"><div class="mc-v" id="rpMcP10">--</div><div class="mc-l">10th Percentile</div></div>
-              <div class="rp-mc-stat"><div class="mc-v" id="rpMcP25">--</div><div class="mc-l">25th Percentile</div></div>
-              <div class="rp-mc-stat info"><div class="mc-v" id="rpMcP50">--</div><div class="mc-l">Median (50th)</div></div>
-              <div class="rp-mc-stat"><div class="mc-v" id="rpMcP75">--</div><div class="mc-l">75th Percentile</div></div>
-              <div class="rp-mc-stat"><div class="mc-v" id="rpMcP90">--</div><div class="mc-l">90th Percentile</div></div>
+              <div class="rp-mc-stat" style="grid-column:1/-1"><div class="mc-v" id="rpMcProb" :style="'color:' + mcProbColor" x-text="mcProbText">--</div><div class="mc-l">Probability of Success</div></div>
+              <div class="rp-mc-stat"><div class="mc-v" id="rpMcP10" x-text="mcP10Text">--</div><div class="mc-l">10th Percentile</div></div>
+              <div class="rp-mc-stat"><div class="mc-v" id="rpMcP25" x-text="mcP25Text">--</div><div class="mc-l">25th Percentile</div></div>
+              <div class="rp-mc-stat info"><div class="mc-v" id="rpMcP50" x-text="mcP50Text">--</div><div class="mc-l">Median (50th)</div></div>
+              <div class="rp-mc-stat"><div class="mc-v" id="rpMcP75" x-text="mcP75Text">--</div><div class="mc-l">75th Percentile</div></div>
+              <div class="rp-mc-stat"><div class="mc-v" id="rpMcP90" x-text="mcP90Text">--</div><div class="mc-l">90th Percentile</div></div>
             </div>
           </div>
         </div>
         <div class="rp-card mb-4">
           <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("bar-chart-3","w-4 h-4",16) | safe }} End Nest Egg Distribution</h2>
-          <div class="rp-chart-wrap"><canvas id="rpMcChart" height="200" aria-label="Monte Carlo distribution chart" role="img"></canvas></div>
+          <div class="rp-chart-wrap"><canvas id="rpMcChart" x-ref="rpMcChart" height="200" aria-label="Monte Carlo distribution chart" role="img"></canvas></div>
         </div>
       </div>
 
-      <div id="rpTabCompare" class="rp-section" aria-labelledby="rpTabBtnCompare" role="tabpanel">
+      <div id="rpTabCompare" class="rp-section" :class="{ 'active': activeTab === 'compare' }" aria-labelledby="rpTabBtnCompare" role="tabpanel">
         <div class="rp-card mb-4">
           <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("git-compare","w-4 h-4",16) | safe }} Strategy Comparison</h2>
-          <div id="rpCompareGrid" class="rp-grid" style="grid-template-columns:1fr 1fr"></div>
+          <div id="rpCompareGrid" class="rp-grid" style="grid-template-columns:1fr 1fr">
+            <template x-for="card in compareCards" :key="card.name">
+              <div class="rp-scenario-card" :class="{ 'best': card.best }">
+                <div class="scn-name" x-text="card.name"></div>
+                <div class="scn-val" x-text="card.val"></div>
+                <div class="scn-sub" x-text="card.subAge"></div>
+                <div class="scn-sub" :style="'color:' + card.subMonthlyColor" x-text="card.subMonthly"></div>
+                <div class="scn-sub" x-text="card.subLasts"></div>
+              </div>
+            </template>
+          </div>
         </div>
       </div>
 
     </div>
   </div>
+  <div id="rpToast" class="rp-toast" :class="{ 'show': toastVisible }" role="status" aria-live="polite" x-text="toastMsg"></div>
 </div>
-<div id="rpToast" class="rp-toast" role="status" aria-live="polite"></div>
 {% include "components/ymyl_disclaimer.html" %}
 <script nonce="{{ nonce }}">
 window.retirementPlanningCalculator = function() {
+  'use strict';
 
+  var HIST_KEY='sb_rp_h';
+  var CURRENCY_RATES={USD:1,EUR:0.92,GBP:0.79,JPY:149,INR:83,CAD:1.37,AUD:1.53,CHF:0.88,CNY:7.24,BRL:5.05};
+  var CURRENCY_LOCALES={USD:'en-US',EUR:'de-DE',GBP:'en-GB',JPY:'ja-JP',INR:'en-IN',CAD:'en-CA',AUD:'en-AU',CHF:'de-CH',CNY:'zh-CN',BRL:'pt-BR'};
+  var CURRENCY_SYMBOLS={USD:'$',EUR:'\u20AC',GBP:'\u00A3',JPY:'\u00A5',INR:'\u20B9',CAD:'C$',AUD:'A$',CHF:'Fr',CNY:'\u00A5',BRL:'R$'};
 
-var ageEl=document.getElementById('rpAge'),
-  retireAgeEl=document.getElementById('rpRetireAge'),
-  lifeExpEl=document.getElementById('rpLifeExp'),
-  savingsEl=document.getElementById('rpSavings'),
-  monthlyEl=document.getElementById('rpMonthly'),
-  returnEl=document.getElementById('rpAnnualReturn'),
-  stdDevEl=document.getElementById('rpStdDev'),
-  taxPctEl=document.getElementById('rpTaxPct'),
-  retireTaxRateEl=document.getElementById('rpRetireTaxRate'),
-  taxBarTrad=document.getElementById('rpTaxBarTraditional'),
-  taxBarRoth=document.getElementById('rpTaxBarRoth'),
-  inflationEl=document.getElementById('rpInflation'),
-  escalationEl=document.getElementById('rpEscalation'),
-  ssToggle=document.getElementById('rpSsToggle'),
-  ssAmountEl=document.getElementById('rpSsAmount'),
-  ssAgeEl=document.getElementById('rpSsAge'),
-  pensionEl=document.getElementById('rpPension'),
-  rentalEl=document.getElementById('rpRental'),
-  partTimeEl=document.getElementById('rpPartTime'),
-  withdrawStrategyEl=document.getElementById('rpWithdrawStrategy'),
-  goalIncomeEl=document.getElementById('rpGoalIncome'),
-  calcBtn=document.getElementById('rpCalcBtn'),
-  mcBtn=document.getElementById('rpMcBtn'),
-  copyBtn=document.getElementById('rpCopyBtn'),
-  dlBtn=document.getElementById('rpDlBtn'),
-  emptyState=document.getElementById('rpEmpty'),
-  resultsDiv=document.getElementById('rpResults'),
-  nestEggEl=document.getElementById('rpNestEgg'),
-  totalContribEl=document.getElementById('rpTotalContrib'),
-  totalGrowthEl=document.getElementById('rpTotalGrowth'),
-  goalStatusEl=document.getElementById('rpGoalStatus'),
-  monthlyIncomeEl=document.getElementById('rpMonthlyIncome'),
-  runwayEl=document.getElementById('rpRunway'),
-  goalProgressEl=document.getElementById('rpGoalProgress'),
-  insightsEl=document.getElementById('rpInsights'),
-  projBody=document.getElementById('rpProjBody'),
-  drawBody=document.getElementById('rpDrawBody'),
-  compareGrid=document.getElementById('rpCompareGrid'),
-  s2Monthly=document.getElementById('rpS2Monthly'),
-  s2Return=document.getElementById('rpS2Return'),
-  s2RetireAge=document.getElementById('rpS2RetireAge'),
-  toastEl=document.getElementById('rpToast'),
-  hiToggle=document.getElementById('rpHiToggle'),
-  hiCount=document.getElementById('rpHiCount'),
-  hiClear=document.getElementById('rpHiClear'),
-  hiWrap=document.getElementById('rpHiWrap'),
-  hiList=document.getElementById('rpHiList'),
-  rpChart=document.getElementById('rpChart'),
-  mcProbEl=document.getElementById('rpMcProb'),
-  mcP10=document.getElementById('rpMcP10'),
-  mcP25=document.getElementById('rpMcP25'),
-  mcP50=document.getElementById('rpMcP50'),
-  mcP75=document.getElementById('rpMcP75'),
-  mcP90=document.getElementById('rpMcP90'),
-  mcChart=document.getElementById('rpMcChart'),
-  ccyEl=document.getElementById('rpCurrency'),
-  addExpBtn=document.getElementById('rpAddExpense'),
-  gsBtn=document.getElementById('rpGoalSeekBtn'),
-  gsResult=document.getElementById('rpGoalSeekResult'),
-  csvProjBtn=document.getElementById('rpCsvProjBtn'),
-  csvDrawBtn=document.getElementById('rpCsvDrawBtn');
-
-var tt,history=[],HIST_KEY='sb_rp_h';
-try{var h=JSON.parse(localStorage.getItem(HIST_KEY)||'[]');if(Array.isArray(h))history=h}catch(e){}
-
-var lastDrawData1=null,lastDrawData2=null,lastNestEgg1=0,lastNestEgg2=0;
-var lastProjData1=null,lastProjData2=null;
-var lastRetireAge=65,lastLifeExp=95,lastCurAge=30;
-
-var CURRENCY_RATES={USD:1,EUR:0.92,GBP:0.79,JPY:149,INR:83,CAD:1.37,AUD:1.53,CHF:0.88,CNY:7.24,BRL:5.05};
-var CURRENCY_LOCALES={USD:'en-US',EUR:'de-DE',GBP:'en-GB',JPY:'ja-JP',INR:'en-IN',CAD:'en-CA',AUD:'en-AU',CHF:'de-CH',CNY:'zh-CN',BRL:'pt-BR'};
-var CURRENCY_SYMBOLS={USD:'$',EUR:'\u20AC',GBP:'\u00A3',JPY:'\u00A5',INR:'\u20B9',CAD:'C$',AUD:'A$',CHF:'Fr',CNY:'\u00A5',BRL:'R$'};
-var currentCurrency='USD';
-try{var saved=localStorage.getItem('sb_rp_ccy');if(saved&&CURRENCY_RATES[saved])currentCurrency=saved;ccyEl.value=currentCurrency}catch(e){}
-
-var maxExpIdx=2;
-function addExpenseRow(){
-  maxExpIdx++;
-  var div=document.getElementById('rpExpenses');
-  var row=document.createElement('div');row.className='rp-exp-row';
-  row.innerHTML='<input type="text" class="rp-input-sm" placeholder="Age" id="rpExpAge'+maxExpIdx+'" inputmode="numeric" aria-label="Expense age"><input type="text" class="rp-input-sm" placeholder="Amount" id="rpExpAmt'+maxExpIdx+'" inputmode="numeric" aria-label="Expense amount"><button type="button" class="rp-del" data-idx="'+maxExpIdx+'" aria-label="Remove expense">\u2715</button>';
-  div.appendChild(row);
-  attachExpDel(row.querySelector('.rp-del'));
-}
-function attachExpDel(btn){btn.addEventListener('click',function(){var row=this.closest('.rp-exp-row');if(row&&document.getElementById('rpExpenses').children.length>1){row.remove()}})}
-document.querySelectorAll('#rpExpenses .rp-del').forEach(attachExpDel);
-addExpBtn.addEventListener('click',addExpenseRow);
-
-function getExpenses(){
-  var exps=[];
-  var rows=document.querySelectorAll('#rpExpenses .rp-exp-row');
-  rows.forEach(function(row){
-    var ageI=row.querySelector('[id^=rpExpAge]');var amtI=row.querySelector('[id^=rpExpAmt]');
-    if(ageI&&amtI){var a=parseFloat(ageI.value)||0;var v=parseFloat(amtI.value)||0;if(a>0&&v>0)exps.push({age:a,amt:v})}
-  });
-  return exps;
-}
-
-function fmtCurrency(n){
-  if(isNaN(n)||!isFinite(n))n=0;
-  var rate=CURRENCY_RATES[currentCurrency]||1;
-  var locale=CURRENCY_LOCALES[currentCurrency]||'en-US';
-  var code=currentCurrency;
-  try{return new Intl.NumberFormat(locale,{style:'currency',currency:code,minimumFractionDigits:0,maximumFractionDigits:0}).format(n*rate)}catch(e){
-    var sym=CURRENCY_SYMBOLS[currentCurrency]||'$';
-    var converted=n*rate;
-    return sym+Math.round(converted).toLocaleString(locale);
-  }
-}
-
-function fmtPct(n){return (n*100).toFixed(2)+'%'}
-
-function esc(s){var d=document.createElement('div');d.textContent=s;return d.innerHTML}
-
-function toast(m){toastEl.textContent=m;toastEl.classList.add('show');clearTimeout(tt);tt=setTimeout(function(){toastEl.classList.remove('show')},3000)}
-
-function gaussRandom(){
-  var u=0,v=0;
-  while(u===0)u=Math.random();
-  while(v===0)v=Math.random();
-  return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
-}
-
-function updateTaxBar(){
-  var pct=parseFloat(taxPctEl.value)||70;
-  if(pct<0)pct=0;if(pct>100)pct=100;
-  taxBarTrad.style.width=pct+'%';
-  taxBarRoth.style.width=(100-pct)+'%';
-}
-taxPctEl.addEventListener('input',updateTaxBar);
-
-function runCalc(){
-  var curAge=parseFloat(ageEl.value)||0,
-    retireAge=parseFloat(retireAgeEl.value)||65,
-    lifeExp=parseFloat(lifeExpEl.value)||95,
-    savings=parseFloat(savingsEl.value)||0,
-    monthly=parseFloat(monthlyEl.value)||0,
-    annReturn=parseFloat(returnEl.value)||7,
-    stdDev=parseFloat(stdDevEl.value)||15,
-    infl=parseFloat(inflationEl.value)||3,
-    escPct=parseFloat(escalationEl.value)||0,
-    includeSs=ssToggle.checked,
-    ssAmt=parseFloat(ssAmountEl.value)||0,
-    ssAge=parseFloat(ssAgeEl.value)||67,
-    pension=parseFloat(pensionEl.value)||0,
-    rental=parseFloat(rentalEl.value)||0,
-    partTime=parseFloat(partTimeEl.value)||0,
-    goalIncome=parseFloat(goalIncomeEl.value)||0,
-    wdStrategy=withdrawStrategyEl.value,
-    taxPct=parseFloat(taxPctEl.value)||70,
-    retireTaxRate=parseFloat(retireTaxRateEl.value)||15;
-  var expenses=getExpenses();
-
-  if(curAge<=0||retireAge<=curAge){toast('Retirement age must be after your current age');return}
-  if(lifeExp<=retireAge){toast('Life expectancy must be after retirement age');return}
-
-  var r=annReturn/100,iRate=infl/100,escRate=escPct/100,taxDec=retireTaxRate/100,tradPct=taxPct/100,rothPct=1-tradPct;
-  var yearsToRetire=retireAge-curAge;
-  var balance=savings,balance2=savings;
-  var tradBal=savings*tradPct,rothBal=savings*rothPct;
-  var totalContribs=0,totalContribs2=0;
-  var yearlyData1=[],yearlyData2=[];
-
-  var s2monthly=parseFloat(s2Monthly.value)||monthly,
-    s2ret=parseFloat(s2Return.value)||annReturn,
-    s2ra=parseFloat(s2RetireAge.value)||retireAge;
-  var r2=s2ret/100;
-  var yearsToRetire2=s2ra-curAge;
-
-  for(var y=1;y<=Math.max(yearsToRetire,yearsToRetire2);y++){
-    var yrAge=curAge+y;
-    var add=monthly;
-    if(escRate>0&&y>1)add=monthly*Math.pow(1+escRate,y-1);
-    var add2=s2monthly;
-    if(escRate>0&&y>1)add2=s2monthly*Math.pow(1+escRate,y-1);
-
-    if(y<=yearsToRetire){
-      var start1=balance;
-      var yrContrib1=add*12;
-      var yrTradContrib=yrContrib1*tradPct;
-      var yrRothContrib=yrContrib1*rothPct;
-      balance+=yrContrib1;
-      tradBal+=yrTradContrib;rothBal+=yrRothContrib;
-      var yrGrowth1=balance*r;
-      tradBal+=yrGrowth1*tradPct;rothBal+=yrGrowth1*rothPct;
-      balance+=yrGrowth1;
-      totalContribs+=yrContrib1;
-      yearlyData1.push({age:yrAge,year:y,start:start1,contrib:yrContrib1,growth:yrGrowth1,end:balance,trad:tradBal,roth:rothBal});
-    }
-
-    if(y<=yearsToRetire2){
-      var start2=balance2;
-      var yrContrib2=add2*12;
-      balance2+=yrContrib2;
-      var yrGrowth2=balance2*r2;
-      balance2+=yrGrowth2;
-      totalContribs2+=yrContrib2;
-      yearlyData2.push({age:yrAge,year:y,start:start2,contrib:yrContrib2,growth:yrGrowth2,end:balance2});
+  function fmtCurrencyWith(n,ccy){
+    var cur=ccy||'USD';
+    if(isNaN(n)||!isFinite(n))n=0;
+    var rate=CURRENCY_RATES[cur]||1;
+    var locale=CURRENCY_LOCALES[cur]||'en-US';
+    try{return new Intl.NumberFormat(locale,{style:'currency',currency:cur,minimumFractionDigits:0,maximumFractionDigits:0}).format(n*rate)}catch(e){
+      var sym=CURRENCY_SYMBOLS[cur]||'$';
+      return sym+Math.round(n*rate).toLocaleString(locale);
     }
   }
 
-  var nestEgg1=balance,nestEgg2=balance2;
-  var totalGrowth1=nestEgg1-savings-totalContribs;
-  if(totalGrowth1<0)totalGrowth1=0;
-  var tradNestEgg=tradBal,rothNestEgg=rothBal;
-
-  var addIncomeMonthly=pension+rental+partTime;
-  var inflationYears=Math.max(0,retireAge-curAge);
-  var inflatedSs=ssAmt*Math.pow(1+iRate,inflationYears);
-  var inflatedAddInc=addIncomeMonthly*Math.pow(1+iRate,inflationYears);
-
-  var drawData1=projectDrawdown(nestEgg1,annReturn,goalIncome,infl,includeSs,inflatedSs,ssAge,retireAge,lifeExp,wdStrategy,inflatedAddInc,expenses,tradNestEgg,retireTaxRate);
-  var drawData2=projectDrawdown(nestEgg2,s2ret,goalIncome,infl,includeSs,inflatedSs,ssAge,s2ra,lifeExp,wdStrategy,inflatedAddInc,expenses,nestEgg2*tradPct,retireTaxRate);
-
-  lastDrawData1=drawData1;
-  lastDrawData2=drawData2;
-  lastNestEgg1=nestEgg1;
-  lastNestEgg2=nestEgg2;
-  lastProjData1=yearlyData1;
-  lastProjData2=yearlyData2;
-  lastRetireAge=retireAge;
-  lastLifeExp=lifeExp;
-  lastCurAge=curAge;
-
-  var duration1=drawData1.years;
-  var yearsLast=Math.min(duration1,lifeExp-retireAge);
-
-  var totalMonthlyIncome=0;
-  if(drawData1.avgMonthly>0)totalMonthlyIncome=drawData1.avgMonthly;
-
-  emptyState.hidden=true;resultsDiv.hidden=false;
-
-  nestEggEl.textContent=fmtCurrency(nestEgg1);
-  totalContribEl.textContent=fmtCurrency(totalContribs);
-  totalGrowthEl.textContent=fmtCurrency(totalGrowth1);
-
-  if(goalIncome>0){
-    var monthlyAvail=drawData1.avgMonthly||0;
-    monthlyIncomeEl.textContent=fmtCurrency(monthlyAvail);
-    var meetsGoal=monthlyAvail>=goalIncome;
-    var fullDuration=yearsLast>=(lifeExp-retireAge);
-    goalStatusEl.className='rp-stat';
-    if(meetsGoal&&fullDuration){goalStatusEl.classList.add('success');goalStatusEl.querySelector('.sv').textContent='On Track'}
-    else if(meetsGoal){goalStatusEl.classList.add('warning');goalStatusEl.querySelector('.sv').textContent='Short Duration'}
-    else{goalStatusEl.classList.add('danger');goalStatusEl.querySelector('.sv').textContent='Shortfall'}
-  }else{
-    monthlyIncomeEl.textContent=fmtCurrency(totalMonthlyIncome);
-    goalStatusEl.className='rp-stat';
-    goalStatusEl.querySelector('.sv').textContent='--';
+  function gaussRandom(){
+    var u=0,v=0;
+    while(u===0)u=Math.random();
+    while(v===0)v=Math.random();
+    return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
   }
-
-  runwayEl.textContent=yearsLast.toFixed(1)+' yrs';
-
-  renderGoalProgress(totalMonthlyIncome,goalIncome,yearsLast,lifeExp,retireAge);
-  var extraIncomeTotal=pension+rental+partTime;
-  renderInsights(nestEgg1,totalContribs,totalMonthlyIncome,goalIncome,yearsLast,lifeExp,retireAge,curAge,extraIncomeTotal,wdStrategy,tradNestEgg,rothNestEgg,retireTaxRate);
-  renderProjTable(yearlyData1,retireAge);
-  renderDrawTable(drawData1,retireAge,addIncomeMonthly);
-  renderCompare(nestEgg1,drawData1,nestEgg2,drawData2,curAge,retireAge,s2ra);
-  drawProjectionChart(yearlyData1,drawData1,curAge,retireAge,nestEgg1);
-  saveHistory(curAge,retireAge,lifeExp,savings,monthly,annReturn,infl,escPct,includeSs,ssAmt,ssAge,goalIncome,nestEgg1,totalMonthlyIncome,yearsLast);
-}
 
 function calcDrawdownYear(bal,tradBal,retireTaxDec,goalIncome,iRate,wdAge,wdStrategy,initialNestEgg,firstYearWD,yrSs,yrAdditional,expenses,currentAge){
   var yrWithdraw;
@@ -715,70 +488,33 @@ function projectDrawdown(nestEgg,annReturnPct,goalIncome,inflPct,includeSs,ssAmt
   return {data:drawData,months:totalMonths,years:yearsLast,avgMonthly:avgMonthly};
 }
 
-function renderGoalProgress(monthlyIncome,goalIncome,yearsLast,lifeExp,retireAge){
-  if(goalIncome<=0){goalProgressEl.innerHTML='<div class="rp-empty">No goal set</div>';return}
-  var maxYears=lifeExp-retireAge;
-  var incomePct=Math.min(100,(monthlyIncome/goalIncome)*100);
-  var durationPct=Math.min(100,(yearsLast/maxYears)*100);
-  var color='var(--color-error)';
-  if(incomePct>=100&&durationPct>=100)color='var(--color-success)';
-  else if(incomePct>=80||durationPct>=80)color='var(--color-warning)';
-  var h='<div class="mb-2"><div style="display:flex;justify-content:space-between;font-size:10px;font-weight:800"><span>Income Goal ('+fmtCurrency(monthlyIncome)+' / '+fmtCurrency(goalIncome)+')</span><span>'+incomePct.toFixed(0)+'%</span></div><div class="rp-progress"><div class="rp-progress-fill" style="width:'+incomePct+'%;background:'+color+'"></div></div></div>';
-  h+='<div><div style="display:flex;justify-content:space-between;font-size:10px;font-weight:800"><span>Duration ('+yearsLast.toFixed(1)+' yr / '+maxYears+' yr)</span><span>'+durationPct.toFixed(0)+'%</span></div><div class="rp-progress"><div class="rp-progress-fill" style="width:'+durationPct+'%;background:'+color+'"></div></div></div>';
-  goalProgressEl.innerHTML=h;
+function getThemeColors(el){
+  var pCol='hsl(221.2, 83.2%, 53.3%)',suCol='hsl(158.6, 83.5%, 44.1%)',erCol='hsl(0, 72.2%, 50.6%)';
+  try{
+    if(el){
+      var cs=getComputedStyle(el);
+      var pVal=cs.getPropertyValue('--p').trim();
+      var suVal=cs.getPropertyValue('--su').trim();
+      var erVal=cs.getPropertyValue('--er').trim();
+      if(pVal)pCol='hsl('+pVal+')';
+      if(suVal)suCol='hsl('+suVal+')';
+      if(erVal)erCol='hsl('+erVal+')';
+    }
+  }catch(e){}
+  return {p:pCol,su:suCol,er:erCol};
 }
 
-function renderInsights(nestEgg,totalContribs,monthlyIncome,goalIncome,yearsLast,lifeExp,retireAge,curAge,extraIncome,wdStrategy,tradNest,rothNest,retireTaxRate){
-  var h='',maxYears=lifeExp-retireAge;
-  if(goalIncome>0){
-    if(monthlyIncome>=goalIncome)h+='<div class="rp-insight mb-1"><span class="badge" style="background:var(--color-success);color:#fff">Goal</span> Your projected income meets your goal</div>';
-    else{h+='<div class="rp-insight mb-1"><span class="badge" style="background:var(--color-error);color:#fff">Shortfall</span> Monthly income of '+fmtCurrency(monthlyIncome)+' is below your '+fmtCurrency(goalIncome)+' goal by '+fmtCurrency(goalIncome-monthlyIncome)+'/mo</div>'}
-  }
-  if(yearsLast<maxYears){h+='<div class="rp-insight mb-1"><span class="badge" style="background:var(--color-warning);color:#fff">Duration</span> Funds last '+yearsLast.toFixed(1)+' years vs '+maxYears+' year goal</div>'}
-  else{h+='<div class="rp-insight mb-1"><span class="badge" style="background:var(--color-success);color:#fff">Duration</span> Funds last through age '+(curAge+yearsLast).toFixed(0)+'</div>'}
-  var growthPct=nestEgg>0?((nestEgg-totalContribs)/nestEgg*100):0;
-  h+='<div class="rp-insight mb-1"><span class="badge" style="background:var(--color-primary);color:#fff">Growth</span> Investment growth makes up '+growthPct.toFixed(0)+'% of your nest egg</div>';
-  if(tradNest>0){var taxEst=tradNest*retireTaxRate/100;h+='<div class="rp-insight mb-1"><span class="badge" style="background:var(--color-warning);color:#ff8">Tax</span> Traditional: '+fmtCurrency(tradNest)+' &bull; Roth: '+fmtCurrency(rothNest)+' &bull; Est. tax on withdrawal '+fmtCurrency(taxEst)+'/yr</div>'}
-  var stratLabel='Fixed Dollar';
-  if(wdStrategy==='fourpct')stratLabel='4% Rule';
-  else if(wdStrategy==='variable')stratLabel='Variable Percentage';
-  if(extraIncome>0)h+='<div class="rp-insight"><span class="badge" style="background:var(--color-info);color:#fff">Income</span> Additional income of '+fmtCurrency(extraIncome)+'/mo &bull; '+stratLabel+'</div>';
-  else h+='<div class="rp-insight"><span class="badge" style="background:var(--color-info);color:#fff">Strategy</span> '+stratLabel+'</div>';
-  insightsEl.innerHTML=h;
-}
-
-function renderProjTable(data,retireAge){
-  var h='';
-  data.forEach(function(d){
-    h+='<tr><td>'+d.age+'</td><td>'+d.year+'</td><td style="text-align:right">'+fmtCurrency(d.start)+'</td><td style="text-align:right">'+fmtCurrency(d.contrib)+'</td><td style="text-align:right;color:var(--color-success)">'+fmtCurrency(d.growth)+'</td><td style="text-align:right;font-weight:900">'+fmtCurrency(d.end)+'</td></tr>';
-  });
-  projBody.innerHTML=h||'<tr><td colspan="6" class="rp-empty">No data</td></tr>';
-}
-
-function renderDrawTable(drawData,retireAge,addIncomeMonthly){
-  var h='';
-  drawData.data.forEach(function(d){
-    h+='<tr><td>'+d.age+'</td><td>'+(d.age-retireAge+1)+'</td><td style="text-align:right">'+fmtCurrency(d.start)+'</td><td style="text-align:right;color:var(--color-error)">'+fmtCurrency(d.withdraw)+'</td><td style="text-align:right;color:var(--color-warning)">'+fmtCurrency(d.tax)+'</td><td style="text-align:right;color:var(--color-success)">'+fmtCurrency(d.ss)+'</td><td style="text-align:right;color:var(--color-info)">'+fmtCurrency(d.additional)+'</td><td style="text-align:right">'+fmtCurrency(d.growth)+'</td><td style="text-align:right;font-weight:900">'+fmtCurrency(d.end)+'</td></tr>';
-  });
-  drawBody.innerHTML=h||'<tr><td colspan="9" class="rp-empty">No data</td></tr>';
-}
-
-function renderCompare(nestEgg1,draw1,nestEgg2,draw2,curAge,retireAge1,retireAge2){
-  var h='';
-  h+='<div class="rp-scenario-card best"><div class="scn-name">Current Plan</div><div class="scn-val">'+fmtCurrency(nestEgg1)+'</div><div class="scn-sub">Nest Egg at '+retireAge1+'</div><div class="scn-sub" style="color:'+(draw1.avgMonthly>0?'var(--color-success)':'var(--color-error)')+'">'+fmtCurrency(draw1.avgMonthly)+'/mo</div><div class="scn-sub">Lasts '+draw1.years.toFixed(1)+' yrs</div></div>';
-  h+='<div class="rp-scenario-card'+(nestEgg2>nestEgg1?' best':'')+'"><div class="scn-name">Alternative</div><div class="scn-val">'+fmtCurrency(nestEgg2)+'</div><div class="scn-sub">Nest Egg at '+retireAge2+'</div><div class="scn-sub" style="color:'+(draw2.avgMonthly>0?'var(--color-success)':'var(--color-error)')+'">'+fmtCurrency(draw2.avgMonthly)+'/mo</div><div class="scn-sub">Lasts '+draw2.years.toFixed(1)+' yrs</div></div>';
-  compareGrid.innerHTML=h;
-}
-
-function drawProjectionChart(projData,drawData,curAge,retireAge,nestEgg){
-  var ctx=rpChart.getContext('2d');
-  var W=rpChart.parentElement.clientWidth;
+function drawProjectionChartCanvas(canvas,projData,drawData,curAge,retireAge,ccy){
+  if(!canvas||!canvas.parentElement)return;
+  var ctx=canvas.getContext('2d');
+  var W=canvas.parentElement.clientWidth;
+  if(!W||W<=0)return;
   var dpr=window.devicePixelRatio||1;
   var H=260;
-  rpChart.width=W*dpr;
-  rpChart.height=H*dpr;
-  rpChart.style.width=W+'px';
-  rpChart.style.height=H+'px';
+  canvas.width=W*dpr;
+  canvas.height=H*dpr;
+  canvas.style.width=W+'px';
+  canvas.style.height=H+'px';
   ctx.scale(dpr,dpr);
 
   var allBalances=[];
@@ -788,20 +524,11 @@ function drawProjectionChart(projData,drawData,curAge,retireAge,nestEgg){
 
   var p=30,pt=20,pb=30;
   var cw=W-p*2,ch=H-pt-pb;
-
   ctx.clearRect(0,0,W,H);
 
   var textColor='rgba(255,255,255,0.35)';
   var gridColor='rgba(255,255,255,0.08)';
-  var lineColor='hsl(221.2, 83.2%, 53.3%)';
-  var lineColor2='hsl(158.6, 83.5%, 44.1%)';
-  try{
-    var cs=getComputedStyle(document.documentElement);
-    var pVal=cs.getPropertyValue('--p').trim();
-    var suVal=cs.getPropertyValue('--su').trim();
-    if(pVal)lineColor='hsl('+pVal+')';
-    if(suVal)lineColor2='hsl('+suVal+')';
-  }catch(e){}
+  var cols=getThemeColors(canvas);
 
   ctx.strokeStyle=gridColor;
   ctx.lineWidth=0.5;
@@ -810,7 +537,7 @@ function drawProjectionChart(projData,drawData,curAge,retireAge,nestEgg){
     var y=pt+ch-(ch/numGL)*i;
     ctx.beginPath();ctx.moveTo(p,y);ctx.lineTo(p+cw,y);ctx.stroke();
     ctx.fillStyle=textColor;ctx.font='8px monospace';ctx.textAlign='right';
-    ctx.fillText(fmtCurrency(maxVal/numGL*i),p-4,y+3);
+    ctx.fillText(fmtCurrencyWith(maxVal/numGL*i,ccy),p-4,y+3);
   }
 
   function drawLine(data,color,getVal){
@@ -818,25 +545,25 @@ function drawProjectionChart(projData,drawData,curAge,retireAge,nestEgg){
     ctx.strokeStyle=color;
     ctx.lineWidth=2;
     ctx.beginPath();
-    for(var i=0;i<data.length;i++){
-      var x=p+(i/(data.length-1))*cw;
-      var v=getVal(data[i]);
-      var y=pt+ch-(v/maxVal)*ch;
-      if(i===0)ctx.moveTo(x,y);
-      else ctx.lineTo(x,y);
+    for(var idx=0;idx<data.length;idx++){
+      var x=p+(idx/(data.length-1))*cw;
+      var v=getVal(data[idx]);
+      var py=pt+ch-(v/maxVal)*ch;
+      if(idx===0)ctx.moveTo(x,py);
+      else ctx.lineTo(x,py);
     }
     ctx.stroke();
   }
 
-  drawLine(projData,lineColor,function(d){return d.end});
-  drawLine(drawData.data,lineColor2,function(d){return d.start});
+  drawLine(projData,cols.p,function(d){return d.end});
+  drawLine(drawData.data,cols.su,function(d){return d.start});
 
-  ctx.fillStyle=lineColor;
+  ctx.fillStyle=cols.p;
   ctx.font='7px monospace';
   ctx.textAlign='center';
   if(projData.length>0){
     var last=projData[projData.length-1];
-    ctx.fillText(fmtCurrency(last.end),p+cw,pt+ch+16);
+    ctx.fillText(fmtCurrencyWith(last.end,ccy),p+cw,pt+ch+16);
   }
 
   ctx.fillStyle=textColor;
@@ -848,123 +575,26 @@ function drawProjectionChart(projData,drawData,curAge,retireAge,nestEgg){
   ctx.fillText('Retire '+retireAge,p+(retireAge-curAge)/totalSpan*cw,pt+ch+16);
 }
 
-function runMonteCarlo(nestEgg,curAge,retireAge,lifeExp,monthly,annReturn,stdDev,escRate,goalIncome,infl,includeSs,ssAmt,ssAge,wdStrategy,addIncomeMonthly,savings,expenses,tradNestEgg,retireTaxRate){
-  var NUM_SIMS=2000;
-  var rMean=annReturn/100,rStd=stdDev/100,iRate=infl/100,retireTaxDec=retireTaxRate/100,tradPct=parseFloat(taxPctEl.value||70)/100;
-  var yearsToRetire=retireAge-curAge;
-  var finalNestEggs=[];
-  var successes=0;
-
-  document.getElementById('rpMcEmpty').hidden=true;
-  document.getElementById('rpMcContent').hidden=false;
-  mcProbEl.textContent='Running...';
-  mcProbEl.style.color='var(--color-info)';
-
-  setTimeout(function(){
-    for(var sim=0;sim<NUM_SIMS;sim++){
-      var bal=savings;
-      var curMonthly=monthly;
-
-      for(var y=1;y<=yearsToRetire;y++){
-        var randRet=rMean+rStd*gaussRandom();
-        if(randRet<-0.5)randRet=-0.5;
-        if(randRet>0.5)randRet=0.5;
-        if(escRate>0&&y>1)curMonthly=monthly*Math.pow(1+escRate,y-1);
-        bal+=curMonthly*12;
-        bal+=bal*randRet;
-      }
-
-      var mcSsAmt=ssAmt,mcAddIncome=addIncomeMonthly;
-      var mcSsAge=includeSs?ssAge:999;
-      var initialEgg=bal;
-      var mcBal=bal,mcTrad=bal*tradPct;
-      var mcFirstWD=0;
-
-      for(var age=retireAge;age<=lifeExp;age++){
-        if(mcBal<=0)break;
-        var mcYrAdd=mcAddIncome*12;
-        var mcYrSs=age>=mcSsAge?mcSsAmt*12:0;
-        var wdAge=age-retireAge+1;
-
-        var mcYrInfo=calcDrawdownYear(mcBal,mcTrad,retireTaxDec,goalIncome,iRate,wdAge,wdStrategy,initialEgg,mcFirstWD,mcYrSs,mcYrAdd,expenses,age);
-        mcFirstWD=mcYrInfo.firstYearWD;
-
-        var totalDed=mcYrInfo.netWithdraw+mcYrInfo.taxOnWd+mcYrInfo.yrExpenses;
-        var tradRed=Math.min(mcYrInfo.tradPortion,mcTrad);
-        mcTrad-=tradRed;if(mcTrad<0)mcTrad=0;
-        mcBal-=totalDed;
-
-        if(mcBal>0){
-          var randRet2=rMean+rStd*gaussRandom();
-          if(randRet2<-0.5)randRet2=-0.5;
-          if(randRet2>0.5)randRet2=0.5;
-          mcBal+=mcBal*randRet2;
-          mcTrad+=mcTrad*randRet2;
-        }
-        if(mcSsAmt>0)mcSsAmt*=(1+iRate);
-        if(mcAddIncome>0)mcAddIncome*=(1+iRate);
-      }
-
-      finalNestEggs.push(mcBal);
-      if(mcBal>0)successes++;
-    }
-
-    var prob=(successes/NUM_SIMS*100);
-    mcProbEl.textContent=prob.toFixed(1)+'%';
-    mcProbEl.style.color=prob>=70?'var(--color-success)':prob>=40?'var(--color-warning)':'var(--color-error)';
-
-    finalNestEggs.sort(function(a,b){return a-b});
-    var p10=finalNestEggs[Math.floor(NUM_SIMS*0.1)]||0;
-    var p25=finalNestEggs[Math.floor(NUM_SIMS*0.25)]||0;
-    var p50=finalNestEggs[Math.floor(NUM_SIMS*0.5)]||0;
-    var p75=finalNestEggs[Math.floor(NUM_SIMS*0.75)]||0;
-    var p90=finalNestEggs[Math.floor(NUM_SIMS*0.9)]||0;
-
-    mcP10.textContent=fmtCurrency(p10);
-    mcP25.textContent=fmtCurrency(p25);
-    mcP50.textContent=fmtCurrency(p50);
-    mcP75.textContent=fmtCurrency(p75);
-    mcP90.textContent=fmtCurrency(p90);
-
-    drawMcDistribution(finalNestEggs,NUM_SIMS);
-    toast('Monte Carlo complete — '+prob.toFixed(1)+'% success rate');
-  },50);
-}
-
-function drawMcDistribution(values,numSims){
-  var ctx=mcChart.getContext('2d');
-  var W=mcChart.parentElement.clientWidth;
+function drawMcDistributionCanvas(canvas,values,numSims,ccy){
+  if(!canvas||!canvas.parentElement||!values||!values.length)return;
+  var ctx=canvas.getContext('2d');
+  var W=canvas.parentElement.clientWidth;
+  if(!W||W<=0)return;
   var dpr=window.devicePixelRatio||1;
   var H=200;
-  mcChart.width=W*dpr;
-  mcChart.height=H*dpr;
-  mcChart.style.width=W+'px';
-  mcChart.style.height=H+'px';
+  canvas.width=W*dpr;
+  canvas.height=H*dpr;
+  canvas.style.width=W+'px';
+  canvas.style.height=H+'px';
   ctx.scale(dpr,dpr);
 
   var p=40,pt=20,pb=30;
   var cw=W-p*2,ch=H-pt-pb;
-
   ctx.clearRect(0,0,W,H);
 
   var textColor='rgba(255,255,255,0.35)';
   var gridColor='rgba(255,255,255,0.08)';
-  try{
-    var cs=getComputedStyle(document.documentElement);
-    var pVal=cs.getPropertyValue('--p').trim();
-    if(pVal)var barColor='hsl('+pVal+')';
-    else barColor='hsl(221.2, 83.2%, 53.3%)';
-    var erVal=cs.getPropertyValue('--er').trim();
-    if(erVal)var erColor='hsl('+erVal+')';
-    else erColor='hsl(0, 72.2%, 50.6%)';
-    var suVal=cs.getPropertyValue('--su').trim();
-    if(suVal)var suColor='hsl('+suVal+')';
-    else suColor='hsl(158.6, 83.5%, 44.1%)';
-  }catch(e){
-    var barColor='hsl(221.2, 83.2%, 53.3%)';
-    var erColor='hsl(0, 72.2%, 50.6%)';
-    var suColor='hsl(158.6, 83.5%, 44.1%)';
-  }
+  var cols=getThemeColors(canvas);
 
   var max=Math.max.apply(null,values);
   var min=Math.min.apply(null,values);
@@ -996,268 +626,674 @@ function drawMcDistribution(values,numSims){
   for(i=0;i<numBins;i++){
     var x=p+i*(barW+gap)+gap/2;
     var barH=(bins[i]/maxCount)*ch;
-    var y=pt+ch-barH;
+    var by=pt+ch-barH;
     var binVal=min+i*binWidth+binWidth/2;
 
-    if(binVal<0)ctx.fillStyle=erColor;
-    else if(bins[i]/maxCount>0.3)ctx.fillStyle=suColor;
-    else ctx.fillStyle=barColor;
+    if(binVal<0)ctx.fillStyle=cols.er;
+    else if(bins[i]/maxCount>0.3)ctx.fillStyle=cols.su;
+    else ctx.fillStyle=cols.p;
 
-    ctx.fillRect(x,y,barW,barH);
+    ctx.fillRect(x,by,barW,barH);
   }
 
   if(min<0){
     var zeroX=p+(0-min)/range*cw;
-    ctx.strokeStyle=erColor;
+    ctx.strokeStyle=cols.er;
     ctx.lineWidth=1;
     ctx.setLineDash([3,3]);
     ctx.beginPath();ctx.moveTo(zeroX,pt);ctx.lineTo(zeroX,pt+ch);ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle=erColor;
+    ctx.fillStyle=cols.er;
     ctx.font='7px monospace';
     ctx.textAlign='center';
-    ctx.fillText(fmtCurrency(0),zeroX,pt+ch+14);
+    ctx.fillText(fmtCurrencyWith(0,ccy),zeroX,pt+ch+14);
   }
 
   ctx.fillStyle=textColor;
   ctx.font='7px monospace';
   ctx.textAlign='center';
-  ctx.fillText(fmtCurrency(min),p,pt+ch+14);
-  ctx.fillText(fmtCurrency(max),p+cw,pt+ch+14);
+  ctx.fillText(fmtCurrencyWith(min,ccy),p,pt+ch+14);
+  ctx.fillText(fmtCurrencyWith(max,ccy),p+cw,pt+ch+14);
 }
 
-function goalSeek(){
-  var curAge=parseFloat(ageEl.value)||0,
-    retireAge=parseFloat(retireAgeEl.value)||65,
-    lifeExp=parseFloat(lifeExpEl.value)||95,
-    savings=parseFloat(savingsEl.value)||0,
-    annReturn=parseFloat(returnEl.value)||7,
-    infl=parseFloat(inflationEl.value)||3,
-    escPct=parseFloat(escalationEl.value)||0,
-    includeSs=ssToggle.checked,
-    ssAmt=parseFloat(ssAmountEl.value)||0,
-    ssAge=parseFloat(ssAgeEl.value)||67,
-    pension=parseFloat(pensionEl.value)||0,
-    rental=parseFloat(rentalEl.value)||0,
-    partTime=parseFloat(partTimeEl.value)||0,
-    goalIncome=parseFloat(goalIncomeEl.value)||0,
-    wdStrategy=withdrawStrategyEl.value,
-    monthly=parseFloat(monthlyEl.value)||0;
+  var lastDrawData1=null,lastDrawData2=null,lastNestEgg1=0,lastNestEgg2=0;
+  var lastProjData1=null,lastProjData2=null,lastMcValues=null;
+  var lastRetireAge=65,lastLifeExp=95,lastCurAge=30;
+  var toastTimer=null;
 
-  if(curAge<=0||retireAge<=curAge){toast('Retirement age must be after your current age');return}
-  if(goalIncome<=0){toast('Set a goal income first');return}
-
-  gsResult.innerHTML='<div class="rp-gs-result"><div class="gs-v">Searching...</div></div>';
-
-  setTimeout(function(){
-    var lo=0,hi=Math.max(100000,savings*20+monthly*240),found=-1;
-    for(var iter=0;iter<60;iter++){
-      var mid=(lo+hi)/2;
-      if(hi-lo<1){found=Math.ceil(mid);break}
-      var testResult=simulateRetirement(mid);
-      if(testResult)hi=mid;
-      else lo=mid;
-    }
-
-    if(found>=0&&found<=100000){
-      var actual=simulateRetirement(found);
-      if(!actual){
-        for(var j=found;j<=100000;j+=10){if(simulateRetirement(j)){found=j;break}}
-      }
-      monthlyEl.value=Math.round(found);
-      gsResult.innerHTML='<div class="rp-gs-result"><div class="gs-v">'+fmtCurrency(Math.round(found))+'</div><div class="gs-l">Required monthly contribution to meet goal (auto-filled)</div></div>';
-      toast('Goal seek complete');
-    }else{
-      gsResult.innerHTML='<div class="rp-gs-result" style="border-color:var(--color-error)"><div class="gs-v" style="color:var(--color-error)">Unreachable</div><div class="gs-l">Cannot meet goal — try adjusting inputs</div></div>';
-    }
-  },50);
-
-  var gsInflYears=Math.max(0,retireAge-curAge);
-  var gsInflatedSs=ssAmt*Math.pow(1+infl/100,gsInflYears);
-  var gsInflatedAddInc=(pension+rental+partTime)*Math.pow(1+infl/100,gsInflYears);
-
-  function simulateRetirement(testMonthly){
-    var r=annReturn/100,iRate=infl/100,escRate=escPct/100;
-    var yearsToRetire=retireAge-curAge;
-    var bal=savings,curM=testMonthly;
-    for(var y=1;y<=yearsToRetire;y++){
-      if(escRate>0&&y>1)curM=testMonthly*Math.pow(1+escRate,y-1);
-      bal+=curM*12;
-      bal+=bal*r;
-    }
-    var gsTaxPct=(parseFloat(taxPctEl.value)||70)/100;
-    var gsExpenses=getExpenses();
-    var dd=projectDrawdown(bal,annReturn,goalIncome,infl,includeSs,gsInflatedSs,ssAge,retireAge,lifeExp,wdStrategy,gsInflatedAddInc,gsExpenses,bal*gsTaxPct,parseFloat(retireTaxRateEl.value||15));
-    return dd.avgMonthly>=goalIncome&&dd.years>=(lifeExp-retireAge);
+  function loadInitialCurrency(){
+    try{
+      var saved=localStorage.getItem('sb_rp_ccy');
+      if(saved&&CURRENCY_RATES[saved])return saved;
+    }catch(e){}
+    return 'USD';
   }
-}
-
-function exportCsv(type){
-  if(type==='proj'&&(!lastProjData1||!lastProjData1.length)){toast('Calculate first');return}
-  if(type==='draw'&&(!lastDrawData1||!lastDrawData1.data.length)){toast('Calculate first');return}
-
-  var lines=[],filename;
-  if(type==='proj'){
-    lines.push('Age,Year,Start,Contributions,Growth,End');
-    lastProjData1.forEach(function(d){
-      lines.push(d.age+','+d.year+','+Math.round(d.start)+','+Math.round(d.contrib)+','+Math.round(d.growth)+','+Math.round(d.end));
-    });
-    filename='retirement-projection-'+Date.now()+'.csv';
-  }else{
-    lines.push('Age,Year,Start Balance,Withdrawal,Tax,Social Security,Additional Income,Growth,End Balance');
-    lastDrawData1.data.forEach(function(d,i){
-      lines.push(d.age+','+(i+1)+','+Math.round(d.start)+','+Math.round(d.withdraw)+','+Math.round(d.tax||0)+','+Math.round(d.ss)+','+Math.round(d.additional)+','+Math.round(d.growth)+','+Math.round(d.end));
-    });
-    filename='retirement-drawdown-'+Date.now()+'.csv';
+  function loadInitialHistory(){
+    try{
+      var h=JSON.parse(localStorage.getItem(HIST_KEY)||'[]');
+      return Array.isArray(h)?h:[];
+    }catch(e){return [];}
   }
-
-  var b=new Blob([lines.join('\n')],{type:'text/csv;charset=utf-8'});
-  var url=URL.createObjectURL(b);var a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(function(){URL.revokeObjectURL(url)},100);
-  toast('CSV downloaded');
-}
-
-function copyAll(){
-  if(!navigator.clipboard){toast('Copy requires HTTPS');return}
-  var curAge=parseFloat(ageEl.value)||0,retireAge=parseFloat(retireAgeEl.value)||65,lifeExp=parseFloat(lifeExpEl.value)||95;
-  var savings=parseFloat(savingsEl.value)||0,monthly=parseFloat(monthlyEl.value)||0,annRet=parseFloat(returnEl.value)||7;
-  var infl=parseFloat(inflationEl.value)||3,esc=parseFloat(escalationEl.value)||0;
-  var includeSs=ssToggle.checked,ssAmt=parseFloat(ssAmountEl.value)||0,ssAge=parseFloat(ssAgeEl.value)||67;
-  var goal=parseFloat(goalIncomeEl.value)||0;
-  var txt='=== Retirement Planning Report ===\nDate: '+new Date().toISOString().slice(0,10)+'\n\nInputs:\nCurrent Age: '+curAge+'\nRetirement Age: '+retireAge+'\nLife Expectancy: '+lifeExp+'\nSavings: '+fmtCurrency(savings)+'\nMonthly Contribution: '+fmtCurrency(monthly)+'\nAnnual Return: '+annRet+'%\nInflation: '+infl+'%\nEscalation: '+esc+'%\nSocial Security: '+(includeSs?fmtCurrency(ssAmt)+'/mo at age '+ssAge:'No')+'\nGoal Income: '+(goal>0?fmtCurrency(goal)+'/mo':'Not set')+'\n\nResults:\nNest Egg: '+nestEggEl.textContent+'\nTotal Contributions: '+totalContribEl.textContent+'\nInvestment Growth: '+totalGrowthEl.textContent+'\nEst. Monthly Income: '+monthlyIncomeEl.textContent+'\nFunds Last: '+runwayEl.textContent+'\nGoal: '+goalStatusEl.querySelector('.sv').textContent;
-  navigator.clipboard.writeText(txt).then(function(){toast('Copied!')}).catch(function(){toast('Copy failed')});
-}
-
-function dlReport(){
-  var curAge=parseFloat(ageEl.value)||0,retireAge=parseFloat(retireAgeEl.value)||65,lifeExp=parseFloat(lifeExpEl.value)||95;
-  var savings=parseFloat(savingsEl.value)||0,monthly=parseFloat(monthlyEl.value)||0,annRet=parseFloat(returnEl.value)||7;
-  var infl=parseFloat(inflationEl.value)||3,esc=parseFloat(escalationEl.value)||0;
-  var includeSs=ssToggle.checked,ssAmt=parseFloat(ssAmountEl.value)||0,ssAge=parseFloat(ssAgeEl.value)||67;
-  var goal=parseFloat(goalIncomeEl.value)||0;
-  var txt='=== Retirement Planning Report ===\nDate: '+new Date().toISOString().slice(0,10)+'\n\nInputs:\nCurrent Age: '+curAge+'\nRetirement Age: '+retireAge+'\nLife Expectancy: '+lifeExp+'\nSavings: '+fmtCurrency(savings)+'\nMonthly Contribution: '+fmtCurrency(monthly)+'\nAnnual Return: '+annRet+'%\nInflation: '+infl+'%\nEscalation: '+esc+'%\nSocial Security: '+(includeSs?fmtCurrency(ssAmt)+'/mo at age '+ssAge:'No')+'\nGoal Income: '+(goal>0?fmtCurrency(goal)+'/mo':'Not set')+'\n\nResults:\nNest Egg: '+nestEggEl.textContent+'\nTotal Contributions: '+totalContribEl.textContent+'\nInvestment Growth: '+totalGrowthEl.textContent+'\nEst. Monthly Income: '+monthlyIncomeEl.textContent+'\nFunds Last: '+runwayEl.textContent+'\nGoal: '+goalStatusEl.querySelector('.sv').textContent+'\n\n---\nstorybrainai.com/tool/retirement-planning-calculator';
-  var b=new Blob([txt],{type:'text/plain;charset=utf-8'});var url=URL.createObjectURL(b);var a=document.createElement('a');a.href=url;a.download='retirement-plan-'+Date.now()+'.txt';a.click();setTimeout(function(){URL.revokeObjectURL(url)},100);toast('Downloaded');
-}
-
-function saveHistory(curAge,retireAge,lifeExp,savings,monthly,annRet,infl,esc,includeSs,ssAmt,ssAge,goal,nestEgg,monthlyInc,yearsLast){
-  var label=curAge+'yr, '+fmtCurrency(monthly)+'/mo, retire '+retireAge;
-  history.unshift({
-    curAge:curAge,retireAge:retireAge,lifeExp:lifeExp,savings:savings,monthly:monthly,annReturn:annRet,
-    inflation:infl,escalation:esc,includeSs:includeSs,ssAmt:ssAmt,ssAge:ssAge,goal:goal,
-    nestEgg:nestEgg,monthlyIncome:monthlyInc,yearsLast:yearsLast,label:label,ts:Date.now()
-  });
-  if(history.length>30)history.pop();
-  try{localStorage.setItem(HIST_KEY,JSON.stringify(history))}catch(e){}
-  renderHistory();
-}
-
-function renderHistory(){
-  hiCount.textContent=history.length?'('+history.length+')':'';hiClear.hidden=!history.length;
-  if(!history.length){hiList.innerHTML='<div class="rp-empty">No calculations yet</div>';return}
-  var h='';
-  history.forEach(function(item,i){
-    var d2=new Date(item.ts),diff=Math.round((Date.now()-d2)/1000);
-    var rel=diff<60?'now':diff<3600?Math.floor(diff/60)+'m':diff<86400?Math.floor(diff/3600)+'h':Math.floor(diff/86400)+'d';
-    h+='<div class="rp-hist-item" data-idx="'+i+'" tabindex="0" role="button"><span class="preview">'+esc(item.label)+'</span><span class="meta">'+rel+'</span><button type="button" class="hdel" data-idx="'+i+'" aria-label="Delete">\u2715</button></div>';
-  });
-  hiList.innerHTML=h;
-}
-
-ccyEl.addEventListener('change',function(){
-  currentCurrency=ccyEl.value;
-  try{localStorage.setItem('sb_rp_ccy',currentCurrency)}catch(e){}
-  if(!resultsDiv.hidden&&lastProjData1)runCalc();
-});
-
-ssToggle.addEventListener('change',function(){document.getElementById('rpSsFields').style.opacity=ssToggle.checked?'1':'.3'});
-
-var tabs=document.getElementById('rpTabs'),sections={};
-['overview','projection','drawdown','montecarlo','compare'].forEach(function(t){sections[t]=document.getElementById('rpTab'+t.charAt(0).toUpperCase()+t.slice(1))});
-tabs.addEventListener('click',function(e){
-  var b=e.target.closest('button[data-tab]');if(!b)return;
-  var tab=b.getAttribute('data-tab');
-  tabs.querySelectorAll('button').forEach(function(el){el.classList.toggle('on',el.getAttribute('data-tab')===tab);el.setAttribute('aria-selected',el.getAttribute('data-tab')===tab)});
-  Object.keys(sections).forEach(function(k){sections[k].classList.toggle('active',k===tab)});
-});
-
-tabs.addEventListener('keydown',function(e){
-  var b=e.target.closest('button[data-tab]');if(!b)return;
-  var tabsArr=Array.from(tabs.querySelectorAll('button[data-tab]'));
-  var idx=tabsArr.indexOf(b);
-  if(e.key==='ArrowRight'||e.key==='ArrowDown'){e.preventDefault();if(idx<tabsArr.length-1){tabsArr[idx+1].click();tabsArr[idx+1].focus()}}
-  if(e.key==='ArrowLeft'||e.key==='ArrowUp'){e.preventDefault();if(idx>0){tabsArr[idx-1].click();tabsArr[idx-1].focus()}}
-  if(e.key==='Home'){e.preventDefault();tabsArr[0].click();tabsArr[0].focus()}
-  if(e.key==='End'){e.preventDefault();tabsArr[tabsArr.length-1].click();tabsArr[tabsArr.length-1].focus()}
-});
-
-hiToggle.addEventListener('click',function(){var o=hiToggle.getAttribute('aria-expanded')==='true';hiToggle.setAttribute('aria-expanded',!o);hiWrap.hidden=o;hiToggle.classList.toggle('on');if(!o)renderHistory()});
-hiClear.addEventListener('click',function(){history=[];try{localStorage.setItem(HIST_KEY,JSON.stringify(history))}catch(e){}renderHistory();toast('Cleared')});
-hiList.addEventListener('click',function(e){
-  var del=e.target.closest('.hdel');if(del){var idx=parseInt(del.getAttribute('data-idx'));history.splice(idx,1);try{localStorage.setItem(HIST_KEY,JSON.stringify(history))}catch(e){}renderHistory();return}
-  var item=e.target.closest('.rp-hist-item');if(!item)return;
-  var idx=parseInt(item.getAttribute('data-idx')),h=history[idx];if(!h)return;
-  ageEl.value=h.curAge;retireAgeEl.value=h.retireAge;lifeExpEl.value=h.lifeExp;
-  savingsEl.value=h.savings;monthlyEl.value=h.monthly;returnEl.value=h.annReturn;
-  inflationEl.value=h.inflation;escalationEl.value=h.escalation;
-  ssToggle.checked=h.includeSs;ssAmountEl.value=h.ssAmt||0;ssAgeEl.value=h.ssAge||67;
-  goalIncomeEl.value=h.goal||0;
-  document.getElementById('rpSsFields').style.opacity=h.includeSs?'1':'.3';
-  history.splice(idx,1);try{localStorage.setItem(HIST_KEY,JSON.stringify(history))}catch(e){}renderHistory();runCalc();toast('Restored');
-});
-
-calcBtn.addEventListener('click',function(){
-  calcBtn.disabled=true;document.getElementById('rpCalcSpin').classList.remove('hidden');
-  setTimeout(function(){runCalc();calcBtn.disabled=false;document.getElementById('rpCalcSpin').classList.add('hidden')},4);
-});
-mcBtn.addEventListener('click',function(){
-  if(lastNestEgg1>0){
-    mcBtn.disabled=true;document.getElementById('rpMcSpin').classList.remove('hidden');
-    var mcCurAge=parseFloat(ageEl.value)||0,mcRetireAge=parseFloat(retireAgeEl.value)||65,mcLifeExp=parseFloat(lifeExpEl.value)||95;
-    var mcMonthly=parseFloat(monthlyEl.value)||0,mcReturn=parseFloat(returnEl.value)||7,mcStdDev=parseFloat(stdDevEl.value)||15;
-    var mcEsc=(parseFloat(escalationEl.value)||0)/100,mcGoal=parseFloat(goalIncomeEl.value)||0,mcInfl=(parseFloat(inflationEl.value)||0)/100;
-    var mcSsToggle=ssToggle.checked,mcSsAmt=parseFloat(ssAmountEl.value)||0,mcSsAge=parseFloat(ssAgeEl.value)||67;
-    var mcStrategy=withdrawStrategyEl.value;
-    var mcAddInc=(parseFloat(pensionEl.value)||0)+(parseFloat(rentalEl.value)||0)+(parseFloat(partTimeEl.value)||0);
-    var mcSavings=parseFloat(savingsEl.value)||0,mcExpenses=getExpenses();
-    var mcTaxPct=parseFloat(taxPctEl.value||70)/100,mcTaxRate=parseFloat(retireTaxRateEl.value||15);
-    var mcInflYears=Math.max(0,mcRetireAge-mcCurAge);
-    var mcSsAmtInfl=mcSsAmt*Math.pow(1+mcInfl,mcInflYears);
-    var mcAddIncInfl=mcAddInc*Math.pow(1+mcInfl,mcInflYears);
-    runCalc();
-    setTimeout(function(){
-      runMonteCarlo(lastNestEgg1,mcCurAge,mcRetireAge,mcLifeExp,mcMonthly,mcReturn,mcStdDev,mcEsc,mcGoal,mcInfl,mcSsToggle,mcSsAmtInfl,mcSsAge,mcStrategy,mcAddIncInfl,mcSavings,mcExpenses,lastNestEgg1*mcTaxPct,mcTaxRate);
-      mcBtn.disabled=false;document.getElementById('rpMcSpin').classList.add('hidden');
-    },4);
-  }else toast('Calculate first');
-});
-copyBtn.addEventListener('click',copyAll);
-dlBtn.addEventListener('click',dlReport);
-gsBtn.addEventListener('click',function(){
-  gsBtn.disabled=true;document.getElementById('rpGsSpin').classList.remove('hidden');
-  setTimeout(function(){goalSeek();gsBtn.disabled=false;document.getElementById('rpGsSpin').classList.add('hidden')},4);
-});
-csvProjBtn.addEventListener('click',function(){exportCsv('proj')});
-csvDrawBtn.addEventListener('click',function(){exportCsv('draw')});
-
-var resizeTimer;
-window.addEventListener('resize',function(){
-  clearTimeout(resizeTimer);
-  resizeTimer=setTimeout(function(){
-    if(lastProjData1&&lastDrawData1)drawProjectionChart(lastProjData1,lastDrawData1,lastCurAge,lastRetireAge,lastNestEgg1);
-  },150);
-});
-
-updateTaxBar();
-runCalc();
-
 
   return {
-    init: function() {
-      if (typeof calc === 'function') calc();
-      else if (typeof generate === 'function') generate();
-      else if (typeof gen === 'function') gen();
-      else if (typeof render === 'function') render();
-      else if (typeof update === 'function') update();
-      else if (typeof calculate === 'function') calculate();
-      else if (typeof build === 'function') build();
+    currency: loadInitialCurrency(),
+    curAge: '30',
+    retireAge: '65',
+    lifeExp: '95',
+    savings: '50000',
+    monthly: '500',
+    annualReturn: '7',
+    stdDev: '15',
+    taxPct: '70',
+    retireTaxRate: '15',
+    inflation: '3',
+    escalation: '2',
+    includeSs: true,
+    ssAmount: '1800',
+    ssAge: '67',
+    pension: '0',
+    rental: '0',
+    partTime: '0',
+    expenses: [{age:'',amt:''},{age:'',amt:''},{age:'',amt:''}],
+    withdrawStrategy: 'fixed',
+    goalIncome: '4000',
+    s2Monthly: '1000',
+    s2Return: '7',
+    s2RetireAge: '65',
+
+    activeTab: 'overview',
+    showResults: false,
+    historyOpen: false,
+    history: loadInitialHistory(),
+    calcLoading: false,
+    mcLoading: false,
+    gsLoading: false,
+    toastMsg: '',
+    toastVisible: false,
+
+    nestEggText: '$1,647,916',
+    totalContribText: '$299,967',
+    totalGrowthText: '$1,297,949',
+    goalStatusText: 'On Track',
+    goalStatusClass: 'rp-stat success',
+    monthlyIncomeText: '$4,000',
+    runwayText: '30.0 yrs',
+
+    goalProgress: null,
+    insights: [],
+    projRows: [],
+    drawRows: [],
+    compareCards: [],
+
+    mcHasResult: false,
+    mcProbText: '--',
+    mcProbColor: 'var(--color-info)',
+    mcP10Text: '--',
+    mcP25Text: '--',
+    mcP50Text: '--',
+    mcP75Text: '--',
+    mcP90Text: '--',
+
+    gsState: null,
+
+    fmtCur: function(n){
+      return fmtCurrencyWith(n, this.currency);
+    },
+
+    tradPctNum: function(){
+      var p=parseFloat(this.taxPct);
+      if(isNaN(p))p=70;
+      if(p<0)p=0;if(p>100)p=100;
+      return p;
+    },
+
+    toast: function(m){
+      var self=this;
+      self.toastMsg=m;
+      self.toastVisible=true;
+      clearTimeout(toastTimer);
+      toastTimer=setTimeout(function(){self.toastVisible=false},3000);
+    },
+
+    onCurrencyChange: function(){
+      try{localStorage.setItem('sb_rp_ccy',this.currency)}catch(e){}
+      if(this.showResults&&lastProjData1)this.runCalc(true);
+    },
+
+    addExpenseRow: function(){
+      this.expenses.push({age:'',amt:''});
+    },
+
+    removeExpenseRow: function(idx){
+      if(this.expenses.length>1){
+        this.expenses.splice(idx,1);
+      }
+    },
+
+    getExpensesList: function(){
+      var exps=[];
+      this.expenses.forEach(function(item){
+        var a=parseFloat(item.age)||0;
+        var v=parseFloat(item.amt)||0;
+        if(a>0&&v>0)exps.push({age:a,amt:v});
+      });
+      return exps;
+    },
+
+    setTab: function(tab){
+      var self=this;
+      self.activeTab=tab;
+      self.$nextTick(function(){
+        if(tab==='overview'&&lastProjData1&&lastDrawData1){
+          drawProjectionChartCanvas(self.$refs.rpChart,lastProjData1,lastDrawData1,lastCurAge,lastRetireAge,self.currency);
+        }else if(tab==='montecarlo'&&lastMcValues){
+          drawMcDistributionCanvas(self.$refs.rpMcChart,lastMcValues,2000,self.currency);
+        }
+      });
+    },
+
+    onTabKeydown: function(e,idx){
+      var tabsArr=['overview','projection','drawdown','montecarlo','compare'];
+      var targetIdx=-1;
+      if(e.key==='ArrowRight'||e.key==='ArrowDown'){e.preventDefault();if(idx<tabsArr.length-1)targetIdx=idx+1;}
+      else if(e.key==='ArrowLeft'||e.key==='ArrowUp'){e.preventDefault();if(idx>0)targetIdx=idx-1;}
+      else if(e.key==='Home'){e.preventDefault();targetIdx=0;}
+      else if(e.key==='End'){e.preventDefault();targetIdx=tabsArr.length-1;}
+      if(targetIdx>=0){
+        var t=tabsArr[targetIdx];
+        this.setTab(t);
+        var btn=this.$refs['tab_'+t];
+        if(btn)btn.focus();
+      }
+    },
+
+    relTime: function(ts){
+      var diff=Math.round((Date.now()-new Date(ts))/1000);
+      return diff<60?'now':diff<3600?Math.floor(diff/60)+'m':diff<86400?Math.floor(diff/3600)+'h':Math.floor(diff/86400)+'d';
+    },
+
+    clearHistory: function(){
+      this.history=[];
+      try{localStorage.setItem(HIST_KEY,'[]')}catch(e){}
+      this.toast('Cleared');
+    },
+
+    deleteHistoryItem: function(idx){
+      this.history.splice(idx,1);
+      try{localStorage.setItem(HIST_KEY,JSON.stringify(this.history))}catch(e){}
+    },
+
+    restoreHistoryItem: function(idx){
+      var h=this.history[idx];
+      if(!h)return;
+      this.curAge=String(h.curAge);
+      this.retireAge=String(h.retireAge);
+      this.lifeExp=String(h.lifeExp);
+      this.savings=String(h.savings);
+      this.monthly=String(h.monthly);
+      this.annualReturn=String(h.annReturn);
+      this.inflation=String(h.inflation);
+      this.escalation=String(h.escalation);
+      this.includeSs=!!h.includeSs;
+      this.ssAmount=String(h.ssAmt||0);
+      this.ssAge=String(h.ssAge||67);
+      this.goalIncome=String(h.goal||0);
+      this.history.splice(idx,1);
+      try{localStorage.setItem(HIST_KEY,JSON.stringify(this.history))}catch(e){}
+      this.runCalc(false);
+      this.toast('Restored');
+    },
+
+    runCalc: function(skipSaveHistory){
+      var self=this;
+      var curAge=parseFloat(self.curAge)||0,
+        retireAge=parseFloat(self.retireAge)||65,
+        lifeExp=parseFloat(self.lifeExp)||95,
+        savings=parseFloat(self.savings)||0,
+        monthly=parseFloat(self.monthly)||0,
+        annReturn=parseFloat(self.annualReturn)||7,
+        infl=parseFloat(self.inflation)||3,
+        escPct=parseFloat(self.escalation)||0,
+        includeSs=!!self.includeSs,
+        ssAmt=parseFloat(self.ssAmount)||0,
+        ssAge=parseFloat(self.ssAge)||67,
+        pension=parseFloat(self.pension)||0,
+        rental=parseFloat(self.rental)||0,
+        partTime=parseFloat(self.partTime)||0,
+        goalIncome=parseFloat(self.goalIncome)||0,
+        wdStrategy=self.withdrawStrategy,
+        taxPct=parseFloat(self.taxPct)||70,
+        retireTaxRate=parseFloat(self.retireTaxRate)||15;
+      var expenses=self.getExpensesList();
+
+      if(curAge<=0||retireAge<=curAge){self.toast('Retirement age must be after your current age');return}
+      if(lifeExp<=retireAge){self.toast('Life expectancy must be after retirement age');return}
+
+      var r=annReturn/100,iRate=infl/100,escRate=escPct/100,tradPct=taxPct/100,rothPct=1-tradPct;
+      var yearsToRetire=retireAge-curAge;
+      var balance=savings,balance2=savings;
+      var tradBal=savings*tradPct,rothBal=savings*rothPct;
+      var totalContribs=0;
+      var yearlyData1=[],yearlyData2=[];
+
+      var s2monthly=parseFloat(self.s2Monthly)||monthly,
+        s2ret=parseFloat(self.s2Return)||annReturn,
+        s2ra=parseFloat(self.s2RetireAge)||retireAge;
+      var r2=s2ret/100;
+      var yearsToRetire2=s2ra-curAge;
+
+      for(var y=1;y<=Math.max(yearsToRetire,yearsToRetire2);y++){
+        var yrAge=curAge+y;
+        var add=monthly;
+        if(escRate>0&&y>1)add=monthly*Math.pow(1+escRate,y-1);
+        var add2=s2monthly;
+        if(escRate>0&&y>1)add2=s2monthly*Math.pow(1+escRate,y-1);
+
+        if(y<=yearsToRetire){
+          var start1=balance;
+          var yrContrib1=add*12;
+          balance+=yrContrib1;
+          tradBal+=yrContrib1*tradPct;rothBal+=yrContrib1*rothPct;
+          var yrGrowth1=balance*r;
+          tradBal+=yrGrowth1*tradPct;rothBal+=yrGrowth1*rothPct;
+          balance+=yrGrowth1;
+          totalContribs+=yrContrib1;
+          yearlyData1.push({age:yrAge,year:y,start:start1,contrib:yrContrib1,growth:yrGrowth1,end:balance,trad:tradBal,roth:rothBal});
+        }
+
+        if(y<=yearsToRetire2){
+          var start2=balance2;
+          var yrContrib2=add2*12;
+          balance2+=yrContrib2;
+          var yrGrowth2=balance2*r2;
+          balance2+=yrGrowth2;
+          yearlyData2.push({age:yrAge,year:y,start:start2,contrib:yrContrib2,growth:yrGrowth2,end:balance2});
+        }
+      }
+
+      var nestEgg1=balance,nestEgg2=balance2;
+      var totalGrowth1=nestEgg1-savings-totalContribs;
+      if(totalGrowth1<0)totalGrowth1=0;
+      var tradNestEgg=tradBal,rothNestEgg=rothBal;
+
+      var addIncomeMonthly=pension+rental+partTime;
+      var inflationYears=Math.max(0,retireAge-curAge);
+      var inflatedSs=ssAmt*Math.pow(1+iRate,inflationYears);
+      var inflatedAddInc=addIncomeMonthly*Math.pow(1+iRate,inflationYears);
+
+      var drawData1=projectDrawdown(nestEgg1,annReturn,goalIncome,infl,includeSs,inflatedSs,ssAge,retireAge,lifeExp,wdStrategy,inflatedAddInc,expenses,tradNestEgg,retireTaxRate);
+      var drawData2=projectDrawdown(nestEgg2,s2ret,goalIncome,infl,includeSs,inflatedSs,ssAge,s2ra,lifeExp,wdStrategy,inflatedAddInc,expenses,nestEgg2*tradPct,retireTaxRate);
+
+      lastDrawData1=drawData1;
+      lastDrawData2=drawData2;
+      lastNestEgg1=nestEgg1;
+      lastNestEgg2=nestEgg2;
+      lastProjData1=yearlyData1;
+      lastProjData2=yearlyData2;
+      lastRetireAge=retireAge;
+      lastLifeExp=lifeExp;
+      lastCurAge=curAge;
+
+      var duration1=drawData1.years;
+      var yearsLast=Math.min(duration1,lifeExp-retireAge);
+      var totalMonthlyIncome=drawData1.avgMonthly>0?drawData1.avgMonthly:0;
+
+      self.showResults=true;
+      self.nestEggText=self.fmtCur(nestEgg1);
+      self.totalContribText=self.fmtCur(totalContribs);
+      self.totalGrowthText=self.fmtCur(totalGrowth1);
+
+      if(goalIncome>0){
+        var monthlyAvail=drawData1.avgMonthly||0;
+        self.monthlyIncomeText=self.fmtCur(monthlyAvail);
+        var meetsGoal=monthlyAvail>=goalIncome;
+        var fullDuration=yearsLast>=(lifeExp-retireAge);
+        if(meetsGoal&&fullDuration){self.goalStatusClass='rp-stat success';self.goalStatusText='On Track'}
+        else if(meetsGoal){self.goalStatusClass='rp-stat warning';self.goalStatusText='Short Duration'}
+        else{self.goalStatusClass='rp-stat danger';self.goalStatusText='Shortfall'}
+      }else{
+        self.monthlyIncomeText=self.fmtCur(totalMonthlyIncome);
+        self.goalStatusClass='rp-stat';
+        self.goalStatusText='--';
+      }
+
+      self.runwayText=yearsLast.toFixed(1)+' yrs';
+
+      if(goalIncome<=0){
+        self.goalProgress=null;
+      }else{
+        var maxYears=lifeExp-retireAge;
+        var incomePct=Math.min(100,(totalMonthlyIncome/goalIncome)*100);
+        var durationPct=Math.min(100,(yearsLast/maxYears)*100);
+        var barColor='var(--color-error)';
+        if(incomePct>=100&&durationPct>=100)barColor='var(--color-success)';
+        else if(incomePct>=80||durationPct>=80)barColor='var(--color-warning)';
+        self.goalProgress={
+          incomeLabel:'Income Goal ('+self.fmtCur(totalMonthlyIncome)+' / '+self.fmtCur(goalIncome)+')',
+          incomePctText:incomePct.toFixed(0)+'%',
+          incomePct:incomePct,
+          durationLabel:'Duration ('+yearsLast.toFixed(1)+' yr / '+maxYears+' yr)',
+          durationPctText:durationPct.toFixed(0)+'%',
+          durationPct:durationPct,
+          color:barColor
+        };
+      }
+
+      var maxYrs=lifeExp-retireAge;
+      var ins=[];
+      if(goalIncome>0){
+        if(totalMonthlyIncome>=goalIncome)ins.push({badge:'Goal',bg:'var(--color-success)',color:'#fff',text:'Your projected income meets your goal'});
+        else ins.push({badge:'Shortfall',bg:'var(--color-error)',color:'#fff',text:'Monthly income of '+self.fmtCur(totalMonthlyIncome)+' is below your '+self.fmtCur(goalIncome)+' goal by '+self.fmtCur(goalIncome-totalMonthlyIncome)+'/mo'});
+      }
+      if(yearsLast<maxYrs)ins.push({badge:'Duration',bg:'var(--color-warning)',color:'#fff',text:'Funds last '+yearsLast.toFixed(1)+' years vs '+maxYrs+' year goal'});
+      else ins.push({badge:'Duration',bg:'var(--color-success)',color:'#fff',text:'Funds last through age '+(curAge+yearsLast).toFixed(0)});
+      var growthPct=nestEgg1>0?((nestEgg1-totalContribs)/nestEgg1*100):0;
+      ins.push({badge:'Growth',bg:'var(--color-primary)',color:'#fff',text:'Investment growth makes up '+growthPct.toFixed(0)+'% of your nest egg'});
+      if(tradNestEgg>0){
+        var taxEst=tradNestEgg*retireTaxRate/100;
+        ins.push({badge:'Tax',bg:'var(--color-warning)',color:'#ff8',text:'Traditional: '+self.fmtCur(tradNestEgg)+' • Roth: '+self.fmtCur(rothNestEgg)+' • Est. tax on withdrawal '+self.fmtCur(taxEst)+'/yr'});
+      }
+      var stratLabel='Fixed Dollar';
+      if(wdStrategy==='fourpct')stratLabel='4% Rule';
+      else if(wdStrategy==='variable')stratLabel='Variable Percentage';
+      var extraIncomeTotal=pension+rental+partTime;
+      if(extraIncomeTotal>0)ins.push({badge:'Income',bg:'var(--color-info)',color:'#fff',text:'Additional income of '+self.fmtCur(extraIncomeTotal)+'/mo • '+stratLabel});
+      else ins.push({badge:'Strategy',bg:'var(--color-info)',color:'#fff',text:stratLabel});
+      self.insights=ins;
+
+      self.projRows=yearlyData1.map(function(d){
+        return {
+          age:d.age,year:d.year,
+          start:self.fmtCur(d.start),contrib:self.fmtCur(d.contrib),
+          growth:self.fmtCur(d.growth),end:self.fmtCur(d.end)
+        };
+      });
+
+      self.drawRows=drawData1.data.map(function(d){
+        return {
+          age:d.age,year:d.age-retireAge+1,
+          start:self.fmtCur(d.start),withdraw:self.fmtCur(d.withdraw),
+          tax:self.fmtCur(d.tax),ss:self.fmtCur(d.ss),
+          additional:self.fmtCur(d.additional),growth:self.fmtCur(d.growth),
+          end:self.fmtCur(d.end)
+        };
+      });
+
+      self.compareCards=[
+        {
+          name:'Current Plan',best:true,
+          val:self.fmtCur(nestEgg1),subAge:'Nest Egg at '+retireAge,
+          subMonthly:self.fmtCur(drawData1.avgMonthly)+'/mo',
+          subMonthlyColor:drawData1.avgMonthly>0?'var(--color-success)':'var(--color-error)',
+          subLasts:'Lasts '+drawData1.years.toFixed(1)+' yrs'
+        },
+        {
+          name:'Alternative',best:nestEgg2>nestEgg1,
+          val:self.fmtCur(nestEgg2),subAge:'Nest Egg at '+s2ra,
+          subMonthly:self.fmtCur(drawData2.avgMonthly)+'/mo',
+          subMonthlyColor:drawData2.avgMonthly>0?'var(--color-success)':'var(--color-error)',
+          subLasts:'Lasts '+drawData2.years.toFixed(1)+' yrs'
+        }
+      ];
+
+      self.$nextTick(function(){
+        drawProjectionChartCanvas(self.$refs.rpChart,yearlyData1,drawData1,curAge,retireAge,self.currency);
+      });
+
+      if(!skipSaveHistory){
+        var label=curAge+'yr, '+self.fmtCur(monthly)+'/mo, retire '+retireAge;
+        self.history.unshift({
+          curAge:curAge,retireAge:retireAge,lifeExp:lifeExp,savings:savings,monthly:monthly,annReturn:annReturn,
+          inflation:infl,escalation:escPct,includeSs:includeSs,ssAmt:ssAmt,ssAge:ssAge,goal:goalIncome,
+          nestEgg:nestEgg1,monthlyIncome:totalMonthlyIncome,yearsLast:yearsLast,label:label,ts:Date.now()
+        });
+        if(self.history.length>30)self.history.pop();
+        try{localStorage.setItem(HIST_KEY,JSON.stringify(self.history))}catch(e){}
+      }
+    },
+
+    onCalcClick: function(){
+      var self=this;
+      self.calcLoading=true;
+      setTimeout(function(){
+        self.runCalc(false);
+        self.calcLoading=false;
+      },4);
+    },
+
+    onMcClick: function(){
+      var self=this;
+      if(lastNestEgg1<=0){self.toast('Calculate first');return}
+      self.mcLoading=true;
+      var mcCurAge=parseFloat(self.curAge)||0,mcRetireAge=parseFloat(self.retireAge)||65,mcLifeExp=parseFloat(self.lifeExp)||95;
+      var mcMonthly=parseFloat(self.monthly)||0,mcReturn=parseFloat(self.annualReturn)||7,mcStdDev=parseFloat(self.stdDev)||15;
+      var mcEsc=(parseFloat(self.escalation)||0)/100,mcGoal=parseFloat(self.goalIncome)||0,mcInfl=(parseFloat(self.inflation)||0)/100;
+      var mcSsToggle=!!self.includeSs,mcSsAmt=parseFloat(self.ssAmount)||0,mcSsAge=parseFloat(self.ssAge)||67;
+      var mcStrategy=self.withdrawStrategy;
+      var mcAddInc=(parseFloat(self.pension)||0)+(parseFloat(self.rental)||0)+(parseFloat(self.partTime)||0);
+      var mcSavings=parseFloat(self.savings)||0,mcExpenses=self.getExpensesList();
+      var mcTaxPct=parseFloat(self.taxPct||70)/100,mcTaxRate=parseFloat(self.retireTaxRate||15);
+      var mcInflYears=Math.max(0,mcRetireAge-mcCurAge);
+      var mcSsAmtInfl=mcSsAmt*Math.pow(1+mcInfl,mcInflYears);
+      var mcAddIncInfl=mcAddInc*Math.pow(1+mcInfl,mcInflYears);
+
+      self.runCalc(false);
+      self.mcHasResult=true;
+      self.mcProbText='Running...';
+      self.mcProbColor='var(--color-info)';
+
+      setTimeout(function(){
+        var NUM_SIMS=2000;
+        var rMean=mcReturn/100,rStd=mcStdDev/100,iRate=mcInfl,retireTaxDec=mcTaxRate/100;
+        var yearsToRetire=mcRetireAge-mcCurAge;
+        var finalNestEggs=[];
+        var successes=0;
+
+        for(var sim=0;sim<NUM_SIMS;sim++){
+          var bal=mcSavings;
+          var curMonthly=mcMonthly;
+
+          for(var y=1;y<=yearsToRetire;y++){
+            var randRet=rMean+rStd*gaussRandom();
+            if(randRet<-0.5)randRet=-0.5;
+            if(randRet>0.5)randRet=0.5;
+            if(mcEsc>0&&y>1)curMonthly=mcMonthly*Math.pow(1+mcEsc,y-1);
+            bal+=curMonthly*12;
+            bal+=bal*randRet;
+          }
+
+          var mcSsCur=mcSsAmtInfl,mcAddCur=mcAddIncInfl;
+          var mcSsStart=mcSsToggle?mcSsAge:999;
+          var initialEgg=bal;
+          var mcBal=bal,mcTrad=bal*mcTaxPct;
+          var mcFirstWD=0;
+
+          for(var age=mcRetireAge;age<=mcLifeExp;age++){
+            if(mcBal<=0)break;
+            var mcYrAdd=mcAddCur*12;
+            var mcYrSs=age>=mcSsStart?mcSsCur*12:0;
+            var wdAge=age-mcRetireAge+1;
+
+            var mcYrInfo=calcDrawdownYear(mcBal,mcTrad,retireTaxDec,mcGoal,iRate,wdAge,mcStrategy,initialEgg,mcFirstWD,mcYrSs,mcYrAdd,mcExpenses,age);
+            mcFirstWD=mcYrInfo.firstYearWD;
+
+            var totalDed=mcYrInfo.netWithdraw+mcYrInfo.taxOnWd+mcYrInfo.yrExpenses;
+            var tradRed=Math.min(mcYrInfo.tradPortion,mcTrad);
+            mcTrad-=tradRed;if(mcTrad<0)mcTrad=0;
+            mcBal-=totalDed;
+
+            if(mcBal>0){
+              var randRet2=rMean+rStd*gaussRandom();
+              if(randRet2<-0.5)randRet2=-0.5;
+              if(randRet2>0.5)randRet2=0.5;
+              mcBal+=mcBal*randRet2;
+              mcTrad+=mcTrad*randRet2;
+            }
+            if(mcSsCur>0)mcSsCur*=(1+iRate);
+            if(mcAddCur>0)mcAddCur*=(1+iRate);
+          }
+
+          finalNestEggs.push(mcBal);
+          if(mcBal>0)successes++;
+        }
+
+        var prob=(successes/NUM_SIMS*100);
+        self.mcProbText=prob.toFixed(1)+'%';
+        self.mcProbColor=prob>=70?'var(--color-success)':prob>=40?'var(--color-warning)':'var(--color-error)';
+
+        finalNestEggs.sort(function(a,b){return a-b});
+        self.mcP10Text=self.fmtCur(finalNestEggs[Math.floor(NUM_SIMS*0.1)]||0);
+        self.mcP25Text=self.fmtCur(finalNestEggs[Math.floor(NUM_SIMS*0.25)]||0);
+        self.mcP50Text=self.fmtCur(finalNestEggs[Math.floor(NUM_SIMS*0.5)]||0);
+        self.mcP75Text=self.fmtCur(finalNestEggs[Math.floor(NUM_SIMS*0.75)]||0);
+        self.mcP90Text=self.fmtCur(finalNestEggs[Math.floor(NUM_SIMS*0.9)]||0);
+
+        lastMcValues=finalNestEggs;
+        self.$nextTick(function(){
+          drawMcDistributionCanvas(self.$refs.rpMcChart,finalNestEggs,NUM_SIMS,self.currency);
+        });
+        self.mcLoading=false;
+        self.toast('Monte Carlo complete — '+prob.toFixed(1)+'% success rate');
+      },50);
+    },
+
+    onGoalSeekClick: function(){
+      var self=this;
+      var curAge=parseFloat(self.curAge)||0,
+        retireAge=parseFloat(self.retireAge)||65,
+        lifeExp=parseFloat(self.lifeExp)||95,
+        savings=parseFloat(self.savings)||0,
+        annReturn=parseFloat(self.annualReturn)||7,
+        infl=parseFloat(self.inflation)||3,
+        escPct=parseFloat(self.escalation)||0,
+        includeSs=!!self.includeSs,
+        ssAmt=parseFloat(self.ssAmount)||0,
+        ssAge=parseFloat(self.ssAge)||67,
+        pension=parseFloat(self.pension)||0,
+        rental=parseFloat(self.rental)||0,
+        partTime=parseFloat(self.partTime)||0,
+        goalIncome=parseFloat(self.goalIncome)||0,
+        wdStrategy=self.withdrawStrategy,
+        monthly=parseFloat(self.monthly)||0;
+
+      if(curAge<=0||retireAge<=curAge){self.toast('Retirement age must be after your current age');return}
+      if(goalIncome<=0){self.toast('Set a goal income first');return}
+
+      self.gsLoading=true;
+      self.gsState={status:'searching',val:'Searching...',label:''};
+
+      var gsInflYears=Math.max(0,retireAge-curAge);
+      var gsInflatedSs=ssAmt*Math.pow(1+infl/100,gsInflYears);
+      var gsInflatedAddInc=(pension+rental+partTime)*Math.pow(1+infl/100,gsInflYears);
+      var gsTaxPct=(parseFloat(self.taxPct)||70)/100;
+      var gsRetireTax=parseFloat(self.retireTaxRate||15);
+      var gsExpenses=self.getExpensesList();
+
+      function simulateRetirement(testMonthly){
+        var r=annReturn/100,escRate=escPct/100;
+        var yearsToRetire=retireAge-curAge;
+        var bal=savings,curM=testMonthly;
+        for(var y=1;y<=yearsToRetire;y++){
+          if(escRate>0&&y>1)curM=testMonthly*Math.pow(1+escRate,y-1);
+          bal+=curM*12;
+          bal+=bal*r;
+        }
+        var dd=projectDrawdown(bal,annReturn,goalIncome,infl,includeSs,gsInflatedSs,ssAge,retireAge,lifeExp,wdStrategy,gsInflatedAddInc,gsExpenses,bal*gsTaxPct,gsRetireTax);
+        return dd.avgMonthly>=goalIncome&&dd.years>=(lifeExp-retireAge);
+      }
+
+      setTimeout(function(){
+        var lo=0,hi=Math.max(100000,savings*20+monthly*240),found=-1;
+        for(var iter=0;iter<60;iter++){
+          var mid=(lo+hi)/2;
+          if(hi-lo<1){found=Math.ceil(mid);break}
+          if(simulateRetirement(mid))hi=mid;
+          else lo=mid;
+        }
+
+        if(found>=0&&found<=100000){
+          if(!simulateRetirement(found)){
+            for(var j=found;j<=100000;j+=10){if(simulateRetirement(j)){found=j;break}}
+          }
+          self.monthly=String(Math.round(found));
+          self.gsState={status:'ok',val:self.fmtCur(Math.round(found)),label:'Required monthly contribution to meet goal (auto-filled)'};
+          self.toast('Goal seek complete');
+        }else{
+          self.gsState={status:'err',val:'Unreachable',label:'Cannot meet goal — try adjusting inputs'};
+        }
+        self.gsLoading=false;
+      },50);
+    },
+
+    triggerDownload: function(blob,filename){
+      var url=URL.createObjectURL(blob);
+      var link=this.$refs.dlLink;
+      if(link){
+        link.href=url;
+        link.download=filename;
+        link.click();
+      }
+      setTimeout(function(){URL.revokeObjectURL(url)},100);
+    },
+
+    exportCsv: function(type){
+      if(type==='proj'&&(!lastProjData1||!lastProjData1.length)){this.toast('Calculate first');return}
+      if(type==='draw'&&(!lastDrawData1||!lastDrawData1.data.length)){this.toast('Calculate first');return}
+
+      var lines=[],filename;
+      if(type==='proj'){
+        lines.push('Age,Year,Start,Contributions,Growth,End');
+        lastProjData1.forEach(function(d){
+          lines.push(d.age+','+d.year+','+Math.round(d.start)+','+Math.round(d.contrib)+','+Math.round(d.growth)+','+Math.round(d.end));
+        });
+        filename='retirement-projection-'+Date.now()+'.csv';
+      }else{
+        lines.push('Age,Year,Start Balance,Withdrawal,Tax,Social Security,Additional Income,Growth,End Balance');
+        lastDrawData1.data.forEach(function(d,i){
+          lines.push(d.age+','+(i+1)+','+Math.round(d.start)+','+Math.round(d.withdraw)+','+Math.round(d.tax||0)+','+Math.round(d.ss)+','+Math.round(d.additional)+','+Math.round(d.growth)+','+Math.round(d.end));
+        });
+        filename='retirement-drawdown-'+Date.now()+'.csv';
+      }
+
+      var b=new Blob([lines.join('\n')],{type:'text/csv;charset=utf-8'});
+      this.triggerDownload(b,filename);
+      this.toast('CSV downloaded');
+    },
+
+    buildReportText: function(withFooter){
+      var curAge=parseFloat(this.curAge)||0,retireAge=parseFloat(this.retireAge)||65,lifeExp=parseFloat(this.lifeExp)||95;
+      var savings=parseFloat(this.savings)||0,monthly=parseFloat(this.monthly)||0,annRet=parseFloat(this.annualReturn)||7;
+      var infl=parseFloat(this.inflation)||3,esc=parseFloat(this.escalation)||0;
+      var includeSs=!!this.includeSs,ssAmt=parseFloat(this.ssAmount)||0,ssAge=parseFloat(this.ssAge)||67;
+      var goal=parseFloat(this.goalIncome)||0;
+      var txt='=== Retirement Planning Report ===\nDate: '+new Date().toISOString().slice(0,10)+'\n\nInputs:\nCurrent Age: '+curAge+'\nRetirement Age: '+retireAge+'\nLife Expectancy: '+lifeExp+'\nSavings: '+this.fmtCur(savings)+'\nMonthly Contribution: '+this.fmtCur(monthly)+'\nAnnual Return: '+annRet+'%\nInflation: '+infl+'%\nEscalation: '+esc+'%\nSocial Security: '+(includeSs?this.fmtCur(ssAmt)+'/mo at age '+ssAge:'No')+'\nGoal Income: '+(goal>0?this.fmtCur(goal)+'/mo':'Not set')+'\n\nResults:\nNest Egg: '+this.nestEggText+'\nTotal Contributions: '+this.totalContribText+'\nInvestment Growth: '+this.totalGrowthText+'\nEst. Monthly Income: '+this.monthlyIncomeText+'\nFunds Last: '+this.runwayText+'\nGoal: '+this.goalStatusText;
+      if(withFooter)txt+='\n\n---\nstorybrainai.com/tool/retirement-planning-calculator';
+      return txt;
+    },
+
+    copyAll: function(){
+      var self=this;
+      if(!navigator.clipboard){self.toast('Copy requires HTTPS');return}
+      navigator.clipboard.writeText(self.buildReportText(false)).then(function(){self.toast('Copied!')}).catch(function(){self.toast('Copy failed')});
+    },
+
+    dlReport: function(){
+      var b=new Blob([this.buildReportText(true)],{type:'text/plain;charset=utf-8'});
+      this.triggerDownload(b,'retirement-plan-'+Date.now()+'.txt');
+      this.toast('Downloaded');
+    },
+
+    onResize: function(){
+      if(lastProjData1&&lastDrawData1){
+        drawProjectionChartCanvas(this.$refs.rpChart,lastProjData1,lastDrawData1,lastCurAge,lastRetireAge,this.currency);
+      }
+      if(this.activeTab==='montecarlo'&&lastMcValues){
+        drawMcDistributionCanvas(this.$refs.rpMcChart,lastMcValues,2000,this.currency);
+      }
+    },
+
+    init: function(){
+      this.runCalc(false);
     }
   };
 };

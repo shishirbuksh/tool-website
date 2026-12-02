@@ -136,109 +136,293 @@
 {% endblock %}
 {% block content %}
 {{ tool_hero_section("newspaper", "SEO Writing Tool", "HEADLINE", "ANALYZER", seo_data.description if seo_data else "Score blog titles and email subjects from 0 to 100 across word balance, power words, reading grade, and character/pixel fit.") }}
-<div id="haToast" class="ha-toast" role="status" aria-live="polite" aria-atomic="true"></div>
 <div x-data="headlineAnalyzer()" class="flex flex-col lg:flex-row gap-6 reveal" style="animation-delay:0.2s">
 <div class="ha-lcol">
 <div class="ha-card no-print">
-<div class="ha-tab-bar"><button type="button" class="ha-tab act" data-tab="single" aria-label="Analyze a single headline">Analyze</button><button type="button" class="ha-tab" data-tab="compare" aria-label="Compare two headlines side by side">Compare</button><button type="button" class="ha-tab" data-tab="batch" aria-label="Batch analyze multiple headlines">Batch</button></div>
-<div id="haPanelSingle" class="ha-tab-panel act">
-<div class="ha-label" for="haHeadline">Headline</div>
-<textarea id="haHeadline" class="ha-textarea" placeholder="Paste or type your headline here..." aria-label="Enter your headline to analyze" spellcheck="true"></textarea>
-<div id="haCharWarn" class="ha-char-warn ha-cw-ok" aria-live="polite">0 characters</div>
-<div class="mt-3"><label class="ha-label" for="haKeyword">Target Keyword <span style="opacity:.4">(optional)</span></label><input type="text" id="haKeyword" class="ha-input" placeholder="e.g. SEO tips" aria-label="Optional target keyword for SEO analysis"></div>
-<label class="ha-label" for="haPlatform" style="margin-top:10px">Platform</label>
-<select id="haPlatform" class="ha-prof-select" aria-label="Select platform for optimized scoring"><option value="blog">Blog / SEO</option><option value="social">Social Media</option><option value="email">Email</option><option value="ad">Ad / PPC</option></select>
+<div class="ha-tab-bar">
+  <button type="button" class="ha-tab" :class="activeTab === 'single' ? 'act' : ''" @click="switchTab('single')" aria-label="Analyze a single headline">Analyze</button>
+  <button type="button" class="ha-tab" :class="activeTab === 'compare' ? 'act' : ''" @click="switchTab('compare')" aria-label="Compare two headlines side by side">Compare</button>
+  <button type="button" class="ha-tab" :class="activeTab === 'batch' ? 'act' : ''" @click="switchTab('batch')" aria-label="Batch analyze multiple headlines">Batch</button>
 </div>
-<div id="haPanelCompare" class="ha-tab-panel">
-<div class="ha-compare-grid"><div><div class="ha-label" for="haCmp1">Headline A</div><textarea id="haCmp1" class="ha-compare-textarea" placeholder="Headline A..." aria-label="First headline for comparison" spellcheck="true"></textarea><div class="ha-char-warn ha-cw-ok" style="margin-top:2px" id="haCcw1">0 chars</div></div><div><div class="ha-label" for="haCmp2">Headline B</div><textarea id="haCmp2" class="ha-compare-textarea" placeholder="Headline B..." aria-label="Second headline for comparison" spellcheck="true"></textarea><div class="ha-char-warn ha-cw-ok" style="margin-top:2px" id="haCcw2">0 chars</div></div></div>
+<div class="ha-tab-panel" :class="activeTab === 'single' ? 'act' : ''">
+  <div class="ha-label">Headline</div>
+  <textarea id="haHeadline" x-ref="headlineInput" class="ha-textarea" x-model="headline" @input="debouncedScore()" placeholder="Paste or type your headline here..." aria-label="Enter your headline to analyze" spellcheck="true"></textarea>
+  <div class="ha-char-warn" :class="'ha-cw-' + charWarnLevel(headline)" aria-live="polite" x-text="headline.length + ' characters'">0 characters</div>
+  <div class="mt-3">
+    <label class="ha-label" for="haKeyword">Target Keyword <span style="opacity:.4">(optional)</span></label>
+    <input type="text" id="haKeyword" class="ha-input" x-model="keyword" @input="debouncedScore()" placeholder="e.g. SEO tips" aria-label="Optional target keyword for SEO analysis">
+  </div>
+  <label class="ha-label" for="haPlatform" style="margin-top:10px">Platform</label>
+  <select id="haPlatform" class="ha-prof-select" x-model="platform" @change="applyPlatformProfile(platform); computeScore()" aria-label="Select platform for optimized scoring">
+    <option value="blog" :selected="platform === 'blog'">Blog / SEO</option>
+    <option value="social" :selected="platform === 'social'">Social Media</option>
+    <option value="email" :selected="platform === 'email'">Email</option>
+    <option value="ad" :selected="platform === 'ad'">Ad / PPC</option>
+  </select>
 </div>
-<div id="haPanelBatch" class="ha-tab-panel">
-<div class="ha-label" for="haBatchInput">Enter one headline per line</div>
-<textarea id="haBatchInput" class="ha-batch-textarea" placeholder="7 Proven Headline Formulas That Triple CTR&#10;How to Write Headlines That Convert&#10;The Ultimate Guide to Headline Analysis&#10;Why Your Headlines Aren't Getting Clicks" aria-label="Enter multiple headlines, one per line" spellcheck="true"></textarea>
-<div id="haBatchResults"></div>
-<div class="ha-batch-note">Headlines are scored automatically. Click a row to load it into the analyzer.</div>
+<div class="ha-tab-panel" :class="activeTab === 'compare' ? 'act' : ''">
+  <div class="ha-compare-grid">
+    <div>
+      <div class="ha-label">Headline A</div>
+      <textarea id="haCmp1" class="ha-compare-textarea" x-model="cmp1" @input="debouncedCompare()" placeholder="Headline A..." aria-label="First headline for comparison" spellcheck="true"></textarea>
+      <div class="ha-char-warn" :class="'ha-cw-' + charWarnLevel(cmp1)" style="margin-top:2px" x-text="cmp1.length + ' chars'">0 chars</div>
+    </div>
+    <div>
+      <div class="ha-label">Headline B</div>
+      <textarea id="haCmp2" class="ha-compare-textarea" x-model="cmp2" @input="debouncedCompare()" placeholder="Headline B..." aria-label="Second headline for comparison" spellcheck="true"></textarea>
+      <div class="ha-char-warn" :class="'ha-cw-' + charWarnLevel(cmp2)" style="margin-top:2px" x-text="cmp2.length + ' chars'">0 chars</div>
+    </div>
+  </div>
+</div>
+<div class="ha-tab-panel" :class="activeTab === 'batch' ? 'act' : ''">
+  <div class="ha-label">Enter one headline per line</div>
+  <textarea id="haBatchInput" class="ha-batch-textarea" x-model="batchInput" @input="debouncedBatch()" placeholder="7 Proven Headline Formulas That Triple CTR&#10;How to Write Headlines That Convert&#10;The Ultimate Guide to Headline Analysis&#10;Why Your Headlines Aren't Getting Clicks" aria-label="Enter multiple headlines, one per line" spellcheck="true"></textarea>
+  <div>
+    <div x-show="batchAttempted && !batchRows.length" class="ha-empty">Enter at least one headline per line.</div>
+    <table x-show="batchRows.length > 0" class="ha-batch-table">
+      <thead><tr><th>#</th><th>Headline</th><th>Type</th><th>Words</th><th style="cursor:default">Score</th></tr></thead>
+      <tbody>
+        <template x-for="(s, bi) in batchRows" :key="bi">
+          <tr style="cursor:pointer" @click="loadFromBatch(bi)">
+            <td style="opacity:.4;font-weight:700" x-text="bi + 1"></td>
+            <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" x-text="s.text.slice(0, 60)"></td>
+            <td style="opacity:.6" x-text="s.type.emoji"></td>
+            <td style="text-align:center;opacity:.6" x-text="s.tokens.length"></td>
+            <td class="ha-bt-score" :style="'color:' + scoreColor(s.score.total)" x-text="s.score.total"></td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+  </div>
+  <div class="ha-batch-note">Headlines are scored automatically. Click a row to load it into the analyzer.</div>
 </div>
 </div>
-<div class="ha-card mt-4 no-print"><h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2"><svg class="w-4 h-4" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg> Formulas</h2><div id="haFormulaGrid" class="ha-fml-grid"></div></div>
-<div class="ha-card mt-4 no-print"><h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2"><svg class="w-4 h-4" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-4a2 2 0 0 1-2-2V1"/><path d="M4 7V4a2 2 0 0 1 2-2h6l6 6v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"/></svg> Power Words</h2><div class="ha-pw-section"><div class="ha-pw-cats" id="haPWCats"></div><div id="haPWGrid" class="ha-pw-grid"></div></div></div>
-<div class="ha-card mt-4 no-print"><h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("clock","w-4 h-4",16) | safe }} History</h2><div id="haHistoryList"></div></div>
+<div class="ha-card mt-4 no-print">
+  <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2"><svg class="w-4 h-4" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg> Formulas</h2>
+  <div class="ha-fml-grid">
+    <template x-for="(f, fi) in formulaItems" :key="fi">
+      <button type="button" class="ha-fml-item" :title="f.desc" @click="applyFormula(f.tmpl)">
+        <span class="ha-fml-cat" x-text="f.cat"></span><span x-text="f.preview"></span>
+      </button>
+    </template>
+  </div>
+</div>
+<div class="ha-card mt-4 no-print">
+  <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2"><svg class="w-4 h-4" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-4a2 2 0 0 1-2-2V1"/><path d="M4 7V4a2 2 0 0 1 2-2h6l6 6v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"/></svg> Power Words</h2>
+  <div class="ha-pw-section">
+    <div class="ha-pw-cats">
+      <template x-for="cat in pwCategoriesList" :key="cat">
+        <button type="button" class="ha-pw-cat" :class="pwCat === cat ? 'act' : ''" @click="pwCat = cat" x-text="cat"></button>
+      </template>
+    </div>
+    <div class="ha-pw-grid">
+      <template x-for="w in currentPwWords" :key="w">
+        <button type="button" class="ha-pw-word" @click="insertPowerWord(w)" x-text="w"></button>
+      </template>
+    </div>
+  </div>
+</div>
+<div class="ha-card mt-4 no-print">
+  <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("clock","w-4 h-4",16) | safe }} History</h2>
+  <div>
+    <div x-show="!history.length" class="ha-empty">No headlines analyzed yet.</div>
+    <template x-for="(h, idx) in history" :key="idx">
+      <div class="ha-history-row" @click="loadHistoryItem(idx)">
+        <span class="ha-hr-text" x-text="(h.headline || '').length > 60 ? (h.headline || '').slice(0, 60) + '...' : (h.headline || '')"></span>
+        <span class="ha-hr-score" :style="'color:' + scoreColor(h.scores ? h.scores.total : 0)" x-text="h.scores ? h.scores.total : '--'"></span>
+        <button type="button" class="ha-hr-del" @click.stop="deleteHistory(idx)" aria-label="Delete headline from history">&#x2715;</button>
+      </div>
+    </template>
+  </div>
+</div>
 </div>
 <div class="ha-rcol">
 <div id="haResults" role="region" aria-live="polite" aria-atomic="true">
-<div class="ha-card mb-4"><h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("gauge","w-4 h-4",16) | safe }} Score</h2><div class="flex items-start gap-4 flex-wrap"><div id="haScoreRing" class="ha-score-ring ha-sr-empty"><svg width="120" height="120" viewBox="0 0 120 120"><circle class="ha-sr-bg" cx="60" cy="60" r="50"/><circle class="ha-sr-fg" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="314.16"/></svg><div class="ha-score-val"><span id="haScoreNum">--</span><span class="ha-sv-label">/ 100</span></div></div><div class="ha-bar-group"><div class="ha-bar-row"><span class="ha-bar-label">Structure</span><div class="ha-bar-track"><div class="ha-bar-fill" id="haBarStructure" style="width:0%;background:var(--color-base-300)"></div></div><span class="ha-bar-num" id="haNStructure">0</span></div><div class="ha-bar-row"><span class="ha-bar-label">Word Balance</span><div class="ha-bar-track"><div class="ha-bar-fill" id="haBarBalance" style="width:0%;background:var(--color-base-300)"></div></div><span class="ha-bar-num" id="haNBalance">0</span></div><div class="ha-bar-row"><span class="ha-bar-label">Emotion</span><div class="ha-bar-track"><div class="ha-bar-fill" id="haBarEmotion" style="width:0%;background:var(--color-base-300)"></div></div><span class="ha-bar-num" id="haNEmotion">0</span></div><div class="ha-bar-row"><span class="ha-bar-label">Readability</span><div class="ha-bar-track"><div class="ha-bar-fill" id="haBarReadability" style="width:0%;background:var(--color-base-300)"></div></div><span class="ha-bar-num" id="haNReadability">0</span></div></div><div id="haSparkSection" style="display:none"><div id="haSparkline" class="ha-spark"></div></div>
-<div id="haEmotionSection" class="ha-em-section" style="display:none">
-<span class="ha-label" style="margin-bottom:6px">Emotion Profile</span>
-<div id="haEmotionBars"></div>
-</div><div class="ha-read-section" id="haWeightSection"><span class="ha-label" style="margin-bottom:6px">Custom Weights</span>
-<div class="ha-slider-row"><span class="ha-slider-label">Structure</span><input type="range" id="haWStruct" class="ha-slider" min="0" max="50" value="35" step="1" aria-label="Structure score weight"><span class="ha-slider-val" id="haWVStruct">35</span></div>
-<div class="ha-slider-row"><span class="ha-slider-label">Balance</span><input type="range" id="haWBalance" class="ha-slider" min="0" max="40" value="25" step="1" aria-label="Word balance weight"><span class="ha-slider-val" id="haWVBalance">25</span></div>
-<div class="ha-slider-row"><span class="ha-slider-label">Emotion</span><input type="range" id="haWEmotion" class="ha-slider" min="0" max="35" value="20" step="1" aria-label="Emotional impact weight"><span class="ha-slider-val" id="haWVEmotion">20</span></div>
-<div class="ha-slider-row"><span class="ha-slider-label">Readability</span><input type="range" id="haWReadability" class="ha-slider" min="0" max="35" value="20" step="1" aria-label="Readability weight"><span class="ha-slider-val" id="haWVReadability">20</span></div>
+<div class="ha-card mb-4">
+  <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("gauge","w-4 h-4",16) | safe }} Score</h2>
+  <div class="flex items-start gap-4 flex-wrap">
+    <div class="ha-score-ring" :class="result ? '' : 'ha-sr-empty'">
+      <svg width="120" height="120" viewBox="0 0 120 120">
+        <circle class="ha-sr-bg" cx="60" cy="60" r="50"/>
+        <circle class="ha-sr-fg" cx="60" cy="60" r="50" stroke-dasharray="314.16" :stroke-dashoffset="ringOffset" :style="result ? 'stroke:' + scoreColor(result.scores.total) : ''"/>
+      </svg>
+      <div class="ha-score-val">
+        <span x-text="result ? result.scores.total : '--'">--</span>
+        <span class="ha-sv-label">/ 100</span>
+      </div>
+    </div>
+    <div class="ha-bar-group">
+      <div class="ha-bar-row"><span class="ha-bar-label">Structure</span><div class="ha-bar-track"><div class="ha-bar-fill" :style="barStyle('structure', 35)"></div></div><span class="ha-bar-num" x-text="result ? result.scores.structure : 0">0</span></div>
+      <div class="ha-bar-row"><span class="ha-bar-label">Word Balance</span><div class="ha-bar-track"><div class="ha-bar-fill" :style="barStyle('wordBalance', 25)"></div></div><span class="ha-bar-num" x-text="result ? result.scores.wordBalance : 0">0</span></div>
+      <div class="ha-bar-row"><span class="ha-bar-label">Emotion</span><div class="ha-bar-track"><div class="ha-bar-fill" :style="barStyle('emotion', 20)"></div></div><span class="ha-bar-num" x-text="result ? result.scores.emotion : 0">0</span></div>
+      <div class="ha-bar-row"><span class="ha-bar-label">Readability</span><div class="ha-bar-track"><div class="ha-bar-fill" :style="barStyle('readability', 20)"></div></div><span class="ha-bar-num" x-text="result ? result.scores.readability : 0">0</span></div>
+    </div>
+    <div x-show="sparkline.visible" x-cloak>
+      <div class="ha-spark">
+        <svg width="180" height="30" viewBox="0 0 180 30" style="display:block">
+          <polyline fill="none" :stroke="sparkline.color" stroke-width="1.5" :points="sparkline.points"></polyline>
+          <circle :cx="sparkline.lastX" :cy="sparkline.lastY" r="2" :fill="sparkline.color"></circle>
+        </svg>
+      </div>
+    </div>
+    <div x-show="emotionBars.length > 0" x-cloak class="ha-em-section">
+      <span class="ha-label" style="margin-bottom:6px">Emotion Profile</span>
+      <div>
+        <template x-for="eb in emotionBars" :key="eb.key">
+          <div class="ha-em-row">
+            <span class="ha-em-label" x-text="eb.label"></span>
+            <div class="ha-em-track"><div class="ha-em-fill" :style="'width:' + eb.pct + '%;background:' + eb.color"></div></div>
+          </div>
+        </template>
+      </div>
+    </div>
+    <div class="ha-read-section">
+      <span class="ha-label" style="margin-bottom:6px">Custom Weights</span>
+      <div class="ha-slider-row"><span class="ha-slider-label">Structure</span><input type="range" class="ha-slider" min="0" max="50" x-model="wStruct" step="1" @input="onWeightInput()" aria-label="Structure score weight"><span class="ha-slider-val" x-text="wStruct">35</span></div>
+      <div class="ha-slider-row"><span class="ha-slider-label">Balance</span><input type="range" class="ha-slider" min="0" max="40" x-model="wBalance" step="1" @input="onWeightInput()" aria-label="Word balance weight"><span class="ha-slider-val" x-text="wBalance">25</span></div>
+      <div class="ha-slider-row"><span class="ha-slider-label">Emotion</span><input type="range" class="ha-slider" min="0" max="35" x-model="wEmotion" step="1" @input="onWeightInput()" aria-label="Emotional impact weight"><span class="ha-slider-val" x-text="wEmotion">20</span></div>
+      <div class="ha-slider-row"><span class="ha-slider-label">Readability</span><input type="range" class="ha-slider" min="0" max="35" x-model="wReadability" step="1" @input="onWeightInput()" aria-label="Readability weight"><span class="ha-slider-val" x-text="wReadability">20</span></div>
+    </div>
+    <div x-show="result && result.allReadability" x-cloak class="ha-read-section">
+      <span class="ha-label" style="margin-bottom:4px">Readability Scores</span>
+      <table class="ha-read-table">
+        <thead><tr><th>Formula</th><th>Score</th></tr></thead>
+        <tbody>
+          <tr><td>Flesch-Kincaid</td><td x-text="'Grade ' + (result && result.allReadability ? result.allReadability.flesch : 0)"></td></tr>
+          <tr><td>Gunning Fog</td><td x-text="'Grade ' + (result && result.allReadability ? result.allReadability.gunningFog : 0)"></td></tr>
+          <tr><td>SMOG</td><td x-text="'Grade ' + (result && result.allReadability ? result.allReadability.smog : 0)"></td></tr>
+          <tr><td>Coleman-Liau</td><td x-text="'Grade ' + (result && result.allReadability ? result.allReadability.colemanLiau : 0)"></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="ha-meta" x-show="result" x-cloak>
+    <span class="ha-badge" x-text="result ? (result.metrics.type.emoji + ' ' + result.metrics.type.label) : ''"></span>
+    <span class="ha-badge">
+      <span class="ha-bd-dot" :style="'background:' + sentimentColor"></span>
+      <span x-text="result ? result.metrics.sentiment : ''"></span>
+    </span>
+    <span class="ha-badge" x-text="result ? (result.metrics.wordCount + ' words') : ''"></span>
+    <span class="ha-badge" x-text="result ? (result.metrics.charCount + ' chars') : ''"></span>
+    <span class="ha-badge" x-show="result && result.metrics.gradeLabel" x-text="result ? (result.metrics.gradeLabel + ' level') : ''"></span>
+    <span class="ha-badge" x-show="result && result.kwStats && result.kwStats.present" style="border-color:var(--color-success);color:var(--color-success)" x-text="result && result.kwStats ? ('Keyword: pos ' + result.kwStats.position + (result.kwStats.frontLoaded ? ', front-loaded' : '')) : ''"></span>
+    <span class="ha-badge" x-show="result && result.kwStats && !result.kwStats.present" style="border-color:var(--color-error);color:var(--color-error)">Keyword not found</span>
+    <span class="ha-badge" x-text="readingTime"></span>
+    <div class="ha-clickbait" x-show="result && result.clickbait">
+      <span class="ha-cb-dot" :style="'background:' + clickbaitColor"></span>
+      <span style="font-size:.475rem;font-weight:800;text-transform:uppercase;opacity:.7" x-text="clickbaitLabel"></span>
+    </div>
+  </div>
+  <div class="ha-hl-info" x-show="result" x-cloak>
+    <span x-text="readingTime + ' read'"></span><span style="opacity:.4">&middot;</span><span>Dotted = complex words (&ge;3 syllables)</span>
+  </div>
+  <div class="ha-read-section" x-show="result && result.tone" x-cloak>
+    <span class="ha-label" style="margin-bottom:4px">Tone Profile</span>
+    <div class="ha-tone-row">
+      <span class="ha-tone-badge"><span class="ha-tone-label">Formality</span><span class="ha-tone-value" x-text="result && result.tone ? result.tone.formality : ''"></span></span>
+      <span class="ha-tone-badge"><span class="ha-tone-label">Authority</span><span class="ha-tone-value" x-text="result && result.tone ? result.tone.authority : ''"></span></span>
+      <span class="ha-tone-badge"><span class="ha-tone-label">Style</span><span class="ha-tone-value" x-text="result && result.tone ? result.tone.style : ''"></span></span>
+    </div>
+  </div>
 </div>
-<div id="haReadabilitySection" class="ha-read-section" style="display:none">
-<span class="ha-label" style="margin-bottom:4px">Readability Scores</span>
-<table class="ha-read-table"><thead><tr><th>Formula</th><th>Score</th></tr></thead>
-<tbody id="haReadabilityBody">
-  <tr><td>Flesch-Kincaid</td><td>Grade 6.4</td></tr>
-  <tr><td>Gunning Fog</td><td>Grade 7.2</td></tr>
-  <tr><td>SMOG</td><td>Grade 6.8</td></tr>
-  <tr><td>Coleman-Liau</td><td>Grade 7.0</td></tr>
-</tbody></table></div></div><div id="haMeta" class="ha-meta"></div>
-<div id="haHLInfo" class="ha-hl-info" style="display:none"></div><div id="haToneSection" class="ha-read-section" style="display:none">
-<span class="ha-label" style="margin-bottom:4px">Tone Profile</span>
-<div id="haToneBadges" class="ha-tone-row"></div></div></div>
-<div id="haSERPPreview" class="ha-card mb-4 ha-serp-card" style="display:none">
-<h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2"><svg class="w-4 h-4" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg> SERP Preview</h2>
-<div id="haSERPContent"></div>
+<div class="ha-card mb-4 ha-serp-card" x-show="result && result.serpPreview" x-cloak>
+  <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2"><svg class="w-4 h-4" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg> SERP Preview</h2>
+  <div class="ha-serp-preview" x-show="result && result.serpPreview">
+    <div class="ha-serp-url" x-text="serpUrl"></div>
+    <div class="ha-serp-title"><b x-text="result && result.serpPreview ? result.serpPreview.displayText : ''"></b><span x-show="result && result.serpPreview && result.serpPreview.danger" style="color:var(--color-error);font-size:.425rem;font-weight:800"> TRUNCATED</span></div>
+    <div class="ha-serp-desc">Your page description appears here in Google search results. Optimize your meta description for better click-through rates.</div>
+    <div class="ha-serp-bar" style="position:relative"><div class="ha-serp-trunc" :style="'left:' + serpTruncPct + '%'"></div></div>
+    <div class="ha-serp-label">
+      <span x-text="(result && result.serpPreview ? result.serpPreview.charCount : 0) + ' chars'"></span>
+      <span :style="'color:' + serpStatusColor" x-text="serpStatusText"></span>
+    </div>
+  </div>
 </div>
-<div id="haSuggestions" class="ha-card mb-4"><h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("lightbulb","w-4 h-4",16) | safe }} Suggestions</h2><div id="haSuggestionList"><div class="ha-empty">Start typing your headline above to see instant feedback.</div></div><div id="haRewriteSection" class="ha-rewrite-section" style="display:none">
-<span class="ha-rewrite-title">Try These Alternatives</span>
-<div id="haRewriteList"></div>
-</div></div>
-<div class="flex gap-2 mt-4 no-print flex-wrap"><button type="button" id="haCopyBtn" class="ha-sec" aria-label="Copy report">Copy Report</button><button type="button" id="haShareBtn" class="ha-sec ha-share-btn" aria-label="Copy shareable link">Share</button><button type="button" id="haResetBtn" class="ha-sec" aria-label="Reset headline and results">Reset</button></div>
+<div class="ha-card mb-4">
+  <h2 class="text-sm font-black uppercase tracking-widest mb-3 flex items-center gap-2">{{ lucide_icon("lightbulb","w-4 h-4",16) | safe }} Suggestions</h2>
+  <div x-show="activeTab === 'compare' && (compareResult.r1 || compareResult.r2)" x-cloak>
+    <div :style="compareResult.r1 && compareResult.r2 ? 'display:grid;grid-template-columns:1fr 1fr;gap:10px' : ''">
+      <template x-if="compareResult.r1">
+        <div class="ha-card-sm" :class="compareResult.best === 1 ? 'ha-winner' : ''">
+          <div style="display:flex;align-items:center;gap:10px">
+            <div class="ha-score-ring" style="width:80px;height:80px;margin:0">
+              <svg width="80" height="80" viewBox="0 0 120 120">
+                <circle class="ha-sr-bg" cx="60" cy="60" r="50"/>
+                <circle class="ha-sr-fg" cx="60" cy="60" r="50" stroke-dasharray="314.16" :stroke-dashoffset="cmpOffset(compareResult.r1.scores.total)" :style="'stroke:' + scoreColor(compareResult.r1.scores.total)"/>
+              </svg>
+              <div class="ha-score-val" style="font-size:1rem"><span x-text="compareResult.r1.scores.total"></span></div>
+            </div>
+            <div style="flex:1;font-size:.55rem;font-weight:700">
+              <div x-text="cmp1.trim().slice(0, 80)"></div>
+              <div style="opacity:.4;margin-top:3px" x-text="compareResult.r1.metrics.type.emoji + ' ' + compareResult.r1.metrics.type.label + ' \u00B7 ' + compareResult.r1.metrics.wordCount + ' words \u00B7 ' + compareResult.r1.metrics.charCount + ' chars'"></div>
+            </div>
+          </div>
+        </div>
+      </template>
+      <template x-if="!compareResult.r1">
+        <div class="ha-card-sm ha-empty" style="padding:20px;text-align:center">Enter Headline A</div>
+      </template>
+      <template x-if="compareResult.r2">
+        <div class="ha-card-sm" :class="compareResult.best === 2 ? 'ha-winner' : ''">
+          <div style="display:flex;align-items:center;gap:10px">
+            <div class="ha-score-ring" style="width:80px;height:80px;margin:0">
+              <svg width="80" height="80" viewBox="0 0 120 120">
+                <circle class="ha-sr-bg" cx="60" cy="60" r="50"/>
+                <circle class="ha-sr-fg" cx="60" cy="60" r="50" stroke-dasharray="314.16" :stroke-dashoffset="cmpOffset(compareResult.r2.scores.total)" :style="'stroke:' + scoreColor(compareResult.r2.scores.total)"/>
+              </svg>
+              <div class="ha-score-val" style="font-size:1rem"><span x-text="compareResult.r2.scores.total"></span></div>
+            </div>
+            <div style="flex:1;font-size:.55rem;font-weight:700">
+              <div x-text="cmp2.trim().slice(0, 80)"></div>
+              <div style="opacity:.4;margin-top:3px" x-text="compareResult.r2.metrics.type.emoji + ' ' + compareResult.r2.metrics.type.label + ' \u00B7 ' + compareResult.r2.metrics.wordCount + ' words \u00B7 ' + compareResult.r2.metrics.charCount + ' chars'"></div>
+            </div>
+          </div>
+        </div>
+      </template>
+      <template x-if="!compareResult.r2">
+        <div class="ha-card-sm ha-empty" style="padding:20px;text-align:center">Enter Headline B</div>
+      </template>
+    </div>
+    <div x-show="compareBanner" style="margin-top:10px;font-size:.55rem;font-weight:800;text-align:center" :style="compareResult.best ? 'color:var(--color-success)' : 'opacity:.4'" x-text="compareBanner"></div>
+  </div>
+  <div x-show="!(activeTab === 'compare' && (compareResult.r1 || compareResult.r2))">
+    <div x-show="!result" class="ha-empty">Start typing your headline above to see instant feedback.</div>
+    <div x-show="result && !result.recommendations.length" class="ha-empty">No specific suggestions — your headline looks solid.</div>
+    <template x-for="(rec, ri) in (result ? result.recommendations : [])" :key="ri">
+      <div class="ha-suggestion" x-text="rec"></div>
+    </template>
+  </div>
+  <div class="ha-rewrite-section" x-show="result && result.rewrites && result.rewrites.length > 0" x-cloak>
+    <span class="ha-rewrite-title">Try These Alternatives</span>
+    <div>
+      <template x-for="(rw, idx) in (result ? result.rewrites : [])" :key="idx">
+        <button type="button" class="ha-rewrite w-full text-left" @click="applyRewrite(rw)" x-text="rw"></button>
+      </template>
+    </div>
+  </div>
+</div>
+<div class="flex gap-2 mt-4 no-print flex-wrap">
+  <button type="button" class="ha-sec" @click="copyReport()" aria-label="Copy report">Copy Report</button>
+  <button type="button" class="ha-sec ha-share-btn" @click="shareAnalysis()" aria-label="Copy shareable link">Share</button>
+  <button type="button" class="ha-sec" @click="resetAll()" aria-label="Reset headline and results">Reset</button>
 </div>
 </div>
+</div>
+<div id="haToast" class="ha-toast" :class="toastVisible ? 'show' : ''" role="status" aria-live="polite" aria-atomic="true" x-text="toastMsg"></div>
 </div>
 <script nonce="{{ nonce }}">
 window.headlineAnalyzer = function() {
+  var CIRC = 2 * Math.PI * 50;
+  var _toastTimer = null, _scoreTimer = null, _cmpTimer = null, _batchTimer = null;
 
-var headlineEl=document.getElementById('haHeadline'),
-  keywordEl=document.getElementById('haKeyword'),
-  scoreNumEl=document.getElementById('haScoreNum'),
-  scoreRing=document.getElementById('haScoreRing'),
-  barStructure=document.getElementById('haBarStructure'),
-  barBalance=document.getElementById('haBarBalance'),
-  barEmotion=document.getElementById('haBarEmotion'),
-  barReadability=document.getElementById('haBarReadability'),
-  nStructure=document.getElementById('haNStructure'),
-  nBalance=document.getElementById('haNBalance'),
-  nEmotion=document.getElementById('haNEmotion'),
-  nReadability=document.getElementById('haNReadability'),
-  metaEl=document.getElementById('haMeta'),
-  suggestionList=document.getElementById('haSuggestionList'),
-  charWarn=document.getElementById('haCharWarn'),
-  copyBtn=document.getElementById('haCopyBtn'),
-  resetBtn=document.getElementById('haResetBtn'),
-  historyList=document.getElementById('haHistoryList'),
-  tabs=document.querySelectorAll('.ha-tab'),
-  panelSingle=document.getElementById('haPanelSingle'),
-  panelCompare=document.getElementById('haPanelCompare'),
-  cmp1=document.getElementById('haCmp1'),
-  cmp2=document.getElementById('haCmp2'),
-  ccw1=document.getElementById('haCcw1'),
-  ccw2=document.getElementById('haCcw2'),
-  toastEl=document.getElementById('haToast');
-var emotionSection=document.getElementById('haEmotionSection'),
-  emotionBars=document.getElementById('haEmotionBars'),
-  serpPreview=document.getElementById('haSERPPreview'),
-  serpContent=document.getElementById('haSERPContent'),
-  rewriteSection=document.getElementById('haRewriteSection'),
-  rewriteList=document.getElementById('haRewriteList');
-
-var CIRC=2*Math.PI*50;
-function toast(m){toastEl.textContent=m;toastEl.classList.add('show');clearTimeout(toastEl._t);toastEl._t=setTimeout(function(){toastEl.classList.remove('show')},2200)}
-function escapeHTML(s){var d=document.createElement('div');d.appendChild(document.createTextNode(s));return d.innerHTML}
-function debounce(fn,ms){var t;return function(){clearTimeout(t);t=setTimeout(fn,ms)}}
+  function computeReadingTime(text) {
+    var wpm = 238;
+    var words = text.trim() ? text.trim().split(/\s+/).filter(function(s) { return s.length > 0; }).length : 0;
+    var seconds = Math.round((words / wpm) * 60);
+    if (seconds < 1) { return '<1 sec'; }
+    if (seconds < 60) { return seconds + ' sec'; }
+    return Math.floor(seconds / 60) + ' min ' + (seconds % 60) + ' sec';
+  }
 
 var powerWords=['essential','proven','ultimate','insider','secret','exclusive','instant','guaranteed','free','limited','breakthrough','revolutionary','results','strategies','complete','simple','powerful','effective','amazing','incredible','unbelievable','remarkable','extraordinary','massive','huge','enormous','massive','critical','crucial','vital','urgent','important','significant','major','key','top','best','greatest','biggest','fastest','easiest','smartest','ultimate','definitive','essential','must-have','expert','professional','advanced','new','updated','improved','upgrade','boost','accelerate','supercharge','maximize','optimize','transform','change','discover','unlock','reveal','exposed','shocking','surprising','stunning','jaw-dropping','mind-blowing','eye-opening','game-changing','next-level','world-class','award-winning','proven','tested','scientifically-proven','data-driven','research-backed','exclusive','limited-time','act-now','don\'t-miss','last-chance','hurry','immediately','today','now','before','deadline','while-supplies-last','risk-free','money-back','satisfaction-guaranteed','no-obligation','free-trial','no-risk','easy','quick','fast','instant','simple','step-by-step','foolproof','effortless','painless','stress-free','hassle-free'];
 var emotionalWords=['love','hate','fear','joy','trust','shocking','amazing','incredible','heartbreaking','thrilling','inspiring','devastating','exhilarating','devastated','ecstatic','terrifying','hilarious','outrageous','heartwarming','gut-wrenching','jaw-dropping','mind-blowing','wonderful','horrible','fantastic','awful','brilliant','dreadful','magnificent','terrible','splendid','disgusting','superb','appalling','stunning','pitiful','glorious','sorrow','delight','misery','bliss','agony','euphoria','torment','rage','serenity','fury','tranquility','wrath','passion','hatred','affection','contempt','admiration','disgust','excitement','boredom','hope','despair','pride','shame','gratitude','resentment','sympathy','jealousy','courage','cowardice','generosity','greed'];
@@ -605,617 +789,509 @@ function simulateSERPPreview(text){
   return{pixels:Math.round(desktopPx),truncated:truncated,danger:danger,warning:warning,charCount:text.length,displayText:text.slice(0,truncated?Math.floor(text.length*0.85):text.length)+(truncated?'...':'')}
 }
 
-function readWeights(){
-  var g=function(id,def){var n=parseInt(document.getElementById(id).value,10);return isNaN(n)?def:n};
-  return{structure:g('haWStruct',35),wordBalance:g('haWBalance',25),emotion:g('haWEmotion',20),readability:g('haWReadability',20)}
-}
-
-function computeScore(){
-  var headline=headlineEl.value;
-  var keyword=keywordEl.value;
-  if(!headline.trim()){clearResults();return}
-  var tokens=headline.toLowerCase().match(/\b\w+\b/g)||[];
-  if(tokens.length===0){clearResults();return}
-  var classified=classifyWords(tokens);
-  var type=detectType(headline);
-  var sentiment=computeSentiment(tokens,classified);
-  var grade=computeGradeLevel(headline,tokens);
-  var kwStats=keywordStats(headline,keyword);
-  var stats={
-    wordCount:tokens.length,
-    charCount:headline.length,
-    avgWordLength:tokens.length>0?headline.replace(/\s/g,'').length/tokens.length:0,
-    tokens:tokens,
-    hasNumber:/\d/.test(headline)
-  };
-  var s={
-    structure:scoreStructure(stats,type,kwStats),
-    wordBalance:scoreWordBalance(classified),
-    emotion:scoreEmotion(classified,sentiment,type),
-    readability:scoreReadability(stats,grade),
-    total:0
-  };
-  var cw=readWeights();
-  s.structure=Math.round(s.structure*cw.structure/35);
-  s.wordBalance=Math.round(s.wordBalance*cw.wordBalance/25);
-  s.emotion=Math.round(s.emotion*cw.emotion/20);
-  s.readability=Math.round(s.readability*cw.readability/20);
-  s.total=Math.min(Math.round(s.structure+s.wordBalance+s.emotion+s.readability),100);
-  var result={
-    headline:headline,
-    keyword:keyword,
-    timestamp:Date.now(),
-    scores:s,
-    metrics:{
-      wordCount:stats.wordCount,charCount:stats.charCount,avgWordLength:stats.avgWordLength,
-      gradeLevel:grade.grade,gradeLabel:grade.label,sentiment:sentiment.label,
-      type:type,hasNumber:stats.hasNumber,
-      tokens:tokens,classified:classified
-    },
-    kwStats:kwStats,
-    emotions:analyzeEmotions(tokens),
-    clickbait:detectClickbait(headline),
-    serpPreview:simulateSERPPreview(headline),
-    alliteration:detectAlliterationAdvanced(tokens),
-    rewrites:generateRewrites({
-      headline:headline,metrics:{
-        type:type,wordCount:stats.wordCount,
-        classified:classified,gradeLabel:grade.label
-      },scores:s
-    }),
-    allReadability:computeAllReadability(headline,tokens),
-    tone:analyzeTone(tokens),
-    recommendations:generateRecommendations({
-      headline:headline,kwStats:kwStats,scores:s,clickbait:detectClickbait(headline),metrics:{
-        wordCount:stats.wordCount,charCount:stats.charCount,
-        gradeLevel:grade.grade,gradeLabel:grade.label
-      }
-    })
-  };
-  renderResults(result);
-  saveHistory(result);
-  renderHistory()
-}
-
-function clearResults(){
-  scoreNumEl.textContent='--';
-  scoreRing.className='ha-score-ring ha-sr-empty';
-  var fg=scoreRing.querySelector('.ha-sr-fg');if(fg){fg.style.stroke='';fg.style.strokeDashoffset=CIRC}
-  barStructure.style.width='0%';barStructure.style.background='var(--color-base-300)';
-  barBalance.style.width='0%';barBalance.style.background='var(--color-base-300)';
-  barEmotion.style.width='0%';barEmotion.style.background='var(--color-base-300)';
-  barReadability.style.width='0%';barReadability.style.background='var(--color-base-300)';
-  nStructure.textContent='0';nBalance.textContent='0';nEmotion.textContent='0';nReadability.textContent='0';
-  metaEl.innerHTML='';
-  suggestionList.innerHTML='<div class="ha-empty">Start typing your headline above to see instant feedback.</div>'
-  emotionSection.style.display='none';serpPreview.style.display='none';rewriteSection.style.display='none';
-  document.getElementById('haReadabilitySection').style.display='none';
-  document.getElementById('haToneSection').style.display='none';
-  document.getElementById('haBatchResults').innerHTML='';
-  document.getElementById('haSparkline').innerHTML='';
-  document.getElementById('haHLInfo').style.display='none';
-  scoreHistory=[];
-}
-
-function renderResults(r){
-  var s=r.scores;
-  scoreNumEl.textContent=s.total;
-  scoreRing.className='ha-score-ring';
-  var color=s.total>=85?'var(--color-success)':s.total>=70?'var(--color-primary)':s.total>=50?'var(--color-warning,var(--color-primary))':'var(--color-error)';
-  var fg=scoreRing.querySelector('.ha-sr-fg');
-  if(fg){fg.style.stroke=color;fg.style.strokeDashoffset=CIRC-(CIRC*s.total/100)}
-  function setBar(el,num,full,maxColor){
-    var pct=Math.round((num/full)*100);
-    el.style.width=Math.min(pct,100)+'%';
-    var c=pct>=80?'var(--color-success)':pct>=50?'var(--color-warning,var(--color-primary))':'var(--color-error)';
-    el.style.background=c
-  }
-  setBar(barStructure,s.structure,35);
-  setBar(barBalance,s.wordBalance,25);
-  setBar(barEmotion,s.emotion,20);
-  setBar(barReadability,s.readability,20);
-  nStructure.textContent=s.structure;nBalance.textContent=s.wordBalance;nEmotion.textContent=s.emotion;nReadability.textContent=s.readability;
-  if(r.allReadability){
-    var rd=r.allReadability;
-    document.getElementById('haReadabilitySection').style.display='';
-    document.getElementById('haReadabilityBody').innerHTML=
-      '<tr><td>Flesch-Kincaid</td><td>Grade '+rd.flesch+'</td></tr>'+
-      '<tr><td>Gunning Fog</td><td>Grade '+rd.gunningFog+'</td></tr>'+
-      '<tr><td>SMOG</td><td>Grade '+rd.smog+'</td></tr>'+
-      '<tr><td>Coleman-Liau</td><td>Grade '+rd.colemanLiau+'</td></tr>'
-  }else{document.getElementById('haReadabilitySection').style.display='none'}
-  var m=r.metrics;
-  updateSparkline(s.total);
-  var readTime=computeReadingTime(headlineEl.value);
-  var html='';
-  html+='<span class="ha-badge">'+m.type.emoji+' '+escapeHTML(m.type.label)+'</span>';
-  html+='<span class="ha-badge"><span class="ha-bd-dot" style="background:'+(m.sentiment==='Positive'?'var(--color-success)':m.sentiment==='Negative'?'var(--color-error)':'var(--color-base-content)')+'"></span>'+escapeHTML(m.sentiment)+'</span>';
-  html+='<span class="ha-badge">'+m.wordCount+' words</span>';
-  html+='<span class="ha-badge">'+m.charCount+' chars</span>';
-  if(m.gradeLabel)html+='<span class="ha-badge">'+escapeHTML(m.gradeLabel)+' level</span>';
-  if(r.kwStats){
-    if(r.kwStats.present)html+='<span class="ha-badge" style="border-color:var(--color-success);color:var(--color-success)">Keyword: pos '+r.kwStats.position+(r.kwStats.frontLoaded?', front-loaded':'')+'</span>';
-    else html+='<span class="ha-badge" style="border-color:var(--color-error);color:var(--color-error)">Keyword not found</span>';
-  }
-  html+='<span class="ha-badge">'+readTime+'</span>';
-  metaEl.innerHTML=html;
-  var hlDiv=document.getElementById('haHLInfo');
-  if(hlDiv){
-    hlDiv.style.display='';
-    hlDiv.innerHTML='<span>'+readTime+' read</span><span style="opacity:.4">\u00B7</span><span>Dotted = complex words (\u22653 syllables)</span>'
-  }
-  if(r.emotions&&r.emotions.intensity>0){
-    emotionSection.style.display='';
-    var ehtml='';var ecolors={joy:'#f59e0b',trust:'#10b981',fear:'#8b5cf6',surprise:'#f97316',anticipation:'#3b82f6',anger:'#ef4444',sadness:'#6366f1',disgust:'#84cc16'};
-    var elabels={joy:'Joy',trust:'Trust',fear:'Fear',surprise:'Surprise',anticipation:'Anticipation',anger:'Anger',sadness:'Sadness',disgust:'Disgust'};
-    var maxCount=0;for(var k in r.emotions.counts){if(r.emotions.counts[k]>maxCount)maxCount=r.emotions.counts[k]}
-    maxCount=Math.max(maxCount,1);
-    for(var k in r.emotions.counts){
-      var pct=Math.round((r.emotions.counts[k]/maxCount)*100);
-      if(r.emotions.counts[k]>0)ehtml+='<div class="ha-em-row"><span class="ha-em-label">'+elabels[k]+'</span><div class="ha-em-track"><div class="ha-em-fill" style="width:'+pct+'%;background:'+ecolors[k]+'"></div></div></div>'
+  function scoreTextPure(text, kw, cw) {
+    if (!text || !text.trim()) { return null; }
+    var tokens = text.toLowerCase().match(/\b\w+\b/g) || [];
+    if (!tokens.length) { return null; }
+    var classified = classifyWords(tokens);
+    var type = detectType(text);
+    var sentiment = computeSentiment(tokens, classified);
+    var grade = computeGradeLevel(text, tokens);
+    var kwStats = keywordStats(text, kw);
+    var stats = {
+      wordCount: tokens.length,
+      charCount: text.length,
+      avgWordLength: text.replace(/\s/g, '').length / tokens.length,
+      tokens: tokens,
+      hasNumber: /\d/.test(text)
+    };
+    var s = {
+      structure: scoreStructure(stats, type, kwStats),
+      wordBalance: scoreWordBalance(classified),
+      emotion: scoreEmotion(classified, sentiment, type),
+      readability: scoreReadability(stats, grade),
+      total: 0
+    };
+    if (cw) {
+      s.structure = Math.round(s.structure * cw.structure / 35);
+      s.wordBalance = Math.round(s.wordBalance * cw.wordBalance / 25);
+      s.emotion = Math.round(s.emotion * cw.emotion / 20);
+      s.readability = Math.round(s.readability * cw.readability / 20);
     }
-    if(ehtml!=='')emotionBars.innerHTML=ehtml;else emotionSection.style.display='none'
-  }else{emotionSection.style.display='none'}
-
-  if(r.tone){
-    document.getElementById('haToneSection').style.display='';
-    var t=r.tone;var tHtml='';
-    tHtml+='<span class="ha-tone-badge"><span class="ha-tone-label">Formality</span><span class="ha-tone-value">'+t.formality+'</span></span>';
-    tHtml+='<span class="ha-tone-badge"><span class="ha-tone-label">Authority</span><span class="ha-tone-value">'+t.authority+'</span></span>';
-    tHtml+='<span class="ha-tone-badge"><span class="ha-tone-label">Style</span><span class="ha-tone-value">'+t.style+'</span></span>';
-    document.getElementById('haToneBadges').innerHTML=tHtml
-  }else{document.getElementById('haToneSection').style.display='none'}
-
-  if(r.clickbait){
-    var cb=r.clickbait;
-    var cbHtml='<div class="ha-clickbait"><span class="ha-cb-dot" style="background:'+(cb.isClickbait?'var(--color-error)':cb.score>15?'var(--color-warning,var(--color-primary))':'var(--color-success)')+'"></span><span style="font-size:.475rem;font-weight:800;text-transform:uppercase;opacity:.7">Clickbait Risk: '+cb.level+' ('+cb.score+'/100)'+(cb.flags.length>0?' \u00B7 '+cb.flags.join(', '):'')+'</span></div>';
-    metaEl.insertAdjacentHTML('beforeend',cbHtml)
-  }
-
-  if(r.serpPreview){
-    serpPreview.style.display='';
-    var sp=r.serpPreview;
-    var serpTitle=escapeHTML(sp.displayText);
-    var serpUrl='https://www.example.com/blog/'+r.metrics.type.label.toLowerCase().replace(/\s+/g,'-');
-    var truncMarker=sp.danger?' <span style="color:var(--color-error);font-size:.425rem;font-weight:800">TRUNCATED</span>':'';
-    serpContent.innerHTML='<div class="ha-serp-preview"><div class="ha-serp-url">'+escapeHTML(serpUrl)+'</div><div class="ha-serp-title"><b>'+serpTitle+'</b>'+truncMarker+'</div><div class="ha-serp-desc">Your page description appears here in Google search results. Optimize your meta description for better click-through rates.</div><div class="ha-serp-bar" style="position:relative"><div class="ha-serp-trunc" style="left:'+Math.min(100,Math.round((sp.pixels/600)*100))+'%"></div></div><div class="ha-serp-label"><span>'+sp.charCount+' chars</span><span style="color:'+(sp.danger?'var(--color-error)':sp.warning?'var(--color-warning,var(--color-primary))':'var(--color-success)')+'">'+(sp.danger?'Overflow':sp.warning?'Warning':'Safe')+' \u00B7 '+sp.pixels+'px</span></div></div></div>'
-  }else{serpPreview.style.display='none'}
-
-  if(r.rewrites&&r.rewrites.length>0){
-    rewriteSection.style.display='';
-    var rhtml='';
-    for(var ri=0;ri<r.rewrites.length;ri++){rhtml+='<span class="ha-rewrite" data-rewrite="'+escapeHTML(r.rewrites[ri])+'">'+escapeHTML(r.rewrites[ri])+'</span>'}
-    rewriteList.innerHTML=rhtml;
-    rewriteList.querySelectorAll('.ha-rewrite').forEach(function(el){
-      el.addEventListener('click',function(){
-        headlineEl.value=this.getAttribute('data-rewrite');
-        updateCharCountSingle();computeScore()
+    s.total = Math.min(Math.round(s.structure + s.wordBalance + s.emotion + s.readability), 100);
+    var clickbait = detectClickbait(text);
+    return {
+      headline: text,
+      keyword: kw,
+      timestamp: Date.now(),
+      scores: s,
+      metrics: {
+        wordCount: stats.wordCount,
+        charCount: stats.charCount,
+        avgWordLength: stats.avgWordLength,
+        gradeLevel: grade.grade,
+        gradeLabel: grade.label,
+        sentiment: sentiment.label,
+        type: type,
+        hasNumber: stats.hasNumber,
+        tokens: tokens,
+        classified: classified
+      },
+      kwStats: kwStats,
+      emotions: analyzeEmotions(tokens),
+      clickbait: clickbait,
+      serpPreview: simulateSERPPreview(text),
+      alliteration: detectAlliterationAdvanced(tokens),
+      rewrites: generateRewrites({
+        headline: text,
+        metrics: { type: type, wordCount: stats.wordCount, classified: classified, gradeLabel: grade.label },
+        scores: s
+      }),
+      allReadability: computeAllReadability(text, tokens),
+      tone: analyzeTone(tokens),
+      recommendations: generateRecommendations({
+        headline: text,
+        kwStats: kwStats,
+        scores: s,
+        clickbait: clickbait,
+        metrics: { wordCount: stats.wordCount, charCount: stats.charCount, gradeLevel: grade.grade, gradeLabel: grade.label }
       })
-    })
-  }else{rewriteSection.style.display='none'}
-  var recs=r.recommendations;
-  if(recs.length>0){suggestionList.innerHTML='';for(var i=0;i<recs.length;i++){var d=document.createElement('div');d.className='ha-suggestion';d.textContent=recs[i];suggestionList.appendChild(d)}}
-  else suggestionList.innerHTML='<div class="ha-empty">No specific suggestions — your headline looks solid.</div>'
-}
-
-function updateCharCount(el,warnEl){
-  var len=el.value.length;
-  warnEl.textContent=len+' characters';
-  warnEl.className='ha-char-warn ha-cw-'+(len<=65?'ok':len<=80?'warn':'err')
-}
-function updateCharCountSingle(){updateCharCount(headlineEl,charWarn)}
-function updateCharCountC1(){updateCharCount(cmp1,ccw1)}
-function updateCharCountC2(){updateCharCount(cmp2,ccw2)}
-
-function loadHistory(){try{return JSON.parse(localStorage.getItem('sb_ha_history')||'[]')}catch(e){return[]}}
-function saveHistory(result){
-  try{
-    var arr=loadHistory();
-    arr.unshift(result);
-    if(arr.length>10)arr=arr.slice(0,10);
-    localStorage.setItem('sb_ha_history',JSON.stringify(arr))
-  }catch(e){}
-}
-function deleteHistory(idx){try{var arr=loadHistory();arr.splice(idx,1);localStorage.setItem('sb_ha_history',JSON.stringify(arr));renderHistory()}catch(e){}}
-
-function renderHistory(){
-  var arr=loadHistory();
-  if(arr.length===0){historyList.innerHTML='<div class="ha-empty">No headlines analyzed yet.</div>';return}
-  var h='';
-  for(var i=0;i<arr.length;i++){
-    var s=arr[i].scores?arr[i].scores.total:'--';
-    var txt=arr[i].headline||'';
-    var c=s>=85?'var(--color-success)':s>=70?'var(--color-primary)':s>=50?'var(--color-warning,var(--color-primary))':'var(--color-error)';
-    h+='<div class="ha-history-row" data-idx="'+i+'"><span class="ha-hr-text">'+escapeHTML(txt.length>60?txt.slice(0,60)+'...':txt)+'</span><span class="ha-hr-score" style="color:'+c+'">'+s+'</span><button type="button" class="ha-hr-del" data-idx="'+i+'" aria-label="Delete headline from history">\u2715</button></div>'
+    };
   }
-  historyList.innerHTML=h
-}
-
-function copyReport(){
-  computeScore();
-  var num=scoreNumEl.textContent;
-  if(num==='--'||isNaN(parseInt(num,10))){toast('Enter a headline first');return}
-  var txt='=== Headline Analysis Report ===\n';
-  txt+='Headline: '+headlineEl.value+'\n';
-  if(keywordEl.value.trim())txt+='Target Keyword: '+keywordEl.value.trim()+'\n';
-  txt+='Overall Score: '+num+'/100\n';
-  txt+='Breakdown:\n';
-  txt+='  Structure: '+nStructure.textContent+'/35\n';
-  txt+='  Word Balance: '+nBalance.textContent+'/25\n';
-  txt+='  Emotion: '+nEmotion.textContent+'/20\n';
-  txt+='  Readability: '+nReadability.textContent+'/20\n';
-  var cbEl=metaEl.querySelector('.ha-clickbait');
-  if(cbEl)txt+='Clickbait Risk: '+cbEl.textContent.trim()+'\n';
-  txt+='\nSuggestions:\n';
-  var rwEls=rewriteList.querySelectorAll('.ha-rewrite');
-  if(rwEls.length>0){txt+='Alternatives:\n';for(var ri=0;ri<rwEls.length;ri++)txt+='  \u2022 '+rwEls[ri].textContent+'\n'}
-  var sugEls=suggestionList.querySelectorAll('.ha-suggestion');
-  for(var i=0;i<sugEls.length;i++)txt+='  \u2022 '+sugEls[i].textContent+'\n';
-  txt+='\n--- storybrainai.com/tool/headline-analyzer';
-  if(!navigator.clipboard){toast('Copy requires HTTPS');return}
-  navigator.clipboard.writeText(txt).then(function(){toast('Report copied!')}).catch(function(){toast('Copy failed')})
-}
-
-function resetAll(){
-  headlineEl.value='';keywordEl.value='';cmp1.value='';cmp2.value='';
-  updateCharCountSingle();updateCharCountC1();updateCharCountC2();
-  clearResults()
-}
-
-// --- FORMULA LIBRARY ---
-function renderFormulas(){
-  var grid=document.getElementById('haFormulaGrid');if(!grid)return;
-  var cats={};
-  for(var i=0;i<headlineFormulas.length;i++){
-    var f=headlineFormulas[i];
-    if(!cats[f.cat])cats[f.cat]=[];
-    cats[f.cat].push(f)
-  }
-  var html='';
-  var catKeys=Object.keys(cats);
-  for(var ci=0;ci<catKeys.length;ci++){
-    var cat=catKeys[ci];
-    var items=cats[cat];
-    for(var fi=0;fi<items.length;fi++){
-      var f=items[fi];
-      html+='<button type="button" class="ha-fml-item" data-tmpl="'+escapeHTML(f.tmpl)+'" data-cat="'+cat+'" title="'+escapeHTML(f.desc)+'"><span class="ha-fml-cat">'+cat+'</span>'+escapeHTML(f.tmpl.replace(/\{[^}]+\}/g,'...'))+'</button>'
-    }
-  }
-  grid.innerHTML=html;
-  grid.addEventListener('click',function(e){
-    var btn=e.target.closest('.ha-fml-item');
-    if(!btn)return;
-    var tmpl=btn.getAttribute('data-tmpl');
-    if(tmpl)applyFormula(tmpl)
-  })
-}
-
-function applyFormula(tmpl){
-  var kw=keywordEl.value.trim()||'your topic';
-  var replacements={
-    '{num}':Math.floor(Math.random()*5+3).toString(),
-    '{adj}':['Proven','Essential','Ultimate','Powerful','Expert'][Math.floor(Math.random()*5)],
-    '{goal}':'Achieve '+kw,
-    '{time}':Math.floor(Math.random()*4+1)+' Minutes',
-    '{pain}':'the Struggle',
-    '{topic}':kw,
-    '{benefit}':['That Work','That Deliver','That Convert'][Math.floor(Math.random()*3)],
-    '{audience}':'Everyone',
-    '{obstacle}':'You\'re a Beginner',
-    '{expert}':'a Top Expert',
-    '{belief}':'Everything You Know',
-    '{bad_action}':'Overthinking',
-    '{good_action}':'Taking Action',
-    '{adj2}':'Hidden',
-    '{source}':'the Experts',
-    '{result}':'Think',
-    '{x}':'Option A',
-    '{y}':'Option B',
-    '{loss}':'Money',
-    '{common_thing}':'Bad Habits',
-    '{action}':'tried this',
-    '{end}':'a Pro',
-    '{start}':'a Beginner',
-    '{pro}':'Pro',
-    '{achieved}':'Did It'
-  };
-  var result=tmpl;
-  for(var key in replacements){result=result.replace(new RegExp(key.replace(/[-\/\\^$*+?.()|[\]{}]/g,'\\$&'),'g'),replacements[key])}
-  headlineEl.value=result;
-  updateCharCountSingle();computeScore();
-  // Switch to single tab
-  for(var j=0;j<tabs.length;j++){tabs[j].classList.remove('act')}
-  if(tabs.length>0)tabs[0].classList.add('act');
-  panelSingle.classList.add('act');panelCompare.classList.remove('act');
-  var batchPanel=document.getElementById('haPanelBatch');if(batchPanel)batchPanel.classList.remove('act');
-  toast('Formula applied!')
-}
-
-// --- BATCH ANALYSIS ---
-function runBatchAnalysis(){
-  var input=document.getElementById('haBatchInput');
-  var resultsDiv=document.getElementById('haBatchResults');
-  if(!input||!resultsDiv)return;
-  var lines=input.value.split('\n').map(function(s){return s.trim()}).filter(function(s){return s.length>0});
-  if(lines.length===0){resultsDiv.innerHTML='<div class="ha-empty">Enter at least one headline per line.</div>';return}
-  var scored=[];
-  for(var bi=0;bi<lines.length;bi++){
-    var line=lines[bi];
-    var tokens=line.toLowerCase().match(/\b\w+\b/g)||[];
-    if(tokens.length===0)continue;
-    var classified=classifyWords(tokens);
-    var type=detectType(line);
-    var sentiment=computeSentiment(tokens,classified);
-    var grade=computeGradeLevel(line,tokens);
-    var kw=keywordEl.value;
-    var kwStats=keywordStats(line,kw);
-    var stats={wordCount:tokens.length,charCount:line.length,avgWordLength:line.replace(/\s/g,'').length/(tokens.length||1),tokens:tokens,hasNumber:/\d/.test(line)};
-    var sc={structure:scoreStructure(stats,type,kwStats),wordBalance:scoreWordBalance(classified),emotion:scoreEmotion(classified,sentiment,type),readability:scoreReadability(stats,grade),total:0};
-    sc.total=Math.min(Math.round(sc.structure+sc.wordBalance+sc.emotion+sc.readability),100);
-    scored.push({text:line,score:sc,tokens:tokens,type:type})
-  }
-  scored.sort(function(a,b){return b.score.total-a.score.total});
-  var html='<table class="ha-batch-table"><thead><tr><th>#</th><th>Headline</th><th>Type</th><th>Words</th><th style="cursor:default">Score</th></tr></thead><tbody>';
-  for(var bi=0;bi<scored.length;bi++){
-    var s=scored[bi];
-    var rank=bi+1;
-    var c=s.score.total>=85?'var(--color-success)':s.score.total>=70?'var(--color-primary)':s.score.total>=50?'var(--color-warning,var(--color-primary))':'var(--color-error)';
-    html+='<tr data-batch-idx="'+bi+'" style="cursor:pointer"><td style="opacity:.4;font-weight:700">'+rank+'</td><td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escapeHTML(s.text.slice(0,60))+'</td><td style="opacity:.6">'+s.type.emoji+'</td><td style="text-align:center;opacity:.6">'+s.tokens.length+'</td><td class="ha-bt-score" style="color:'+c+'">'+s.score.total+'</td></tr>'
-  }
-  html+='</tbody></table>';
-  resultsDiv.innerHTML=html;
-  resultsDiv._batchData=scored
-}
-
-// --- SHARE ---
-function shareAnalysis(){
-  var h=headlineEl.value.trim();
-  if(!h){toast('Enter a headline first');return}
-  var kw=keywordEl.value.trim();
-  var params='headline='+encodeURIComponent(h);
-  if(kw)params+='&keyword='+encodeURIComponent(kw);
-  var url=window.location.origin+window.location.pathname+'#'+params;
-  if(!navigator.clipboard){toast('Copy requires HTTPS');return}
-  navigator.clipboard.writeText(url).then(function(){toast('Link copied!')}).catch(function(){toast('Copy failed')})
-}
-
-// --- URL HASH ---
-function loadFromHash(){
-  try{
-    var hash=window.location.hash.replace(/^#/,'');
-    if(!hash)return;
-    var params=new URLSearchParams(hash);
-    var h=params.get('headline');var kw=params.get('keyword');
-    if(h){headlineEl.value=h;if(kw)keywordEl.value=kw;updateCharCountSingle();computeScore()}
-  }catch(e){}
-}
-
-// --- SPARKLINE ---
-var scoreHistory=[];
-function updateSparkline(total){
-  scoreHistory.push(total);
-  if(scoreHistory.length>20)scoreHistory.shift();
-  if(scoreHistory.length<2)return;
-  var w=180,h=30,pad=2;
-  var min=Math.min.apply(null,scoreHistory),max=Math.max.apply(null,scoreHistory);
-  var range=Math.max(max-min,5);
-  var pts=[];
-  for(var i=0;i<scoreHistory.length;i++){
-    var x=pad+(i/(scoreHistory.length-1))*(w-2*pad);
-    var y=h-pad-((scoreHistory[i]-min)/range)*(h-2*pad);
-    pts.push(x.toFixed(1)+','+y.toFixed(1))
-  }
-  var polyline=pts.join(' ');
-  var color=total>=85?'#22c55e':total>=70?'var(--color-primary)':total>=50?'#f59e0b':'#ef4444';
-  var sparkDiv=document.getElementById('haSparkline');
-  if(sparkDiv)sparkDiv.innerHTML='<svg width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'" style="display:block"><polyline fill="none" stroke="'+color+'" stroke-width="1.5" points="'+polyline+'"/><circle cx="'+pts[pts.length-1].split(',')[0]+'" cy="'+pts[pts.length-1].split(',')[1]+'" r="2" fill="'+color+'"/></svg>'
-}
-
-// --- POWER WORD EXPLORER ---
-function renderPWCategories(){
-  var catsDiv=document.getElementById('haPWCats');
-  if(!catsDiv)return;
-  var html='';
-  for(var ci=0;ci<pwCategoriesList.length;ci++){
-    html+='<button type="button" class="ha-pw-cat'+(ci===0?' act':'')+'" data-cat="'+pwCategoriesList[ci]+'">'+pwCategoriesList[ci]+'</button>'
-  }
-  catsDiv.innerHTML=html;
-  renderPWWords(pwCategoriesList[0]);
-  catsDiv.addEventListener('click',function(e){
-    var btn=e.target.closest('.ha-pw-cat');
-    if(!btn)return;
-    catsDiv.querySelectorAll('.ha-pw-cat').forEach(function(b){b.classList.remove('act')});
-    btn.classList.add('act');
-    renderPWWords(btn.getAttribute('data-cat'))
-  })
-}
-function renderPWWords(cat){
-  var grid=document.getElementById('haPWGrid');
-  if(!grid||!pwCategories[cat])return;
-  var html='';
-  var words=pwCategories[cat];
-  for(var wi=0;wi<words.length;wi++){
-    html+='<button type="button" class="ha-pw-word" data-word="'+words[wi]+'">'+words[wi]+'</button>'
-  }
-  grid.innerHTML=html
-}
-document.addEventListener('click',function(e){
-  var btn=e.target.closest('.ha-pw-word');
-  if(!btn)return;
-  var word=btn.getAttribute('data-word');
-  if(!word)return;
-  var val=headlineEl.value;
-  var cursor=headlineEl.selectionStart||val.length;
-  headlineEl.value=val.slice(0,cursor)+' '+word+val.slice(cursor);
-  headlineEl.focus();
-  var newPos=cursor+word.length+1;
-  headlineEl.setSelectionRange(newPos,newPos);
-  updateCharCountSingle();computeScore();
-  toast('Added: '+word)
-});
-
-// --- PLATFORM PROFILES ---
-function applyPlatformProfile(platform){
-  var prof=platformProfiles[platform];
-  if(!prof)return;
-  if(document.getElementById('haWStruct')){
-    document.getElementById('haWStruct').value=prof.weights.structure;
-    document.getElementById('haWBalance').value=prof.weights.wordBalance;
-    document.getElementById('haWEmotion').value=prof.weights.emotion;
-    document.getElementById('haWReadability').value=prof.weights.readability;
-    updateWeightDisplay()
-  }
-}
-
-// --- WEIGHT SLIDERS ---
-function updateWeightDisplay(){
-  var ws=readWeights();
-  document.getElementById('haWVStruct').textContent=ws.structure;
-  document.getElementById('haWVBalance').textContent=ws.wordBalance;
-  document.getElementById('haWVEmotion').textContent=ws.emotion;
-  document.getElementById('haWVReadability').textContent=ws.readability;
-  try{localStorage.setItem('sb_ha_weights',JSON.stringify(ws))}catch(e){}
-  return ws
-}
-function loadWeights(){
-  try{
-    var saved=JSON.parse(localStorage.getItem('sb_ha_weights'));
-    if(saved){
-      if(saved.structure!=null)document.getElementById('haWStruct').value=saved.structure;
-      if(saved.wordBalance!=null)document.getElementById('haWBalance').value=saved.wordBalance;
-      if(saved.emotion!=null)document.getElementById('haWEmotion').value=saved.emotion;
-      if(saved.readability!=null)document.getElementById('haWReadability').value=saved.readability;
-    }
-  }catch(e){}
-  updateWeightDisplay()
-}
-
-// --- READING TIME + COMPLEX WORD HIGHLIGHT ---
-function computeReadingTime(text){
-  var wpm=238;var words=text.trim().split(/\s+/).filter(function(s){return s.length>0}).length;var seconds=Math.round((words/wpm)*60);if(seconds<1)return'<1 sec';if(seconds<60)return seconds+' sec';return Math.floor(seconds/60)+' min '+(seconds%60)+' sec'
-}
-function getHighlightedHeadline(text){
-  if(!text.trim())return escapeHTML(text);
-  var tokens=text.match(/\b\w+\b/g)||[];
-  var result='';var lastIdx=0;
-  for(var ti=0;ti<tokens.length;ti++){
-    var word=tokens[ti];
-    var idx=text.toLowerCase().indexOf(word.toLowerCase(),lastIdx);
-    if(idx<0){result+=escapeHTML(text.slice(lastIdx));break}
-    result+=escapeHTML(text.slice(lastIdx,idx));
-    var syl=1;
-    if(word.length<=3)syl=1;else{var w=word.toLowerCase().replace(/e$/,'').replace(/[aeiouy]{2,}/g,'a');var m=w.match(/[aeiouy]/g);syl=m?m.length:1}
-    if(syl>=3)result+='<span class="ha-highlight"><span class="ha-hl-complex" title="'+syl+' syllables">'+escapeHTML(word)+'</span></span>';
-    else result+=escapeHTML(word);
-    lastIdx=idx+word.length
-  }
-  result+=escapeHTML(text.slice(lastIdx));
-  return result
-}
-
-// --- EVENT LISTENERS ---
-var batchInput=document.getElementById('haBatchInput');
-var batchResultsDiv=document.getElementById('haBatchResults');
-var shareBtn=document.getElementById('haShareBtn');
-var batchPanel=document.getElementById('haPanelBatch');
-
-if(batchInput)batchInput.addEventListener('input',debounce(runBatchAnalysis,400));
-if(batchResultsDiv)batchResultsDiv.addEventListener('click',function(e){
-  var row=e.target.closest('tr[data-batch-idx]');
-  if(!row)return;
-  var idx=parseInt(row.getAttribute('data-batch-idx'),10);
-  var data=this._batchData;
-  if(data&&data[idx]){headlineEl.value=data[idx].text;updateCharCountSingle();computeScore();toast('Loaded into analyzer')}
-});
-var pfSelect=document.getElementById('haPlatform');
-if(pfSelect)pfSelect.addEventListener('change',function(){applyPlatformProfile(this.value);computeScore()});
-var wSliders=['haWStruct','haWBalance','haWEmotion','haWReadability'];
-for(var si=0;si<wSliders.length;si++){(function(id){var el=document.getElementById(id);if(el)el.addEventListener('input',function(){updateWeightDisplay();debouncedScore()})})(wSliders[si])}
-if(shareBtn)shareBtn.addEventListener('click',shareAnalysis);
-
-headlineEl.addEventListener('input',function(){updateCharCountSingle();debouncedScore()});
-keywordEl.addEventListener('input',debouncedScore);
-cmp1.addEventListener('input',function(){updateCharCountC1();debouncedCompare()});
-cmp2.addEventListener('input',function(){updateCharCountC2();debouncedCompare()});
-var debouncedScore=debounce(computeScore,300);
-var debouncedCompare=debounce(function(){
-  var t1=cmp1.value.trim(),t2=cmp2.value.trim();
-  if(!t1&&!t2){clearResults();return}
-  var kw=keywordEl.value;
-  function scoreCmp(text){
-    var tokens=text.toLowerCase().match(/\b\w+\b/g)||[];
-    if(tokens.length===0)return null;
-    var classified=classifyWords(tokens);
-    var type=detectType(text);
-    var sentiment=computeSentiment(tokens,classified);
-    var grade=computeGradeLevel(text,tokens);
-    var kwStats=keywordStats(text,kw);
-    var stats={wordCount:tokens.length,charCount:text.length,avgWordLength:text.replace(/\s/g,'').length/(tokens.length||1),tokens:tokens,hasNumber:/\d/.test(text)};
-    var sc={structure:scoreStructure(stats,type,kwStats),wordBalance:scoreWordBalance(classified),emotion:scoreEmotion(classified,sentiment,type),readability:scoreReadability(stats,grade),total:0};
-    sc.total=Math.min(Math.round(sc.structure+sc.wordBalance+sc.emotion+sc.readability),100);
-    return{scores:sc,metrics:{type:type,sentiment:sentiment,wordCount:tokens.length,charCount:text.length,gradeLabel:grade.label,classified:classified},kwStats:kwStats,clickbait:detectClickbait(text),emotions:analyzeEmotions(tokens)}
-  }
-  var r1=scoreCmp(t1),r2=scoreCmp(t2);
-  var best=null;
-  if(r1&&r2){if(r1.scores.total>r2.scores.total)best=1;else if(r2.scores.total>r1.scores.total)best=2}
-  else if(r1)best=1;else if(r2)best=2;
-  var h='';
-  if(r1)h+='<div class="ha-card-sm'+(best===1?' ha-winner':'')+'"><div style="display:flex;align-items:center;gap:10px"><div class="ha-score-ring" style="width:80px;height:80px;margin:0"><svg width="80" height="80" viewBox="0 0 120 120"><circle class="ha-sr-bg" cx="60" cy="60" r="50"/><circle class="ha-sr-fg" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="'+(CIRC-(CIRC*r1.scores.total/100))+'" style="stroke:'+(r1.scores.total>=85?'var(--color-success)':r1.scores.total>=70?'var(--color-primary)':r1.scores.total>=50?'var(--color-warning,var(--color-primary))':'var(--color-error)')+'"></circle></svg><div class="ha-score-val" style="font-size:1rem"><span>'+r1.scores.total+'</span></div></div><div style="flex:1;font-size:.55rem;font-weight:700"><div>'+escapeHTML(t1.slice(0,80))+'</div><div style="opacity:.4;margin-top:3px">'+r1.metrics.type.emoji+' '+escapeHTML(r1.metrics.type.label)+' \u00B7 '+r1.metrics.wordCount+' words \u00B7 '+r1.metrics.charCount+' chars</div></div></div></div>';
-  else h+='<div class="ha-card-sm ha-empty" style="padding:20px;text-align:center">Enter Headline A</div>';
-  if(r2)h+='<div class="ha-card-sm'+(best===2?' ha-winner':'')+'"><div style="display:flex;align-items:center;gap:10px"><div class="ha-score-ring" style="width:80px;height:80px;margin:0"><svg width="80" height="80" viewBox="0 0 120 120"><circle class="ha-sr-bg" cx="60" cy="60" r="50"/><circle class="ha-sr-fg" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="'+(CIRC-(CIRC*r2.scores.total/100))+'" style="stroke:'+(r2.scores.total>=85?'var(--color-success)':r2.scores.total>=70?'var(--color-primary)':r2.scores.total>=50?'var(--color-warning,var(--color-primary))':'var(--color-error)')+'"></circle></svg><div class="ha-score-val" style="font-size:1rem"><span>'+r2.scores.total+'</span></div></div><div style="flex:1;font-size:.55rem;font-weight:700"><div>'+escapeHTML(t2.slice(0,80))+'</div><div style="opacity:.4;margin-top:3px">'+r2.metrics.type.emoji+' '+escapeHTML(r2.metrics.type.label)+' \u00B7 '+r2.metrics.wordCount+' words \u00B7 '+r2.metrics.charCount+' chars</div></div></div></div>';
-  else h+='<div class="ha-card-sm ha-empty" style="padding:20px;text-align:center">Enter Headline B</div>';
-  if(r1&&r2)h='<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'+h+'</div>';
-  if(best===1)h+='<div style="margin-top:10px;font-size:.55rem;font-weight:800;text-align:center;color:var(--color-success)">Headline A wins by '+(r1.scores.total-r2.scores.total)+' points</div>';
-  else if(best===2)h+='<div style="margin-top:10px;font-size:.55rem;font-weight:800;text-align:center;color:var(--color-success)">Headline B wins by '+(r2.scores.total-r1.scores.total)+' points</div>';
-  else if(r1&&r2&&best===null)h+='<div style="margin-top:10px;font-size:.55rem;font-weight:800;text-align:center;opacity:.4">Tie</div>';
-  suggestionList.innerHTML=h
-},300);
-
-for(var i=0;i<tabs.length;i++){
-  tabs[i].addEventListener('click',function(){
-    for(var j=0;j<tabs.length;j++){tabs[j].classList.remove('act')}
-    this.classList.add('act');
-    var tab=this.getAttribute('data-tab');
-    panelSingle.classList.toggle('act',tab==='single');
-    panelCompare.classList.toggle('act',tab==='compare');
-    if(batchPanel)batchPanel.classList.toggle('act',tab==='batch');
-    if(tab==='batch')setTimeout(runBatchAnalysis,50);
-    clearResults()
-  })
-}
-
-historyList.addEventListener('click',function(e){
-  var del=e.target.closest('.ha-hr-del');
-  if(del){var idx=parseInt(del.getAttribute('data-idx'),10);deleteHistory(idx);return}
-  var row=e.target.closest('.ha-history-row');
-  if(!row)return;
-  var idx=parseInt(row.getAttribute('data-idx'),10);
-  var arr=loadHistory();
-  if(!arr[idx])return;
-  headlineEl.value=arr[idx].headline||'';
-  keywordEl.value=arr[idx].keyword||'';
-  updateCharCountSingle();
-  computeScore()
-});
-
-copyBtn.addEventListener('click',copyReport);
-resetBtn.addEventListener('click',resetAll);
-updateCharCountSingle();updateCharCountC1();updateCharCountC2();
-clearResults();
-renderHistory();
-renderFormulas();renderPWCategories();loadWeights();
-loadFromHash();
-
 
   return {
+    activeTab: 'single',
+    headline: '',
+    keyword: '',
+    platform: 'blog',
+    cmp1: '',
+    cmp2: '',
+    batchInput: '',
+    batchRows: [],
+    batchAttempted: false,
+    wStruct: 35,
+    wBalance: 25,
+    wEmotion: 20,
+    wReadability: 20,
+    result: null,
+    compareResult: { r1: null, r2: null, best: null },
+    scoreHistory: [],
+    history: [],
+    pwCategoriesList: pwCategoriesList,
+    pwCat: pwCategoriesList[0],
+    toastMsg: '',
+    toastVisible: false,
+
+    get formulaItems() {
+      var cats = {}, out = [];
+      for (var i = 0; i < headlineFormulas.length; i++) {
+        var f = headlineFormulas[i];
+        if (!cats[f.cat]) { cats[f.cat] = []; }
+        cats[f.cat].push(f);
+      }
+      var keys = Object.keys(cats);
+      for (var ci = 0; ci < keys.length; ci++) {
+        var cat = keys[ci], items = cats[cat];
+        for (var fi = 0; fi < items.length; fi++) {
+          var item = items[fi];
+          out.push({ cat: cat, tmpl: item.tmpl, desc: item.desc, preview: item.tmpl.replace(/\{[^}]+\}/g, '...') });
+        }
+      }
+      return out;
+    },
+
+    get currentPwWords() {
+      return pwCategories[this.pwCat] || [];
+    },
+
+    get ringOffset() {
+      if (!this.result) { return CIRC; }
+      return CIRC - (CIRC * this.result.scores.total / 100);
+    },
+
+    get sentimentColor() {
+      if (!this.result) { return 'var(--color-base-content)'; }
+      var s = this.result.metrics.sentiment;
+      return s === 'Positive' ? 'var(--color-success)' : s === 'Negative' ? 'var(--color-error)' : 'var(--color-base-content)';
+    },
+
+    get readingTime() {
+      return computeReadingTime(this.headline || '');
+    },
+
+    get emotionBars() {
+      if (!this.result || !this.result.emotions || this.result.emotions.intensity <= 0) { return []; }
+      var ecolors = { joy: '#f59e0b', trust: '#10b981', fear: '#8b5cf6', surprise: '#f97316', anticipation: '#3b82f6', anger: '#ef4444', sadness: '#6366f1', disgust: '#84cc16' };
+      var elabels = { joy: 'Joy', trust: 'Trust', fear: 'Fear', surprise: 'Surprise', anticipation: 'Anticipation', anger: 'Anger', sadness: 'Sadness', disgust: 'Disgust' };
+      var counts = this.result.emotions.counts, maxCount = 0;
+      for (var k in counts) { if (counts[k] > maxCount) { maxCount = counts[k]; } }
+      maxCount = Math.max(maxCount, 1);
+      var out = [];
+      for (var key in counts) {
+        if (counts[key] > 0) {
+          out.push({ key: key, label: elabels[key], pct: Math.round((counts[key] / maxCount) * 100), color: ecolors[key] });
+        }
+      }
+      return out;
+    },
+
+    get clickbaitColor() {
+      if (!this.result || !this.result.clickbait) { return 'var(--color-success)'; }
+      var cb = this.result.clickbait;
+      return cb.isClickbait ? 'var(--color-error)' : cb.score > 15 ? 'var(--color-warning,var(--color-primary))' : 'var(--color-success)';
+    },
+
+    get clickbaitLabel() {
+      if (!this.result || !this.result.clickbait) { return ''; }
+      var cb = this.result.clickbait;
+      return 'Clickbait Risk: ' + cb.level + ' (' + cb.score + '/100)' + (cb.flags.length > 0 ? ' \u00B7 ' + cb.flags.join(', ') : '');
+    },
+
+    get serpUrl() {
+      if (!this.result) { return 'https://www.example.com/blog/headline'; }
+      return 'https://www.example.com/blog/' + this.result.metrics.type.label.toLowerCase().replace(/\s+/g, '-');
+    },
+
+    get serpTruncPct() {
+      if (!this.result || !this.result.serpPreview) { return 0; }
+      return Math.min(100, Math.round((this.result.serpPreview.pixels / 600) * 100));
+    },
+
+    get serpStatusColor() {
+      if (!this.result || !this.result.serpPreview) { return 'var(--color-success)'; }
+      var sp = this.result.serpPreview;
+      return sp.danger ? 'var(--color-error)' : sp.warning ? 'var(--color-warning,var(--color-primary))' : 'var(--color-success)';
+    },
+
+    get serpStatusText() {
+      if (!this.result || !this.result.serpPreview) { return ''; }
+      var sp = this.result.serpPreview;
+      return (sp.danger ? 'Overflow' : sp.warning ? 'Warning' : 'Safe') + ' \u00B7 ' + sp.pixels + 'px';
+    },
+
+    get sparkline() {
+      if (this.scoreHistory.length < 2) { return { visible: false, points: '', color: '#22c55e', lastX: 0, lastY: 0 }; }
+      var w = 180, h = 30, pad = 2;
+      var min = Math.min.apply(null, this.scoreHistory), max = Math.max.apply(null, this.scoreHistory);
+      var range = Math.max(max - min, 5), pts = [];
+      for (var i = 0; i < this.scoreHistory.length; i++) {
+        var x = pad + (i / (this.scoreHistory.length - 1)) * (w - 2 * pad);
+        var y = h - pad - ((this.scoreHistory[i] - min) / range) * (h - 2 * pad);
+        pts.push(x.toFixed(1) + ',' + y.toFixed(1));
+      }
+      var last = pts[pts.length - 1].split(',');
+      var total = this.scoreHistory[this.scoreHistory.length - 1];
+      var color = total >= 85 ? '#22c55e' : total >= 70 ? 'var(--color-primary)' : total >= 50 ? '#f59e0b' : '#ef4444';
+      return { visible: true, points: pts.join(' '), color: color, lastX: last[0], lastY: last[1] };
+    },
+
+    get compareBanner() {
+      var cr = this.compareResult;
+      if (cr.best === 1) { return 'Headline A wins by ' + (cr.r1.scores.total - cr.r2.scores.total) + ' points'; }
+      if (cr.best === 2) { return 'Headline B wins by ' + (cr.r2.scores.total - cr.r1.scores.total) + ' points'; }
+      if (cr.r1 && cr.r2 && cr.best === null) { return 'Tie'; }
+      return '';
+    },
+
     init: function() {
-      if (typeof calc === 'function') calc();
-      else if (typeof generate === 'function') generate();
-      else if (typeof gen === 'function') gen();
-      else if (typeof render === 'function') render();
-      else if (typeof update === 'function') update();
-      else if (typeof calculate === 'function') calculate();
-      else if (typeof build === 'function') build();
+      this.loadHistory();
+      this.loadWeights();
+      this.loadFromHash();
+    },
+
+    toast: function(m) {
+      var self = this;
+      this.toastMsg = m;
+      this.toastVisible = true;
+      if (_toastTimer) { clearTimeout(_toastTimer); }
+      _toastTimer = setTimeout(function() { self.toastVisible = false; }, 2200);
+    },
+
+    charWarnLevel: function(txt) {
+      var len = (txt || '').length;
+      return len <= 65 ? 'ok' : len <= 80 ? 'warn' : 'err';
+    },
+
+    scoreColor: function(s) {
+      return s >= 85 ? 'var(--color-success)' : s >= 70 ? 'var(--color-primary)' : s >= 50 ? 'var(--color-warning,var(--color-primary))' : 'var(--color-error)';
+    },
+
+    cmpOffset: function(total) {
+      return CIRC - (CIRC * total / 100);
+    },
+
+    barStyle: function(key, full) {
+      if (!this.result) { return 'width:0%;background:var(--color-base-300)'; }
+      var val = this.result.scores[key] || 0;
+      var pct = Math.min(Math.round((val / full) * 100), 100);
+      var c = pct >= 80 ? 'var(--color-success)' : pct >= 50 ? 'var(--color-warning,var(--color-primary))' : 'var(--color-error)';
+      return 'width:' + pct + '%;background:' + c;
+    },
+
+    readWeights: function() {
+      return {
+        structure: parseInt(this.wStruct, 10) || 0,
+        wordBalance: parseInt(this.wBalance, 10) || 0,
+        emotion: parseInt(this.wEmotion, 10) || 0,
+        readability: parseInt(this.wReadability, 10) || 0
+      };
+    },
+
+    saveWeights: function() {
+      try { localStorage.setItem('sb_ha_weights', JSON.stringify(this.readWeights())); } catch (e) {}
+    },
+
+    loadWeights: function() {
+      try {
+        var saved = JSON.parse(localStorage.getItem('sb_ha_weights'));
+        if (saved) {
+          if (saved.structure != null) { this.wStruct = saved.structure; }
+          if (saved.wordBalance != null) { this.wBalance = saved.wordBalance; }
+          if (saved.emotion != null) { this.wEmotion = saved.emotion; }
+          if (saved.readability != null) { this.wReadability = saved.readability; }
+        }
+      } catch (e) {}
+    },
+
+    onWeightInput: function() {
+      this.saveWeights();
+      this.debouncedScore();
+    },
+
+    applyPlatformProfile: function(platform) {
+      var prof = platformProfiles[platform];
+      if (!prof) { return; }
+      this.wStruct = prof.weights.structure;
+      this.wBalance = prof.weights.wordBalance;
+      this.wEmotion = prof.weights.emotion;
+      this.wReadability = prof.weights.readability;
+      this.saveWeights();
+    },
+
+    switchTab: function(tab) {
+      this.activeTab = tab;
+      this.clearResults();
+      if (tab === 'batch') {
+        var self = this;
+        setTimeout(function() { self.runBatchAnalysis(); }, 50);
+      }
+    },
+
+    clearResults: function() {
+      this.result = null;
+      this.compareResult = { r1: null, r2: null, best: null };
+      this.scoreHistory = [];
+    },
+
+    computeScore: function() {
+      var res = scoreTextPure(this.headline, this.keyword, this.readWeights());
+      if (!res) { this.clearResults(); return; }
+      this.result = res;
+      this.scoreHistory.push(res.scores.total);
+      if (this.scoreHistory.length > 20) { this.scoreHistory.shift(); }
+      this.saveHistory(res);
+    },
+
+    debouncedScore: function() {
+      var self = this;
+      if (_scoreTimer) { clearTimeout(_scoreTimer); }
+      _scoreTimer = setTimeout(function() { self.computeScore(); }, 300);
+    },
+
+    debouncedCompare: function() {
+      var self = this;
+      if (_cmpTimer) { clearTimeout(_cmpTimer); }
+      _cmpTimer = setTimeout(function() {
+        var t1 = (self.cmp1 || '').trim(), t2 = (self.cmp2 || '').trim();
+        if (!t1 && !t2) { self.clearResults(); return; }
+        var r1 = scoreTextPure(t1, self.keyword, null);
+        var r2 = scoreTextPure(t2, self.keyword, null);
+        var best = null;
+        if (r1 && r2) {
+          if (r1.scores.total > r2.scores.total) { best = 1; }
+          else if (r2.scores.total > r1.scores.total) { best = 2; }
+        } else if (r1) { best = 1; }
+        else if (r2) { best = 2; }
+        self.compareResult = { r1: r1, r2: r2, best: best };
+      }, 300);
+    },
+
+    runBatchAnalysis: function() {
+      var lines = (this.batchInput || '').split('\n').map(function(s) { return s.trim(); }).filter(function(s) { return s.length > 0; });
+      this.batchAttempted = true;
+      if (!lines.length) { this.batchRows = []; return; }
+      var scored = [];
+      for (var bi = 0; bi < lines.length; bi++) {
+        var r = scoreTextPure(lines[bi], this.keyword, null);
+        if (r) { scored.push({ text: lines[bi], score: r.scores, tokens: r.metrics.tokens, type: r.metrics.type }); }
+      }
+      scored.sort(function(a, b) { return b.score.total - a.score.total; });
+      this.batchRows = scored;
+    },
+
+    debouncedBatch: function() {
+      var self = this;
+      if (_batchTimer) { clearTimeout(_batchTimer); }
+      _batchTimer = setTimeout(function() { self.runBatchAnalysis(); }, 400);
+    },
+
+    loadFromBatch: function(idx) {
+      var row = this.batchRows[idx];
+      if (!row) { return; }
+      this.headline = row.text;
+      this.computeScore();
+      this.toast('Loaded into analyzer');
+    },
+
+    applyFormula: function(tmpl) {
+      var kw = (this.keyword || '').trim() || 'your topic';
+      var replacements = {
+        '{num}': Math.floor(Math.random() * 5 + 3).toString(),
+        '{adj}': ['Proven', 'Essential', 'Ultimate', 'Powerful', 'Expert'][Math.floor(Math.random() * 5)],
+        '{goal}': 'Achieve ' + kw,
+        '{time}': Math.floor(Math.random() * 4 + 1) + ' Minutes',
+        '{pain}': 'the Struggle',
+        '{topic}': kw,
+        '{benefit}': ['That Work', 'That Deliver', 'That Convert'][Math.floor(Math.random() * 3)],
+        '{audience}': 'Everyone',
+        '{obstacle}': "You're a Beginner",
+        '{expert}': 'a Top Expert',
+        '{belief}': 'Everything You Know',
+        '{bad_action}': 'Overthinking',
+        '{good_action}': 'Taking Action',
+        '{adj2}': 'Hidden',
+        '{source}': 'the Experts',
+        '{result}': 'Think',
+        '{x}': 'Option A',
+        '{y}': 'Option B',
+        '{loss}': 'Money',
+        '{common_thing}': 'Bad Habits',
+        '{action}': 'tried this',
+        '{end}': 'a Pro',
+        '{start}': 'a Beginner',
+        '{pro}': 'Pro',
+        '{achieved}': 'Did It'
+      };
+      var res = tmpl;
+      for (var key in replacements) {
+        res = res.replace(new RegExp(key.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&'), 'g'), replacements[key]);
+      }
+      this.headline = res;
+      this.activeTab = 'single';
+      this.computeScore();
+      this.toast('Formula applied!');
+    },
+
+    insertPowerWord: function(word) {
+      var el = this.$refs.headlineInput;
+      var val = this.headline || '';
+      var cursor = el && typeof el.selectionStart === 'number' ? el.selectionStart : val.length;
+      this.headline = val.slice(0, cursor) + ' ' + word + val.slice(cursor);
+      var newPos = cursor + word.length + 1;
+      var self = this;
+      this.$nextTick(function() {
+        if (el) { el.focus(); el.setSelectionRange(newPos, newPos); }
+        self.computeScore();
+      });
+      this.toast('Added: ' + word);
+    },
+
+    applyRewrite: function(rw) {
+      this.headline = rw;
+      this.computeScore();
+    },
+
+    loadHistory: function() {
+      try {
+        this.history = JSON.parse(localStorage.getItem('sb_ha_history') || '[]');
+      } catch (e) {
+        this.history = [];
+      }
+    },
+
+    saveHistory: function(res) {
+      var arr = this.history.slice();
+      arr.unshift(res);
+      if (arr.length > 10) { arr = arr.slice(0, 10); }
+      this.history = arr;
+      try { localStorage.setItem('sb_ha_history', JSON.stringify(arr)); } catch (e) {}
+    },
+
+    loadHistoryItem: function(idx) {
+      var h = this.history[idx];
+      if (!h) { return; }
+      this.headline = h.headline || '';
+      this.keyword = h.keyword || '';
+      this.activeTab = 'single';
+      this.computeScore();
+    },
+
+    deleteHistory: function(idx) {
+      var arr = this.history.slice();
+      arr.splice(idx, 1);
+      this.history = arr;
+      try { localStorage.setItem('sb_ha_history', JSON.stringify(arr)); } catch (e) {}
+    },
+
+    copyReport: function() {
+      this.computeScore();
+      if (!this.result) { this.toast('Enter a headline first'); return; }
+      var r = this.result;
+      var txt = '=== Headline Analysis Report ===\n';
+      txt += 'Headline: ' + this.headline + '\n';
+      if ((this.keyword || '').trim()) { txt += 'Target Keyword: ' + this.keyword.trim() + '\n'; }
+      txt += 'Overall Score: ' + r.scores.total + '/100\n';
+      txt += 'Breakdown:\n';
+      txt += '  Structure: ' + r.scores.structure + '/35\n';
+      txt += '  Word Balance: ' + r.scores.wordBalance + '/25\n';
+      txt += '  Emotion: ' + r.scores.emotion + '/20\n';
+      txt += '  Readability: ' + r.scores.readability + '/20\n';
+      if (r.clickbait) { txt += 'Clickbait Risk: ' + this.clickbaitLabel + '\n'; }
+      txt += '\nSuggestions:\n';
+      if (r.rewrites && r.rewrites.length > 0) {
+        txt += 'Alternatives:\n';
+        for (var ri = 0; ri < r.rewrites.length; ri++) { txt += '  \u2022 ' + r.rewrites[ri] + '\n'; }
+      }
+      for (var i = 0; i < r.recommendations.length; i++) { txt += '  \u2022 ' + r.recommendations[i] + '\n'; }
+      txt += '\n--- storybrainai.com/tool/headline-analyzer';
+      if (!navigator.clipboard) { this.toast('Copy requires HTTPS'); return; }
+      var self = this;
+      navigator.clipboard.writeText(txt).then(function() { self.toast('Report copied!'); }).catch(function() { self.toast('Copy failed'); });
+    },
+
+    shareAnalysis: function() {
+      var h = (this.headline || '').trim();
+      if (!h) { this.toast('Enter a headline first'); return; }
+      var kw = (this.keyword || '').trim();
+      var params = 'headline=' + encodeURIComponent(h);
+      if (kw) { params += '&keyword=' + encodeURIComponent(kw); }
+      var url = window.location.origin + window.location.pathname + '#' + params;
+      if (!navigator.clipboard) { this.toast('Copy requires HTTPS'); return; }
+      var self = this;
+      navigator.clipboard.writeText(url).then(function() { self.toast('Link copied!'); }).catch(function() { self.toast('Copy failed'); });
+    },
+
+    loadFromHash: function() {
+      try {
+        var hash = window.location.hash.replace(/^#/, '');
+        if (!hash) { return; }
+        var params = new URLSearchParams(hash);
+        var h = params.get('headline');
+        var kw = params.get('keyword');
+        if (h) {
+          this.headline = h;
+          if (kw) { this.keyword = kw; }
+          this.computeScore();
+        }
+      } catch (e) {}
+    },
+
+    resetAll: function() {
+      this.headline = '';
+      this.keyword = '';
+      this.cmp1 = '';
+      this.cmp2 = '';
+      this.clearResults();
     }
   };
 };

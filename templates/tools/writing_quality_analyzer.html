@@ -96,20 +96,20 @@
           <fieldset class="fieldset">
             <legend class="fieldset-legend text-xs font-bold uppercase tracking-widest opacity-60 flex justify-between w-full">
               <span>Text to Analyze</span>
-              <span class="font-mono font-normal text-[10px]" id="wqaCharCount">0 / 5000</span>
+              <span class="font-mono font-normal text-[10px]" id="wqaCharCount" x-text="inputText.length + ' / 5000'">0 / 5000</span>
             </legend>
-            <textarea id="wqaInput" class="textarea w-full h-52 font-mono text-[13px] leading-relaxed" placeholder="Paste an article, essay, email, or any text here..." spellcheck="true" maxlength="5000" aria-label="Text for writing quality analysis"></textarea>
+            <textarea id="wqaInput" x-model="inputText" class="textarea w-full h-52 font-mono text-[13px] leading-relaxed" placeholder="Paste an article, essay, email, or any text here..." spellcheck="true" maxlength="5000" aria-label="Text for writing quality analysis"></textarea>
           </fieldset>
           <div class="grid grid-cols-4 gap-2 p-2 bg-base-200/20 rounded-xl" id="wqaStats">
-            <div class="wqa-stat-card"><div class="wqa-stat-val" id="wqaWords">0</div><div class="wqa-stat-label">Words</div></div>
-            <div class="wqa-stat-card"><div class="wqa-stat-val" id="wqaSents">0</div><div class="wqa-stat-label">Sentences</div></div>
-            <div class="wqa-stat-card"><div class="wqa-stat-val" id="wqaChars">0</div><div class="wqa-stat-label">Chars</div></div>
-            <div class="wqa-stat-card"><div class="wqa-stat-val" id="wqaReadTime">0s</div><div class="wqa-stat-label">Reading</div></div>
+            <div class="wqa-stat-card"><div class="wqa-stat-val" id="wqaWords" x-text="statWords">0</div><div class="wqa-stat-label">Words</div></div>
+            <div class="wqa-stat-card"><div class="wqa-stat-val" id="wqaSents" x-text="statSents">0</div><div class="wqa-stat-label">Sentences</div></div>
+            <div class="wqa-stat-card"><div class="wqa-stat-val" id="wqaChars" x-text="inputText.length">0</div><div class="wqa-stat-label">Chars</div></div>
+            <div class="wqa-stat-card"><div class="wqa-stat-val" id="wqaReadTime" x-text="statReadTime">0s</div><div class="wqa-stat-label">Reading</div></div>
           </div>
           <div class="flex flex-wrap gap-2">
-            <button type="button" class="btn btn-primary btn-sm gap-1.5 flex-1" id="wqaGo">{{ lucide_icon("sparkles","w-4 h-4", 16) | safe }} Analyze</button>
-            <button type="button" class="btn btn-ghost btn-sm gap-1.5" id="wqaReset">{{ lucide_icon("rotate-ccw","w-4 h-4", 16) | safe }} Reset</button>
-            <button type="button" class="btn btn-ghost btn-sm gap-1.5" id="wqaSample">{{ lucide_icon("file-plus","w-4 h-4", 16) | safe }} Sample</button>
+            <button type="button" class="btn btn-primary btn-sm gap-1.5 flex-1" id="wqaGo" @click="run()">{{ lucide_icon("sparkles","w-4 h-4", 16) | safe }} Analyze</button>
+            <button type="button" class="btn btn-ghost btn-sm gap-1.5" id="wqaReset" @click="resetAll()">{{ lucide_icon("rotate-ccw","w-4 h-4", 16) | safe }} Reset</button>
+            <button type="button" class="btn btn-ghost btn-sm gap-1.5" id="wqaSample" @click="loadSample()">{{ lucide_icon("file-plus","w-4 h-4", 16) | safe }} Sample</button>
           </div>
         </div>
       </div>
@@ -123,15 +123,15 @@
           <h3 class="card-title text-lg font-black tracking-tight gap-3">
             {{ lucide_icon("list-checks","w-5 h-5", 20) | safe }} Analysis
           </h3>
-          <span class="text-[10px] font-mono opacity-30" id="wqaStatus">Waiting for input</span>
+          <span class="text-[10px] font-mono opacity-30" id="wqaStatus" x-text="statusText">Waiting for input</span>
         </div>
 
-        <div id="wqaEmpty" class="flex flex-col items-center justify-center py-12 text-center opacity-40">
+        <div id="wqaEmpty" class="flex flex-col items-center justify-center py-12 text-center opacity-40" x-show="!hasResults">
           {{ lucide_icon("pen-tool","w-12 h-12", 48) | safe }}
           <p class="mt-4 text-sm">Paste text above and click <strong>Analyze</strong></p>
         </div>
 
-        <div id="wqaResults" style="display:none">
+        <div id="wqaResults" x-show="hasResults">
           <div class="flex flex-wrap gap-1.5 mb-3 wqa-legend">
             <span class="wqa-legend-item"><span class="wqa-legend-dot" style="background:#a855f7"></span>Passive</span>
             <span class="wqa-legend-item"><span class="wqa-legend-dot" style="background:#f97316"></span>Adverb</span>
@@ -142,20 +142,32 @@
 
           <div class="border border-base-300/20 rounded-xl p-4 mb-4">
             <div class="text-[10px] font-bold uppercase tracking-wider opacity-50 mb-2">Annotated Text <span class="font-normal opacity-30">— hover highlights for details</span></div>
-            <div class="wqa-orig-panel" id="wqaAnnotated"></div>
+            <div class="wqa-orig-panel" id="wqaAnnotated">
+              <template x-for="(seg, sIdx) in annotatedSegments" :key="sIdx">
+                <span :class="seg.highlight ? seg.cls : ''"><span x-text="seg.text"></span><template x-if="seg.highlight"><span class="wqa-tooltip" x-text="seg.tip"></span></template></span>
+              </template>
+            </div>
           </div>
 
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
             <div class="border border-base-300/20 rounded-xl p-4 flex flex-col items-center justify-center">
-              <div class="wqa-grade-ring" id="wqaGradeRing" style="background:conic-gradient(var(--color-base-300) 0%,var(--color-base-300) 100%)">
-                <div class="wqa-grade-ring-inner"><span id="wqaGradeLetter">—</span></div>
+              <div class="wqa-grade-ring" id="wqaGradeRing" :style="gradeRingStyle">
+                <div class="wqa-grade-ring-inner"><span id="wqaGradeLetter" :class="gradeClass" x-text="gradeLetter">—</span></div>
               </div>
               <div class="text-[10px] font-bold uppercase tracking-wider opacity-50 mt-2">Quality Grade</div>
-              <div class="text-[11px] opacity-35 mt-0.5" id="wqaGradeLabel">Waiting</div>
+              <div class="text-[11px] opacity-35 mt-0.5" id="wqaGradeLabel" x-text="gradeLabel">Waiting</div>
             </div>
             <div class="lg:col-span-2 border border-base-300/20 rounded-xl p-4">
               <div class="text-[10px] font-bold uppercase tracking-wider opacity-50 mb-2">Score Breakdown</div>
-              <div id="wqaBreakdown"></div>
+              <div id="wqaBreakdown">
+                <template x-for="bd in breakdownItems" :key="bd.label">
+                  <div class="wqa-score-row">
+                    <span class="wqa-score-label" x-text="bd.label"></span>
+                    <div class="wqa-score-bar-wrap"><div class="wqa-score-bar" :style="'width:' + bd.score + '%;background:' + bd.color"></div></div>
+                    <span class="wqa-score-val" x-text="bd.score + '%'"></span>
+                  </div>
+                </template>
+              </div>
             </div>
           </div>
 
@@ -163,81 +175,176 @@
             <div class="border border-base-300/20 rounded-xl p-4">
               <div class="text-[10px] font-bold uppercase tracking-wider opacity-50 mb-2 flex items-center gap-2">
                 {{ lucide_icon("bar-chart-3","w-3.5 h-3.5", 14) | safe }} Readability
-                <span class="badge badge-xs badge-ghost font-mono" id="wqaBadgeRead">—</span>
+                <span class="badge badge-xs badge-ghost font-mono" id="wqaBadgeRead" x-text="badgeRead">—</span>
               </div>
-              <div class="wqa-read-grid" id="wqaReadability"></div>
+              <div class="wqa-read-grid" id="wqaReadability">
+                <template x-if="readItems.length === 0"><em class="opacity-40 text-[11px]">Not enough text</em></template>
+                <template x-for="ri in readItems" :key="ri.label">
+                  <div class="wqa-read-item">
+                    <div class="wqa-rl" x-text="ri.label"></div>
+                    <div class="wqa-rv"><span x-text="ri.val"></span><span class="text-[11px] font-mono font-normal opacity-40" x-text="ri.sfx"></span></div>
+                    <div class="wqa-rd" x-text="ri.desc"></div>
+                  </div>
+                </template>
+              </div>
             </div>
             <div class="border border-base-300/20 rounded-xl p-4">
               <div class="text-[10px] font-bold uppercase tracking-wider opacity-50 mb-2 flex items-center gap-2">
-                {{ lucide_icon("mic","w-3.5 h-3.5", 14) | safe }} Tone & Voice
+                {{ lucide_icon("mic","w-3.5 h-3.5", 14) | safe }} Tone &amp; Voice
               </div>
-              <div class="flex flex-wrap gap-2 mb-3" id="wqaToneBadges"></div>
+              <div class="flex flex-wrap gap-2 mb-3" id="wqaToneBadges">
+                <template x-for="tb in toneBadgeList" :key="tb.cat">
+                  <span class="wqa-tone-badge" :class="'wqa-tone-' + tb.cat" x-text="tb.label"></span>
+                </template>
+              </div>
               <div class="text-[10px] font-bold uppercase tracking-wider opacity-50 mb-1">Sentence Length</div>
-              <div id="wqaSentLength" class="text-[11px]"></div>
+              <div id="wqaSentLength" class="text-[11px]">
+                <span class="font-semibold">Short:</span> <span x-text="sentStats.shortSents">0</span> &middot; <span class="font-semibold">Medium:</span> <span x-text="sentStats.medSents">0</span> &middot; <span class="font-semibold">Long:</span> <span x-text="sentStats.longSents">0</span><template x-if="sentStats.runonSents > 0"><span> &middot; <span class="font-semibold text-error">Run-on:</span> <span x-text="sentStats.runonSents"></span></span></template>
+                <div class="mt-1.5" style="display:flex;gap:0.25rem;height:0.75rem;align-items:flex-end;">
+                  <template x-for="sb in sentDistBars" :key="sb.label">
+                    <div :title="sb.label + ': ' + sb.count + ' (' + sb.pct + '%)'" :style="'flex:' + sb.pct + ';background:' + sb.color + ';height:' + sb.height + 'px;border-radius:2px;transition:all 0.3s;'"></div>
+                  </template>
+                </div>
+              </div>
             </div>
           </div>
 
           <details class="collapse collapse-arrow border border-base-300/20 rounded-xl mb-4">
             <summary class="collapse-title text-xs font-bold uppercase tracking-wider opacity-60 flex items-center gap-2 p-3">
-              {{ lucide_icon("book-open","w-3.5 h-3.5", 14) | safe }} Vocabulary & Diversity
-              <span class="badge badge-xs badge-ghost font-mono" id="wqaBadgeVocab">—</span>
+              {{ lucide_icon("book-open","w-3.5 h-3.5", 14) | safe }} Vocabulary &amp; Diversity
+              <span class="badge badge-xs badge-ghost font-mono" id="wqaBadgeVocab" x-text="badgeVocab">—</span>
             </summary>
             <div class="collapse-content p-3 pt-0">
-              <div class="wqa-vocab-grid" id="wqaVocabGrid"></div>
+              <div class="wqa-vocab-grid" id="wqaVocabGrid">
+                <template x-if="vocabItems.length === 0"><em class="opacity-40 text-[11px]">Not enough text</em></template>
+                <template x-for="vi in vocabItems" :key="vi.label">
+                  <div class="wqa-vocab-item">
+                    <div class="wqa-vl" x-text="vi.label"></div>
+                    <div class="wqa-vv" x-text="vi.val"></div>
+                    <div class="wqa-rd" x-text="vi.desc"></div>
+                  </div>
+                </template>
+              </div>
               <div class="text-[10px] font-bold uppercase tracking-wider opacity-50 mt-4 mb-1.5">Most Frequent Words</div>
-              <div id="wqaFreqList"></div>
+              <div id="wqaFreqList">
+                <template x-if="freqItems.length === 0"><em class="opacity-40 text-[11px]">Not enough data</em></template>
+                <template x-for="fi in freqItems" :key="fi.word">
+                  <div class="wqa-freq-row">
+                    <span class="wqa-freq-word" x-text="fi.word"></span>
+                    <div class="wqa-freq-bar" :style="'width:' + fi.pct + '%'"></div>
+                    <span class="wqa-freq-count" x-text="fi.count + 'x'"></span>
+                  </div>
+                </template>
+              </div>
             </div>
           </details>
 
           <details class="collapse collapse-arrow border border-base-300/20 rounded-xl mb-4">
             <summary class="collapse-title text-xs font-bold uppercase tracking-wider opacity-60 flex items-center gap-2 p-3">
               {{ lucide_icon("arrow-left-right","w-3.5 h-3.5", 14) | safe }} Transitions
-              <span class="badge badge-xs badge-ghost font-mono" id="wqaBadgeTrans">—</span>
+              <span class="badge badge-xs badge-ghost font-mono" id="wqaBadgeTrans" x-text="badgeTrans">—</span>
             </summary>
             <div class="collapse-content p-3 pt-0">
-              <div class="text-[11px] mb-2" id="wqaTransSummary"></div>
-              <div id="wqaTransList"></div>
+              <div class="text-[11px] mb-2" id="wqaTransSummary">
+                <template x-if="transInfo.total === 0"><em class="opacity-40 text-[11px]">Not enough text</em></template>
+                <template x-if="transInfo.total > 0">
+                  <span><strong x-text="transInfo.covered + '/' + transInfo.total"></strong> sentences start with a transition word (<strong x-text="transInfo.pct + '%'"></strong> — <span x-text="transInfo.quality"></span>)</span>
+                </template>
+              </div>
+              <div id="wqaTransList">
+                <template x-if="transInfo.total > 0 && transInfo.used.length === 0"><em class="opacity-40 text-[11px]">No transition words used at sentence starts.</em></template>
+                <template x-if="transInfo.used.length > 0">
+                  <div class="flex flex-wrap gap-1 mt-1.5">
+                    <template x-for="tu in transInfo.used" :key="tu.word">
+                      <span class="wqa-trans-item"><span x-text="tu.word"></span> <span class="opacity-40" x-text="'x' + tu.count"></span></span>
+                    </template>
+                  </div>
+                </template>
+              </div>
             </div>
           </details>
 
           <details class="collapse collapse-arrow border border-base-300/20 rounded-xl mb-4">
             <summary class="collapse-title text-xs font-bold uppercase tracking-wider opacity-60 flex items-center gap-2 p-3">
               {{ lucide_icon("align-left","w-3.5 h-3.5", 14) | safe }} Per-Sentence Breakdown
-              <span class="badge badge-xs badge-ghost font-mono" id="wqaBadgeSents">5</span>
+              <span class="badge badge-xs badge-ghost font-mono" id="wqaBadgeSents" x-text="badgeSents">5</span>
             </summary>
             <div class="collapse-content p-3 pt-0 max-h-64 overflow-y-auto">
-              <table class="wqa-sent-table" id="wqaSentTable"><thead><tr class="text-[11px] uppercase tracking-wider opacity-40"><td style="width:1.5rem">#</td><td>Sentence</td><td style="width:2rem">Wds</td><td style="width:5rem">Issues</td></tr></thead><tbody id="wqaSentBody">
-                <tr><td>1</td><td>Artificial intelligence has transformed the way we work, learn, and communicate.</td><td class="font-mono">10</td><td><span class="badge badge-xs badge-ghost">Clear</span></td></tr>
-                <tr><td>2</td><td>From voice assistants to recommendation systems, AI is being used to reshape industries across the globe.</td><td class="font-mono">15</td><td><span class="wqa-badge-sm wqa-badge-passive">P</span></td></tr>
-                <tr><td>3</td><td>In healthcare, machine learning algorithms are being utilized to detect diseases earlier than traditional methods.</td><td class="font-mono">14</td><td><span class="wqa-badge-sm wqa-badge-passive">P</span></td></tr>
-                <tr><td>4</td><td>In education, personalized learning platforms adapt to each student's unique pace and style.</td><td class="font-mono">12</td><td><span class="badge badge-xs badge-ghost">Clear</span></td></tr>
-                <tr><td>5</td><td>The transportation sector is being revolutionized by self-driving vehicles.</td><td class="font-mono">9</td><td><span class="wqa-badge-sm wqa-badge-passive">P</span></td></tr>
-              </tbody></table>
+              <table class="wqa-sent-table" id="wqaSentTable">
+                <thead><tr class="text-[11px] uppercase tracking-wider opacity-40"><td style="width:1.5rem">#</td><td>Sentence</td><td style="width:2rem">Wds</td><td style="width:5rem">Issues</td></tr></thead>
+                <tbody id="wqaSentBody">
+                  <template x-if="sentRows.length === 0">
+                    <tr><td colspan="4" class="opacity-40 text-[11px] p-2">No sentences to display</td></tr>
+                  </template>
+                  <template x-for="sr in sentRows" :key="sr.num">
+                    <tr>
+                      <td class="wqa-st-num" x-text="sr.num"></td>
+                      <td class="wqa-st-text" :title="sr.text" x-text="sr.shortText"></td>
+                      <td class="wqa-st-words" x-text="sr.words"></td>
+                      <td>
+                        <template x-if="sr.hasPassive"><span class="wqa-badge-sm wqa-badge-passive">P</span></template>
+                        <template x-if="sr.hasAdverb"><span class="wqa-badge-sm wqa-badge-adverb">A</span></template>
+                        <template x-if="sr.hasComplex"><span class="wqa-badge-sm wqa-badge-complex">C</span></template>
+                        <template x-if="sr.isRunon"><span class="wqa-badge-sm wqa-badge-runon">R</span></template>
+                        <template x-if="sr.clean"><span class="wqa-badge-sm wqa-badge-clean">OK</span></template>
+                      </td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
             </div>
           </details>
 
           <div class="border border-base-300/20 rounded-xl p-4 mb-4">
             <div class="text-[10px] font-bold uppercase tracking-wider opacity-50 mb-2 flex items-center gap-2">
               {{ lucide_icon("alert-triangle","w-3.5 h-3.5", 14) | safe }} Issues Found
-              <span class="badge badge-xs badge-ghost font-mono" id="wqaBadgeIssues">0</span>
+              <span class="badge badge-xs badge-ghost font-mono" id="wqaBadgeIssues" x-text="issueCount + ' issues'">0</span>
             </div>
-            <div id="wqaIssues"></div>
+            <div id="wqaIssues">
+              <template x-if="issueCards.length === 0">
+                <em class="opacity-40 text-[11px]">No significant issues detected. Great writing!</em>
+              </template>
+              <template x-for="ic in issueCards" :key="ic.code">
+                <div class="wqa-issue-item">
+                  <div class="wqa-issue-icon" :style="'background:' + ic.bg + ';color:' + ic.fg" x-text="ic.icon"></div>
+                  <div class="wqa-issue-text"><strong x-text="ic.title"></strong><br><span x-text="ic.desc"></span></div>
+                </div>
+              </template>
+            </div>
           </div>
 
           <details class="collapse collapse-arrow border border-base-300/20 rounded-xl" id="wqaHistPanel">
             <summary class="collapse-title text-xs font-bold uppercase tracking-wider opacity-60 flex items-center gap-2 p-3">
               {{ lucide_icon("history","w-3.5 h-3.5", 14) | safe }} History
-              <span class="badge badge-xs badge-ghost font-mono" id="wqaBadgeHist">0 saved</span>
+              <span class="badge badge-xs badge-ghost font-mono" id="wqaBadgeHist" x-text="histItems.length + ' saved'">0 saved</span>
             </summary>
             <div class="collapse-content p-3 pt-0" id="wqaHistList">
-              <em class="opacity-30 text-[11px]">No saved analyses yet. Run an analysis to see history here.</em>
+              <template x-if="histItems.length === 0">
+                <em class="opacity-30 text-[11px]">No saved analyses yet. Run an analysis to see history here.</em>
+              </template>
+              <template x-for="(hi, hIdx) in histItems" :key="hIdx">
+                <div class="wqa-hist-item">
+                  <button type="button" class="btn btn-ghost btn-xs wqa-hist-restore" @click="restoreHistory(hIdx)">{{ lucide_icon("rotate-ccw","w-3 h-3", 12) | safe }}</button>
+                  <div class="flex-1 min-w-0">
+                    <div class="text-[11px] truncate" x-text="hi.preview"></div>
+                    <div class="text-[11px] font-mono opacity-40"><span :class="hi.gradeClass" x-text="hi.grade"></span> | <span x-text="hi.qualityScore + '% | ' + hi.words + 'w | ' + hi.sents + 's'"></span></div>
+                  </div>
+                  <span class="wqa-hist-meta" x-text="hi.timeStr"></span>
+                </div>
+              </template>
             </div>
           </details>
         </div>
 
-        <div class="flex flex-wrap gap-2 mt-4" id="wqaActions" style="display:none">
-          <button type="button" class="btn btn-primary btn-sm gap-1.5" id="wqaCopy">{{ lucide_icon("copy","w-4 h-4", 16) | safe }} Copy Report</button>
-          <button type="button" class="btn btn-ghost btn-sm gap-1.5" id="wqaExportPdf">{{ lucide_icon("file-text","w-4 h-4", 16) | safe }} PDF</button>
+        <div class="flex flex-wrap gap-2 mt-4" id="wqaActions" x-show="hasResults">
+          <button type="button" class="btn btn-primary btn-sm gap-1.5" id="wqaCopy" @click="copyResult()">
+            <span x-show="!copyDone" class="inline-flex items-center gap-1.5">{{ lucide_icon("copy","w-4 h-4", 16) | safe }} Copy Report</span>
+            <span x-show="copyDone" class="inline-flex items-center gap-1.5">{{ lucide_icon("check","w-4 h-4", 16) | safe }} Copied!</span>
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm gap-1.5" id="wqaExportPdf" @click="exportPdf()">
+            <span x-show="!pdfBlocked" class="inline-flex items-center gap-1.5">{{ lucide_icon("file-text","w-4 h-4", 16) | safe }} PDF</span>
+            <span x-show="pdfBlocked" class="inline-flex items-center gap-1.5">{{ lucide_icon("ban","w-4 h-4", 16) | safe }} Allow popups</span>
+          </button>
         </div>
       </div>
     </div>
@@ -249,20 +356,8 @@
 {% block scripts %}
 <script nonce="{{ nonce }}">
 window.writingQualityAnalyzer = function() {
-
-  var _e=function(id){return document.getElementById(id);};
-  var input=_e('wqaInput'), go=_e('wqaGo'), reset=_e('wqaReset'), sample=_e('wqaSample');
-  var charCount=_e('wqaCharCount'), wc=_e('wqaWords'), sc=_e('wqaSents'), cc=_e('wqaChars'), rt=_e('wqaReadTime');
-  var status=_e('wqaStatus'), empty=_e('wqaEmpty'), results=_e('wqaResults'), actions=_e('wqaActions');
-  var annotated=_e('wqaAnnotated'), gradeLetter=_e('wqaGradeLetter'), gradeRing=_e('wqaGradeRing'), gradeLabel=_e('wqaGradeLabel');
-  var breakdown=_e('wqaBreakdown'), readDiv=_e('wqaReadability'), badgeRead=_e('wqaBadgeRead');
-  var toneBadges=_e('wqaToneBadges'), sentLength=_e('wqaSentLength');
-  var issues=_e('wqaIssues'), badgeIssues=_e('wqaBadgeIssues');
-  var copyBtn=_e('wqaCopy'), expPdf=_e('wqaExportPdf');
-  var vocabGrid=_e('wqaVocabGrid'), freqList=_e('wqaFreqList'), badgeVocab=_e('wqaBadgeVocab');
-  var transSummary=_e('wqaTransSummary'), transList=_e('wqaTransList'), badgeTrans=_e('wqaBadgeTrans');
-  var sentBody=_e('wqaSentBody'), badgeSents=_e('wqaBadgeSents');
-  var histList=_e('wqaHistList'), badgeHist=_e('wqaBadgeHist');
+  var copyTimer = null;
+  var pdfTimer = null;
 
   var stopWords=new Set('a about above after again all am an and any are as at be because been before being below between both but by could did do does done due during each few for from further had has have having here hereafter hereby herein hereinafter hereof hereto hereunto hereupon herewith how i if in into is it its itself just me more most my myself no nor not now of on once only or other our ours ourselves out over own per rather really same say see shall she should show side since so some such than that the their them themselves then there thereby therefore therein thereof thereto thereunto thereupon these they this through thus to too toward under until up upon very was we were what when where wherein whereof wherever whether which while who whom whomever whose why with within without would you your yours yourself yourselves'.split(' '));
 
@@ -341,7 +436,7 @@ window.writingQualityAnalyzer = function() {
     return Math.ceil(w/200*60);
   }
 
-  function esc(v){var e=document.createElement('div');e.innerText=v||'';return e.innerHTML;}
+  function esc(v){return String(v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 
   function calcReadability(text){
     var sents=getSentences(text), words=getWords(text);
@@ -629,400 +724,407 @@ window.writingQualityAnalyzer = function() {
     return matches;
   }
 
-  function buildAnnotatedHtml(result){
-    var text=result.text;
-    var allHighlights=[];
+  function buildAnnotatedSegments(result) {
+    var text = result.text;
+    var allHighlights = [];
 
-    for(var i=0;i<result.passive.length;i++){
-      var h=result.passive[i];
-      allHighlights.push({start:h.index,end:h.index+h.length,type:'passive',text:h.text,tip:'Passive voice: "'+esc(h.text)+'". Consider rewriting in active voice for stronger, clearer writing.'});
+    for (var i = 0; i < result.passive.length; i++) {
+      var hp = result.passive[i];
+      allHighlights.push({ start: hp.index, end: hp.index + hp.length, type: 'passive', text: hp.text, tip: 'Passive voice: "' + hp.text + '". Consider rewriting in active voice for stronger, clearer writing.' });
+    }
+    for (var j = 0; j < result.adverbs.length; j++) {
+      var ha = result.adverbs[j];
+      allHighlights.push({ start: ha.index, end: ha.index + ha.length, type: 'adverb', text: ha.text, tip: 'Adverb: "' + ha.text + '". Ask: can this be replaced with a stronger verb?' });
+    }
+    for (var k = 0; k < result.complex.length; k++) {
+      var hc = result.complex[k];
+      allHighlights.push({ start: hc.index, end: hc.index + hc.length, type: 'complex', text: hc.text, tip: 'Complex word (' + countSyllables(hc.text) + ' syllables): "' + hc.text + '". Consider a simpler alternative.' });
+    }
+    var runonHighlights = buildRunonHighlights(text, result.sents);
+    for (var m = 0; m < runonHighlights.length; m++) {
+      var hr = runonHighlights[m];
+      allHighlights.push({ start: hr.index, end: hr.index + hr.length, type: 'runon', text: hr.text, tip: 'Run-on sentence (' + countWords(hr.text.replace(/…/g, '').trim()) + ' words). Consider splitting into shorter sentences.' });
+    }
+    for (var n = 0; n < result.cliches.length; n++) {
+      var hcl = result.cliches[n];
+      allHighlights.push({ start: hcl.index, end: hcl.index + hcl.length, type: 'cliche', text: hcl.text, tip: 'Cliché: "' + hcl.text + '". Consider a fresh, original phrasing.' });
     }
 
-    for(var i=0;i<result.adverbs.length;i++){
-      var h=result.adverbs[i];
-      allHighlights.push({start:h.index,end:h.index+h.length,type:'adverb',text:h.text,tip:'Adverb: "'+esc(h.text)+'". Ask: can this be replaced with a stronger verb?'});
-    }
-
-    for(var i=0;i<result.complex.length;i++){
-      var h=result.complex[i];
-      allHighlights.push({start:h.index,end:h.index+h.length,type:'complex',text:h.text,tip:'Complex word ('+countSyllables(h.text)+' syllables): "'+esc(h.text)+'". Consider a simpler alternative.'});
-    }
-
-    var runonHighlights=buildRunonHighlights(text, result.sents);
-    for(var i=0;i<runonHighlights.length;i++){
-      var h=runonHighlights[i];
-      allHighlights.push({start:h.index,end:h.index+h.length,type:'runon',text:h.text,tip:'Run-on sentence ('+countWords(h.text.replace(/…/g,'').trim())+' words). Consider splitting into shorter sentences.'});
-    }
-
-    for(var i=0;i<result.cliches.length;i++){
-      var h=result.cliches[i];
-      allHighlights.push({start:h.index,end:h.index+h.length,type:'cliche',text:h.text,tip:'Cliché: "'+esc(h.text)+'". Consider a fresh, original phrasing.'});
-    }
-
-    allHighlights.sort(function(a,b){return a.start-b.start;});
-
-    var merged=[];
-    for(var i=0;i<allHighlights.length;i++){
-      var last=merged.length?merged[merged.length-1]:null;
-      if(last&&allHighlights[i].start<last.end){
-        if(allHighlights[i].end>last.end){
-          last.end=allHighlights[i].end;
-          last.text+=', '+allHighlights[i].text;
-          last.tip+=' | '+allHighlights[i].tip;
-          if(allHighlights[i].type!==last.type)last.type='multi';
+    allHighlights.sort(function(a, b) { return a.start - b.start; });
+    var merged = [];
+    for (var x = 0; x < allHighlights.length; x++) {
+      var cur = allHighlights[x];
+      var last = merged.length ? merged[merged.length - 1] : null;
+      if (last && cur.start < last.end) {
+        if (cur.end > last.end) {
+          last.end = cur.end;
+          last.text += ', ' + cur.text;
+          last.tip += ' | ' + cur.tip;
+          if (cur.type !== last.type) last.type = 'multi';
         }
-      }else{
-        merged.push({start:allHighlights[i].start,end:allHighlights[i].end,type:allHighlights[i].type,text:allHighlights[i].text,tip:allHighlights[i].tip});
+      } else {
+        merged.push({ start: cur.start, end: cur.end, type: cur.type, text: cur.text, tip: cur.tip });
       }
     }
 
-    var html='', pos=0;
-    for(var i=0;i<merged.length;i++){
-      var h=merged[i];
-      if(h.start>pos)html+=esc(text.substring(pos,h.start));
-      var raw=text.substring(h.start,h.end);
-      var cls='wqa-highlight wqa-highlight-'+h.type;
-      html+='<span class="'+cls+'">'+esc(raw)+'<span class="wqa-tooltip">'+h.tip+'</span></span>';
-      pos=h.end;
-    }
-    if(pos<text.length)html+=esc(text.substring(pos));
-    return html;
-  }
-
-  function render(result){
-    if(!result){
-      empty.style.display='flex';results.style.display='none';actions.style.display='none';
-      status.textContent='Waiting for input';
-      return;
-    }
-
-    empty.style.display='none';results.style.display='';actions.style.display='';
-    var r=result;
-
-    annotated.innerHTML=buildAnnotatedHtml(r);
-    status.textContent=r.sents.length+' sentences | '+r.words.length+' words | '+r.qualityScore+'% quality';
-
-    var pct=r.qualityScore;
-    var color;
-    if(pct>=90)color='#22c55e';else if(pct>=75)color='#84cc16';else if(pct>=55)color='#eab308';else if(pct>=35)color='#f97316';else color='#ef4444';
-    gradeRing.style.background='conic-gradient('+color+' 0%,'+color+' '+pct+'%,var(--color-base-300) '+pct+'%,var(--color-base-300) 100%)';
-    gradeLetter.textContent=r.grade;
-    gradeLetter.className=r.gradeClass;
-    var gradeTexts={A:'Excellent — clear, well-structured writing',B:'Good — minor improvements recommended',C:'Fair — needs moderate revision',D:'Poor — significant revision needed',F:'Hard to read — major rewrite recommended'};
-    gradeLabel.textContent=gradeTexts[r.grade]||'';
-
-    var bdHtml='';
-    var bdItems=[
-      {label:'Readability',score:r.readScore,color:'#3b82f6'},
-      {label:'Sentence Variety',score:r.sentVarScore,color:'#a855f7'},
-      {label:'Passive Voice',score:r.passivePenalty,color:'#f97316'},
-      {label:'Adverb Density',score:r.adverbPenalty,color:'#84cc16'},
-      {label:'Word Choice',score:r.complexPenalty,color:'#ef4444'},
-      {label:'Cliché Score',score:r.clichePenalty,color:'#06b6d4'}
-    ];
-    for(var i=0;i<bdItems.length;i++){
-      bdHtml+='<div class="wqa-score-row"><span class="wqa-score-label">'+bdItems[i].label+'</span><div class="wqa-score-bar-wrap"><div class="wqa-score-bar" style="width:'+bdItems[i].score+'%;background:'+bdItems[i].color+'"></div></div><span class="wqa-score-val">'+bdItems[i].score+'%</span></div>';
-    }
-    breakdown.innerHTML=bdHtml;
-
-    var read=r.readability;
-    if(read&&read.totalWords>0){
-      var readItems=[
-        {label:'FK Grade',val:read.fkgl,sfx:'',desc:'target 7-8'},{label:'Reading Ease',val:read.fre,sfx:'',desc:readabilityLabel(read.fre)},
-        {label:'Fog Index',val:read.fog,sfx:'',desc:'target 7-12'},{label:'Avg Sent Len',val:read.avgWPS,sfx:'w',desc:''},
-        {label:'Avg Syll/Wd',val:read.avgSPW,sfx:'',desc:''},{label:'Complex Words',val:read.complexWords,sfx:'',desc:'of '+read.totalWords+' words'}
-      ];
-      var rh='';
-      for(var i=0;i<readItems.length;i++){
-        rh+='<div class="wqa-read-item"><div class="wqa-rl">'+readItems[i].label+'</div><div class="wqa-rv">'+readItems[i].val+'<span class="text-[11px] font-mono font-normal opacity-40">'+readItems[i].sfx+'</span></div><div class="wqa-rd">'+readItems[i].desc+'</div></div>';
+    var segments = [];
+    var pos = 0;
+    for (var y = 0; y < merged.length; y++) {
+      var h = merged[y];
+      if (h.start > pos) {
+        segments.push({ text: text.substring(pos, h.start), highlight: false, cls: '', tip: '' });
       }
-      readDiv.innerHTML=rh;
-      badgeRead.textContent='G'+read.fkgl+' | '+read.fre;
-    }else{
-      readDiv.innerHTML='<em class="opacity-40 text-[11px]">Not enough text</em>';
-      badgeRead.textContent='—';
+      segments.push({ text: text.substring(h.start, h.end), highlight: true, cls: 'wqa-highlight wqa-highlight-' + h.type, tip: h.tip });
+      pos = h.end;
     }
-
-    var toneHtml='';
-    if(r.toneSummary.length){
-      for(var i=0;i<Math.min(r.toneSummary.length,3);i++){
-        var t=r.toneSummary[i];
-        var cl='wqa-tone-badge wqa-tone-'+t.cat;
-        toneHtml+='<span class="'+cl+'">'+t.cat.charAt(0).toUpperCase()+t.cat.slice(1)+'</span>';
-      }
-    }else{
-      toneHtml+='<span class="wqa-tone-badge wqa-tone-neutral">Neutral</span>';
+    if (pos < text.length) {
+      segments.push({ text: text.substring(pos), highlight: false, cls: '', tip: '' });
     }
-    toneBadges.innerHTML=toneHtml;
-
-    sentLength.innerHTML='<span class="font-semibold">Short:</span> '+r.shortSents+' &middot; <span class="font-semibold">Medium:</span> '+r.medSents+' &middot; <span class="font-semibold">Long:</span> '+r.longSents;
-    if(r.runonSents>0)sentLength.innerHTML+=' &middot; <span class="font-semibold text-error">Run-on:</span> '+r.runonSents;
-    sentLength.innerHTML+='<div class="mt-1.5" style="display:flex;gap:0.25rem;height:0.75rem;align-items:flex-end;">'+renderDistBar('Short',r.shortSents,r.sents.length,'#3b82f6')+renderDistBar('Med',r.medSents,r.sents.length,'#a855f7')+renderDistBar('Long',r.longSents,r.sents.length,'#f97316')+renderDistBar('Run-on',r.runonSents,r.sents.length,'#ef4444')+'</div>';
-
-    var issuesHtml='', issueCount=0;
-    if(r.passive.length){
-      issuesHtml+='<div class="wqa-issue-item"><div class="wqa-issue-icon" style="background:#a855f7;color:#fff">P</div><div class="wqa-issue-text"><strong>'+r.passive.length+' passive voice construction'+(r.passive.length>1?'s':'')+'</strong><br>Consider rewriting in active voice for stronger, clearer writing. Overusing passive voice can make text feel indirect.</div></div>';
-      issueCount+=r.passive.length;
-    }
-    if(r.adverbs.length){
-      issuesHtml+='<div class="wqa-issue-item"><div class="wqa-issue-icon" style="background:#f97316;color:#fff">A</div><div class="wqa-issue-text"><strong>'+r.adverbs.length+' adverb'+(r.adverbs.length>1?'s':'')+' ('+r.adverbDensity+' per 100 words)</strong><br>Replace weak adverb+verb combinations with stronger verbs. E.g., "ran quickly" &rarr; "sprinted".</div></div>';
-      issueCount+=r.adverbs.length;
-    }
-    if(r.complex.length){
-      issuesHtml+='<div class="wqa-issue-item"><div class="wqa-issue-icon" style="background:#ef4444;color:#fff">C</div><div class="wqa-issue-text"><strong>'+r.complex.length+' complex word'+(r.complex.length>1?'s':'')+' ('+r.complexRatio+'% of text)</strong><br>Complex words (3+ syllables) can reduce readability. Aim for simpler alternatives when possible.</div></div>';
-      issueCount+=r.complex.length;
-    }
-    if(r.runonSents){
-      issuesHtml+='<div class="wqa-issue-item"><div class="wqa-issue-icon" style="background:#eab308;color:#000">R</div><div class="wqa-issue-text"><strong>'+r.runonSents+' run-on sentence'+(r.runonSents>1?'s':'')+'</strong><br>Sentences over 30 words can be hard to follow. Try splitting into shorter, focused sentences.</div></div>';
-      issueCount+=r.runonSents;
-    }
-    if(r.cliches.length){
-      issuesHtml+='<div class="wqa-issue-item"><div class="wqa-issue-icon" style="background:#06b6d4;color:#fff">!</div><div class="wqa-issue-text"><strong>'+r.cliches.length+' cliché'+(r.cliches.length>1?'s':'')+' detected</strong><br>Clichés make writing feel unoriginal. Try replacing with fresh, specific language.</div></div>';
-      issueCount+=r.cliches.length;
-    }
-    if(!issuesHtml){
-      issuesHtml='<em class="opacity-40 text-[11px]">No significant issues detected. Great writing!</em>';
-    }
-    issues.innerHTML=issuesHtml;
-    badgeIssues.textContent=issueCount+' issues';
-
-    renderVocabulary(r);
-    renderTransitions(r);
-    renderSentBreakdown(r);
-    saveToHistory(r);
+    return segments;
   }
 
-  function renderDistBar(label, count, total, color){
-    var pct=total>0?Math.round(count/total*100):0;
-    return '<div title="'+label+': '+count+' ('+pct+'%)" style="flex:'+pct+';background:'+color+';height:'+Math.max(4,Math.round(pct/2))+'px;border-radius:2px;transition:all 0.3s;"></div>';
-  }
-
-  function renderVocabulary(r){
-    var v=r.vocab;
-    if(!v||!v.ttr){
-      vocabGrid.innerHTML='<em class="opacity-40 text-[11px]">Not enough text</em>';
-      badgeVocab.textContent='—';return;
-    }
-    var ttrLabel=v.ttr>=60?'High':v.ttr>=40?'Moderate':'Low';
-    var ldLabel=v.lexicalDensity>=55?'Dense':v.lexicalDensity>=40?'Balanced':'Light';
-    var html='<div class="wqa-vocab-item"><div class="wqa-vl">TTR</div><div class="wqa-vv">'+v.ttr+'%</div><div class="wqa-rd">'+ttrLabel+' diversity</div></div>';
-    html+='<div class="wqa-vocab-item"><div class="wqa-vl">Lexical Density</div><div class="wqa-vv">'+v.lexicalDensity+'%</div><div class="wqa-rd">'+ldLabel+'</div></div>';
-    html+='<div class="wqa-vocab-item"><div class="wqa-vl">Unique Words</div><div class="wqa-vv">'+v.uniqueWords+'</div><div class="wqa-rd">of '+r.words.length+' total</div></div>';
-    html+='<div class="wqa-vocab-item"><div class="wqa-vl">Hapax Legomena</div><div class="wqa-vv">'+v.hapax+'</div><div class="wqa-rd">words used once</div></div>';
-    vocabGrid.innerHTML=html;
-    badgeVocab.textContent=v.ttr+'% TTR';
-
-    var freqHtml='';
-    var maxCount=v.freq.length?v.freq[0].count:1;
-    for(var i=0;i<v.freq.length;i++){
-      var f=v.freq[i];
-      var pct=Math.round(f.count/maxCount*100);
-      freqHtml+='<div class="wqa-freq-row"><span class="wqa-freq-word">'+esc(f.word)+'</span><div class="wqa-freq-bar" style="width:'+pct+'%"></div><span class="wqa-freq-count">'+f.count+'x</span></div>';
-    }
-    if(!freqHtml)freqHtml='<em class="opacity-40 text-[11px]">Not enough data</em>';
-    freqList.innerHTML=freqHtml;
-  }
-
-  function renderTransitions(r){
-    var t=r.transitions;
-    if(!t||!t.total){
-      transSummary.innerHTML='<em class="opacity-40 text-[11px]">Not enough text</em>';
-      transList.innerHTML='';
-      badgeTrans.textContent='—';return;
-    }
-    var quality=t.pct>=40?'Excellent':t.pct>=25?'Good':t.pct>=15?'Fair':'Poor';
-    transSummary.innerHTML='<strong>'+t.covered+'/'+t.total+'</strong> sentences start with a transition word (<strong>'+t.pct+'%</strong> — '+quality+')';
-    if(t.used.length){
-      var th='<div class="flex flex-wrap gap-1 mt-1.5">';
-      for(var i=0;i<t.used.length;i++){
-        th+='<span class="wqa-trans-item">'+esc(t.used[i].word)+' <span class="opacity-40">x'+t.used[i].count+'</span></span>';
-      }
-      th+='</div>';
-      transList.innerHTML=th;
-    }else{
-      transList.innerHTML='<em class="opacity-40 text-[11px]">No transition words used at sentence starts.</em>';
-    }
-    badgeTrans.textContent=t.pct+'%';
-  }
-
-  function renderSentBreakdown(r){
-    var sa=r.sentAnalysis;
-    if(!sa||!sa.length){
-      sentBody.innerHTML='<tr><td colspan="4" class="opacity-40 text-[11px] p-2">No sentences to display</td></tr>';
-      badgeSents.textContent='0';return;
-    }
-    var html='';
-    for(var i=0;i<sa.length;i++){
-      var s=sa[i];
-      var badges='';
-      if(s.hasPassive)badges+='<span class="wqa-badge-sm wqa-badge-passive">P</span>';
-      if(s.hasAdverb)badges+='<span class="wqa-badge-sm wqa-badge-adverb">A</span>';
-      if(s.hasComplex)badges+='<span class="wqa-badge-sm wqa-badge-complex">C</span>';
-      if(s.isRunon)badges+='<span class="wqa-badge-sm wqa-badge-runon">R</span>';
-      if(!badges)badges='<span class="wqa-badge-sm wqa-badge-clean">OK</span>';
-      html+='<tr><td class="wqa-st-num">'+(i+1)+'</td><td class="wqa-st-text" title="'+esc(s.text)+'">'+esc(s.text.substring(0,80))+'</td><td class="wqa-st-words">'+s.words+'</td><td>'+badges+'</td></tr>';
-    }
-    sentBody.innerHTML=html;
-    badgeSents.textContent=sa.length+' sents';
-  }
-
-  function run(){
-    var t=input.value.trim();
-    if(!t){status.textContent='No text to analyze';return;}
-    var result=analyze(t);
-    if(!result){status.textContent='Could not analyze text';return;}
-    render(result);
-  }
-
-  function resetAll(){
-    input.value='';
-    charCount.textContent='0 / 5000';
-    wc.textContent='0';sc.textContent='0';cc.textContent='0';rt.textContent='0s';
-    render(null);
-    status.textContent='Waiting for input';
-  }
-
-  function loadSample(){
-    input.value='Artificial intelligence has transformed the way we work, learn, and communicate. From voice assistants to recommendation systems, AI is being used to reshape industries across the globe. In healthcare, machine learning algorithms are being utilized to detect diseases earlier than traditional methods. In education, personalized learning platforms adapt to each student\'s unique pace and style. The transportation sector is being revolutionized by self-driving cars and optimized logistics. However, these advances also raise important questions about privacy, job displacement, and ethical decision-making. At the end of the day, community engagement and thoughtful public discourse will be crucial for shaping the ethical frameworks that will guide AI development for generations to come. Generally speaking, the future of AI is not just about technology; it is fundamentally about how we choose to integrate it into society in a responsible manner. Organizations must invest in comprehensive reskilling programs to adequately prepare workers for an AI-driven economy. It is believed by many experts that collaborative approaches will ultimately yield the best outcomes for everyone involved.';
-    input.dispatchEvent(new Event('input'));
-    run();
-  }
-
-  function updateStats(){
-    var t=input.value, w=countWords(t), s=getSentences(t).length, c=t.length;
-    wc.textContent=w;sc.textContent=s;cc.textContent=c;
-    rt.textContent=w>0?readingTimeSec(t)+'s':'0s';
-    charCount.textContent=c+' / 5000';
-  }
-
-  function copyResult(){
-    var t=input.value.trim();if(!t)return;
-    var result=analyze(t);
-    if(!result)return;
-    var r=result;
-    var lines=[];
-    lines.push('=== Writing Quality Report ===');
-    lines.push('Grade: '+r.grade+' ('+r.qualityScore+'%)');
-    lines.push('');
-    lines.push('Readability:');
-    lines.push('  FK Grade Level: '+r.readability.fkgl);
-    lines.push('  Reading Ease: '+r.readability.fre+' ('+readabilityLabel(r.readability.fre)+')');
-    lines.push('  Fog Index: '+r.readability.fog);
-    lines.push('');
-    lines.push('Vocabulary:');
-    lines.push('  TTR: '+r.vocab.ttr+'% | Lexical Density: '+r.vocab.lexicalDensity+'% | Unique Words: '+r.vocab.uniqueWords+' | Hapax: '+r.vocab.hapax);
-    lines.push('');
-    lines.push('Transitions: '+r.transitions.pct+'% of sentences ('+r.transitions.covered+'/'+r.transitions.total+')');
-    lines.push('');
-    lines.push('Issues:');
-    lines.push('  Passive Voice: '+r.passive.length);
-    lines.push('  Adverbs: '+r.adverbs.length+' ('+r.adverbDensity+'/100 words)');
-    lines.push('  Complex Words: '+r.complex.length+' ('+r.complexRatio+'%)');
-    lines.push('  Run-on Sentences: '+r.runonSents);
-    lines.push('  Cliches: '+r.cliches.length);
-    lines.push('');
-    lines.push('Tone: '+r.dominantTone.charAt(0).toUpperCase()+r.dominantTone.slice(1));
-    lines.push('Sentences: '+r.sents.length+' | Words: '+r.words.length);
-    var text=lines.join('\n');
-    navigator.clipboard.writeText(text).then(function(){
-      copyBtn.innerHTML='{{ lucide_icon("check","w-4 h-4", 16) | safe }} Copied!';
-      setTimeout(function(){copyBtn.innerHTML='{{ lucide_icon("copy","w-4 h-4", 16) | safe }} Copy Report';},1500);
+  function formatHistList(rawArr) {
+    if (!Array.isArray(rawArr)) return [];
+    var clsMap = { A: 'wqa-grade-a', B: 'wqa-grade-b', C: 'wqa-grade-c', D: 'wqa-grade-d', F: 'wqa-grade-f' };
+    return rawArr.map(function(h) {
+      var d = new Date(h.ts);
+      var timeStr = d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      return {
+        text: h.text || '',
+        preview: h.preview || '',
+        grade: h.grade || 'C',
+        gradeClass: clsMap[h.grade] || 'wqa-grade-f',
+        qualityScore: h.qualityScore || 0,
+        words: h.words || 0,
+        sents: h.sents || 0,
+        ts: h.ts,
+        timeStr: timeStr
+      };
     });
   }
 
-  function exportPdf(){
-    var t=input.value.trim();if(!t)return;
-    var result=analyze(t);
-    if(!result)return;
-    var r=result;
-    var gradeTexts={A:'Excellent',B:'Good',C:'Fair',D:'Poor',F:'Hard to read'};
-    var body='<div style="font-family:Georgia,serif;max-width:650px;margin:40px auto;padding:0 20px;line-height:1.7;color:#222;">';
-    body+='<'+'h1 style="font-size:1.5rem;border-bottom:2px solid #eee;padding-bottom:8px;margin-bottom:16px;">Writing Quality Report<'+'/h1>';
-    body+='<div style="font-size:1.25rem;font-weight:bold;margin-bottom:16px;">Grade: '+r.grade+' &mdash; '+gradeTexts[r.grade]+' ('+r.qualityScore+'%)</div>';
-    body+='<h2 style="font-size:1rem;margin:16px 0 8px;">Readability</h2>';
-    body+='<table style="width:100%;border-collapse:collapse;font-size:0.875rem;"><tr><td style="padding:4px 8px;font-weight:bold;">FK Grade Level</td><td>'+r.readability.fkgl+'</td></tr>';
-    body+='<tr><td style="padding:4px 8px;font-weight:bold;">Reading Ease</td><td>'+r.readability.fre+' ('+readabilityLabel(r.readability.fre)+')</td></tr>';
-    body+='<tr><td style="padding:4px 8px;font-weight:bold;">Fog Index</td><td>'+r.readability.fog+'</td></tr>';
-    body+='<tr><td style="padding:4px 8px;font-weight:bold;">Complex Words</td><td>'+r.readability.complexWords+' of '+r.readability.totalWords+'</td></tr></table>';
-    body+='<h2 style="font-size:1rem;margin:16px 0 8px;">Issues</h2>';
-    body+='<ul style="font-size:0.875rem;">';
-    body+='<li>Passive Voice: '+r.passive.length+' instance'+(r.passive.length!==1?'s':'')+'</li>';
-    body+='<li>Adverbs: '+r.adverbs.length+' ('+r.adverbDensity+' per 100 words)</li>';
-    body+='<li>Complex Words: '+r.complex.length+' ('+r.complexRatio+'% of text)</li>';
-    body+='<li>Run-on Sentences: '+r.runonSents+'</li>';
-    body+='<li>Cliches: '+r.cliches.length+'</li></ul>';
-    body+='<h2 style="font-size:1rem;margin:16px 0 8px;">Vocabulary</h2>';
-    body+='<p style="font-size:0.875rem;">TTR: '+r.vocab.ttr+'% | Lexical Density: '+r.vocab.lexicalDensity+'% | Unique Words: '+r.vocab.uniqueWords+' | Hapax Legomena: '+r.vocab.hapax+'</p>';
-    body+='<h2 style="font-size:1rem;margin:16px 0 8px;">Transitions</h2>';
-    body+='<p style="font-size:0.875rem;">'+r.transitions.pct+'% of sentences start with a transition ('+r.transitions.covered+'/'+r.transitions.total+')</p>';
-    body+='<h2 style="font-size:1rem;margin:16px 0 8px;">Tone</h2>';
-    body+='<p style="font-size:0.875rem;">Dominant: '+r.dominantTone.charAt(0).toUpperCase()+r.dominantTone.slice(1)+'</p>';
-    body+='<h2 style="font-size:1rem;margin:16px 0 8px;">Sentence Variety</h2>';
-    body+='<p style="font-size:0.875rem;">Short (&le;12w): '+r.shortSents+' &middot; Medium (13-25w): '+r.medSents+' &middot; Long (&gt;25w): '+r.longSents+'</p>';
-    body+='<p style="color:#999;font-size:0.75rem;border-top:1px solid #eee;padding-top:8px;margin-top:24px;">Generated by StoryBrain AI Writing Quality Analyzer &mdash; '+r.words.length+' words, '+r.sents.length+' sentences</p>';
-    body+='</div>';
-    var html='<!DOCTYPE html><html><head><style>body{font-family:Georgia,serif;max-width:650px;margin:40px auto;padding:0 20px;line-height:1.7;color:#222;}h1{font-size:1.5rem;border-bottom:2px solid #eee;padding-bottom:8px;}h2{font-size:1rem;margin:16px 0 8px;}ul{margin:0 0 1em 0;padding-left:1.5em;}table{width:100%;border-collapse:collapse;}td{padding:4px 8px;}@media print{body{margin:20px;}}</style></head><body>'+body+'</body></html>';
-    var w=window.open('','_blank');
-    if(w){w.document.write(html);w.document.close();setTimeout(function(){w.print();},300);}else{expPdf.innerHTML='{{ lucide_icon("ban","w-4 h-4", 16) | safe }} Allow popups';setTimeout(function(){expPdf.innerHTML='{{ lucide_icon("file-text","w-4 h-4", 16) | safe }} PDF';},3000);}
-  }
-
-  function saveToHistory(result){
-    try{
-      var raw=localStorage.getItem(historyKey);
-      var hist=raw?JSON.parse(raw):[];
-      var preview=result.text.substring(0,80);
-      var entry={text:result.text,preview:preview,grade:result.grade,qualityScore:result.qualityScore,words:result.words.length,sents:result.sents.length,ts:Date.now()};
-      var dup=false;
-      for(var i=0;i<hist.length;i++)if(hist[i].preview===preview&&hist[i].grade===result.grade){dup=true;hist[i]=entry;break;}
-      if(!dup){hist.unshift(entry);if(hist.length>10)hist=hist.slice(0,10);}
-      localStorage.setItem(historyKey,JSON.stringify(hist));
-      renderHistory(hist);
-    }catch(e){}
-  }
-
-  function renderHistory(hist){
-    if(!hist||!hist.length){
-      histList.innerHTML='<em class="opacity-30 text-[11px]">No saved analyses yet. Run an analysis to see history here.</em>';
-      badgeHist.textContent='0 saved';return;
-    }
-    var html='';
-    for(var i=0;i<hist.length;i++){
-      var h=hist[i], d=new Date(h.ts);
-      var timeStr=d.toLocaleDateString()+' '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
-      var cls=h.grade==='A'?'wqa-grade-a':h.grade==='B'?'wqa-grade-b':h.grade==='C'?'wqa-grade-c':h.grade==='D'?'wqa-grade-d':'wqa-grade-f';
-      html+='<div class="wqa-hist-item"><button type="button" class="btn btn-ghost btn-xs wqa-hist-restore" data-idx="'+i+'">{{ lucide_icon("rotate-ccw","w-3 h-3", 12) | safe }}</button><div class="flex-1 min-w-0"><div class="text-[11px] truncate">'+esc(h.preview)+'</div><div class="text-[11px] font-mono opacity-40"><span class="'+cls+'">'+h.grade+'</span> | '+h.qualityScore+'% | '+h.words+'w | '+h.sents+'s</div></div><span class="wqa-hist-meta">'+timeStr+'</span></div>';
-    }
-    histList.innerHTML=html;
-    badgeHist.textContent=hist.length+' saved';
-        var btns=histList.querySelectorAll('.wqa-hist-restore');
-    for(var i=0;i<btns.length;i++){
-      btns[i].addEventListener('click',function(e){
-        var btn=e.currentTarget;
-        var idx=parseInt(btn.getAttribute('data-idx'));
-        try{var raw=localStorage.getItem(historyKey);var hist=raw?JSON.parse(raw):[];if(hist[idx]&&hist[idx].text){input.value=hist[idx].text;input.dispatchEvent(new Event('input'));run();}}catch(ex){}
-      });
-    }
-  }
-
-  input.addEventListener('input',updateStats);
-  go.addEventListener('click',run);
-  reset.addEventListener('click',resetAll);
-  sample.addEventListener('click',loadSample);
-  copyBtn.addEventListener('click',copyResult);
-  expPdf.addEventListener('click',exportPdf);
-  updateStats();
-  try{var raw=localStorage.getItem(historyKey);if(raw)renderHistory(JSON.parse(raw));}catch(e){}
-
-
   return {
+    inputText: '',
+    hasResults: false,
+    statusText: 'Waiting for input',
+    annotatedSegments: [],
+    gradeRingStyle: 'background:conic-gradient(var(--color-base-300) 0%,var(--color-base-300) 100%)',
+    gradeLetter: '—',
+    gradeClass: '',
+    gradeLabel: 'Waiting',
+    breakdownItems: [],
+    readItems: [],
+    badgeRead: '—',
+    toneBadgeList: [],
+    sentStats: { shortSents: 0, medSents: 0, longSents: 0, runonSents: 0 },
+    sentDistBars: [],
+    vocabItems: [],
+    freqItems: [],
+    badgeVocab: '—',
+    transInfo: { covered: 0, total: 0, pct: 0, quality: '', used: [] },
+    badgeTrans: '—',
+    sentRows: [],
+    badgeSents: '0',
+    issueCards: [],
+    issueCount: 0,
+    histItems: [],
+    copyDone: false,
+    pdfBlocked: false,
+
+    get statWords() { return countWords(this.inputText); },
+    get statSents() { return this.inputText.trim() ? getSentences(this.inputText).length : 0; },
+    get statReadTime() { return this.statWords > 0 ? readingTimeSec(this.inputText) + 's' : '0s'; },
+
     init: function() {
-      if (typeof calc === 'function') calc();
-      else if (typeof generate === 'function') generate();
-      else if (typeof gen === 'function') gen();
-      else if (typeof render === 'function') render();
-      else if (typeof update === 'function') update();
-      else if (typeof calculate === 'function') calculate();
-      else if (typeof build === 'function') build();
+      try {
+        var raw = localStorage.getItem(historyKey);
+        if (raw) this.histItems = formatHistList(JSON.parse(raw));
+      } catch (e) {}
+    },
+
+    renderResult: function(r) {
+      if (!r) {
+        this.hasResults = false;
+        this.statusText = 'Waiting for input';
+        return;
+      }
+      this.hasResults = true;
+      this.annotatedSegments = buildAnnotatedSegments(r);
+      this.statusText = r.sents.length + ' sentences | ' + r.words.length + ' words | ' + r.qualityScore + '% quality';
+
+      var pct = r.qualityScore;
+      var color = pct >= 90 ? '#22c55e' : (pct >= 75 ? '#84cc16' : (pct >= 55 ? '#eab308' : (pct >= 35 ? '#f97316' : '#ef4444')));
+      this.gradeRingStyle = 'background:conic-gradient(' + color + ' 0%,' + color + ' ' + pct + '%,var(--color-base-300) ' + pct + '%,var(--color-base-300) 100%)';
+      this.gradeLetter = r.grade;
+      this.gradeClass = r.gradeClass;
+      var gradeTexts = { A: 'Excellent — clear, well-structured writing', B: 'Good — minor improvements recommended', C: 'Fair — needs moderate revision', D: 'Poor — significant revision needed', F: 'Hard to read — major rewrite recommended' };
+      this.gradeLabel = gradeTexts[r.grade] || '';
+
+      this.breakdownItems = [
+        { label: 'Readability', score: r.readScore, color: '#3b82f6' },
+        { label: 'Sentence Variety', score: r.sentVarScore, color: '#a855f7' },
+        { label: 'Passive Voice', score: r.passivePenalty, color: '#f97316' },
+        { label: 'Adverb Density', score: r.adverbPenalty, color: '#84cc16' },
+        { label: 'Word Choice', score: r.complexPenalty, color: '#ef4444' },
+        { label: 'Cliché Score', score: r.clichePenalty, color: '#06b6d4' }
+      ];
+
+      var read = r.readability;
+      if (read && read.totalWords > 0) {
+        this.readItems = [
+          { label: 'FK Grade', val: read.fkgl, sfx: '', desc: 'target 7-8' },
+          { label: 'Reading Ease', val: read.fre, sfx: '', desc: readabilityLabel(read.fre) },
+          { label: 'Fog Index', val: read.fog, sfx: '', desc: 'target 7-12' },
+          { label: 'Avg Sent Len', val: read.avgWPS, sfx: 'w', desc: '' },
+          { label: 'Avg Syll/Wd', val: read.avgSPW, sfx: '', desc: '' },
+          { label: 'Complex Words', val: read.complexWords, sfx: '', desc: 'of ' + read.totalWords + ' words' }
+        ];
+        this.badgeRead = 'G' + read.fkgl + ' | ' + read.fre;
+      } else {
+        this.readItems = [];
+        this.badgeRead = '—';
+      }
+
+      if (r.toneSummary.length) {
+        var tbs = [];
+        for (var i = 0; i < Math.min(r.toneSummary.length, 3); i++) {
+          var t = r.toneSummary[i];
+          tbs.push({ cat: t.cat, label: t.cat.charAt(0).toUpperCase() + t.cat.slice(1) });
+        }
+        this.toneBadgeList = tbs;
+      } else {
+        this.toneBadgeList = [{ cat: 'neutral', label: 'Neutral' }];
+      }
+
+      this.sentStats = { shortSents: r.shortSents, medSents: r.medSents, longSents: r.longSents, runonSents: r.runonSents };
+      var totalS = r.sents.length;
+      var barDefs = [
+        { label: 'Short', count: r.shortSents, color: '#3b82f6' },
+        { label: 'Med', count: r.medSents, color: '#a855f7' },
+        { label: 'Long', count: r.longSents, color: '#f97316' },
+        { label: 'Run-on', count: r.runonSents, color: '#ef4444' }
+      ];
+      this.sentDistBars = barDefs.map(function(bd) {
+        var bp = totalS > 0 ? Math.round(bd.count / totalS * 100) : 0;
+        return { label: bd.label, count: bd.count, pct: bp, height: Math.max(4, Math.round(bp / 2)), color: bd.color };
+      });
+
+      var cards = [];
+      var icCount = 0;
+      if (r.passive.length) {
+        cards.push({ code: 'P', icon: 'P', bg: '#a855f7', fg: '#fff', title: r.passive.length + ' passive voice construction' + (r.passive.length > 1 ? 's' : ''), desc: 'Consider rewriting in active voice for stronger, clearer writing. Overusing passive voice can make text feel indirect.' });
+        icCount += r.passive.length;
+      }
+      if (r.adverbs.length) {
+        cards.push({ code: 'A', icon: 'A', bg: '#f97316', fg: '#fff', title: r.adverbs.length + ' adverb' + (r.adverbs.length > 1 ? 's' : '') + ' (' + r.adverbDensity + ' per 100 words)', desc: 'Replace weak adverb+verb combinations with stronger verbs. E.g., "ran quickly" → "sprinted".' });
+        icCount += r.adverbs.length;
+      }
+      if (r.complex.length) {
+        cards.push({ code: 'C', icon: 'C', bg: '#ef4444', fg: '#fff', title: r.complex.length + ' complex word' + (r.complex.length > 1 ? 's' : '') + ' (' + r.complexRatio + '% of text)', desc: 'Complex words (3+ syllables) can reduce readability. Aim for simpler alternatives when possible.' });
+        icCount += r.complex.length;
+      }
+      if (r.runonSents) {
+        cards.push({ code: 'R', icon: 'R', bg: '#eab308', fg: '#000', title: r.runonSents + ' run-on sentence' + (r.runonSents > 1 ? 's' : ''), desc: 'Sentences over 30 words can be hard to follow. Try splitting into shorter, focused sentences.' });
+        icCount += r.runonSents;
+      }
+      if (r.cliches.length) {
+        cards.push({ code: '!', icon: '!', bg: '#06b6d4', fg: '#fff', title: r.cliches.length + ' cliché' + (r.cliches.length > 1 ? 's' : '') + ' detected', desc: 'Clichés make writing feel unoriginal. Try replacing with fresh, specific language.' });
+        icCount += r.cliches.length;
+      }
+      this.issueCards = cards;
+      this.issueCount = icCount;
+
+      var v = r.vocab;
+      if (!v || !v.ttr) {
+        this.vocabItems = [];
+        this.freqItems = [];
+        this.badgeVocab = '—';
+      } else {
+        var ttrLabel = v.ttr >= 60 ? 'High' : (v.ttr >= 40 ? 'Moderate' : 'Low');
+        var ldLabel = v.lexicalDensity >= 55 ? 'Dense' : (v.lexicalDensity >= 40 ? 'Balanced' : 'Light');
+        this.vocabItems = [
+          { label: 'TTR', val: v.ttr + '%', desc: ttrLabel + ' diversity' },
+          { label: 'Lexical Density', val: v.lexicalDensity + '%', desc: ldLabel },
+          { label: 'Unique Words', val: v.uniqueWords, desc: 'of ' + r.words.length + ' total' },
+          { label: 'Hapax Legomena', val: v.hapax, desc: 'words used once' }
+        ];
+        this.badgeVocab = v.ttr + '% TTR';
+        var maxCount = v.freq.length ? v.freq[0].count : 1;
+        this.freqItems = v.freq.map(function(f) {
+          return { word: f.word, count: f.count, pct: Math.round(f.count / maxCount * 100) };
+        });
+      }
+
+      var tr = r.transitions;
+      if (!tr || !tr.total) {
+        this.transInfo = { covered: 0, total: 0, pct: 0, quality: '', used: [] };
+        this.badgeTrans = '—';
+      } else {
+        var quality = tr.pct >= 40 ? 'Excellent' : (tr.pct >= 25 ? 'Good' : (tr.pct >= 15 ? 'Fair' : 'Poor'));
+        this.transInfo = { covered: tr.covered, total: tr.total, pct: tr.pct, quality: quality, used: tr.used };
+        this.badgeTrans = tr.pct + '%';
+      }
+
+      var sa = r.sentAnalysis;
+      if (!sa || !sa.length) {
+        this.sentRows = [];
+        this.badgeSents = '0';
+      } else {
+        this.sentRows = sa.map(function(s, idx) {
+          return {
+            num: idx + 1,
+            text: s.text,
+            shortText: s.text.substring(0, 80),
+            words: s.words,
+            hasPassive: s.hasPassive,
+            hasAdverb: s.hasAdverb,
+            hasComplex: s.hasComplex,
+            isRunon: s.isRunon,
+            clean: !s.hasPassive && !s.hasAdverb && !s.hasComplex && !s.isRunon
+          };
+        });
+        this.badgeSents = sa.length + ' sents';
+      }
+
+      this.saveToHistory(r);
+    },
+
+    run: function() {
+      var t = (this.inputText || '').trim();
+      if (!t) {
+        this.statusText = 'No text to analyze';
+        return;
+      }
+      var result = analyze(t);
+      if (!result) {
+        this.statusText = 'Could not analyze text';
+        return;
+      }
+      this.renderResult(result);
+    },
+
+    resetAll: function() {
+      this.inputText = '';
+      this.renderResult(null);
+      this.statusText = 'Waiting for input';
+    },
+
+    loadSample: function() {
+      this.inputText = 'Artificial intelligence has transformed the way we work, learn, and communicate. From voice assistants to recommendation systems, AI is being used to reshape industries across the globe. In healthcare, machine learning algorithms are being utilized to detect diseases earlier than traditional methods. In education, personalized learning platforms adapt to each student\'s unique pace and style. The transportation sector is being revolutionized by self-driving cars and optimized logistics. However, these advances also raise important questions about privacy, job displacement, and ethical decision-making. At the end of the day, community engagement and thoughtful public discourse will be crucial for shaping the ethical frameworks that will guide AI development for generations to come. Generally speaking, the future of AI is not just about technology; it is fundamentally about how we choose to integrate it into society in a responsible manner. Organizations must invest in comprehensive reskilling programs to adequately prepare workers for an AI-driven economy. It is believed by many experts that collaborative approaches will ultimately yield the best outcomes for everyone involved.';
+      this.run();
+    },
+
+    saveToHistory: function(result) {
+      try {
+        var raw = localStorage.getItem(historyKey);
+        var hist = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(hist)) hist = [];
+        var preview = result.text.substring(0, 80);
+        var entry = { text: result.text, preview: preview, grade: result.grade, qualityScore: result.qualityScore, words: result.words.length, sents: result.sents.length, ts: Date.now() };
+        var dup = false;
+        for (var i = 0; i < hist.length; i++) {
+          if (hist[i].preview === preview && hist[i].grade === result.grade) {
+            dup = true;
+            hist[i] = entry;
+            break;
+          }
+        }
+        if (!dup) {
+          hist.unshift(entry);
+          if (hist.length > 10) hist = hist.slice(0, 10);
+        }
+        localStorage.setItem(historyKey, JSON.stringify(hist));
+        this.histItems = formatHistList(hist);
+      } catch (e) {}
+    },
+
+    restoreHistory: function(idx) {
+      var item = this.histItems[idx];
+      if (item && item.text) {
+        this.inputText = item.text;
+        this.run();
+      }
+    },
+
+    copyResult: function() {
+      var self = this;
+      var t = (self.inputText || '').trim();
+      if (!t) return;
+      var r = analyze(t);
+      if (!r) return;
+      var lines = [];
+      lines.push('=== Writing Quality Report ===');
+      lines.push('Grade: ' + r.grade + ' (' + r.qualityScore + '%)');
+      lines.push('');
+      lines.push('Readability:');
+      lines.push('  FK Grade Level: ' + r.readability.fkgl);
+      lines.push('  Reading Ease: ' + r.readability.fre + ' (' + readabilityLabel(r.readability.fre) + ')');
+      lines.push('  Fog Index: ' + r.readability.fog);
+      lines.push('');
+      lines.push('Vocabulary:');
+      lines.push('  TTR: ' + r.vocab.ttr + '% | Lexical Density: ' + r.vocab.lexicalDensity + '% | Unique Words: ' + r.vocab.uniqueWords + ' | Hapax: ' + r.vocab.hapax);
+      lines.push('');
+      lines.push('Transitions: ' + r.transitions.pct + '% of sentences (' + r.transitions.covered + '/' + r.transitions.total + ')');
+      lines.push('');
+      lines.push('Issues:');
+      lines.push('  Passive Voice: ' + r.passive.length);
+      lines.push('  Adverbs: ' + r.adverbs.length + ' (' + r.adverbDensity + '/100 words)');
+      lines.push('  Complex Words: ' + r.complex.length + ' (' + r.complexRatio + '%)');
+      lines.push('  Run-on Sentences: ' + r.runonSents);
+      lines.push('  Cliches: ' + r.cliches.length);
+      lines.push('');
+      lines.push('Tone: ' + r.dominantTone.charAt(0).toUpperCase() + r.dominantTone.slice(1));
+      lines.push('Sentences: ' + r.sents.length + ' | Words: ' + r.words.length);
+      navigator.clipboard.writeText(lines.join('\n')).then(function() {
+        self.copyDone = true;
+        clearTimeout(copyTimer);
+        copyTimer = setTimeout(function() { self.copyDone = false; }, 1500);
+      });
+    },
+
+    exportPdf: function() {
+      var self = this;
+      var t = (self.inputText || '').trim();
+      if (!t) return;
+      var r = analyze(t);
+      if (!r) return;
+      var gradeTexts = { A: 'Excellent', B: 'Good', C: 'Fair', D: 'Poor', F: 'Hard to read' };
+      var body = '<div style="font-family:Georgia,serif;max-width:650px;margin:40px auto;padding:0 20px;line-height:1.7;color:#222;">';
+      body += '<' + 'h2 style="font-size:1.5rem;border-bottom:2px solid #eee;padding-bottom:8px;margin-bottom:16px;">Writing Quality Report<' + '/h2>';
+      body += '<div style="font-size:1.25rem;font-weight:bold;margin-bottom:16px;">Grade: ' + esc(r.grade) + ' &mdash; ' + esc(gradeTexts[r.grade]) + ' (' + r.qualityScore + '%)</div>';
+      body += '<h3 style="font-size:1rem;margin:16px 0 8px;">Readability</h3>';
+      body += '<table style="width:100%;border-collapse:collapse;font-size:0.875rem;"><tr><td style="padding:4px 8px;font-weight:bold;">FK Grade Level</td><td>' + r.readability.fkgl + '</td></tr>';
+      body += '<tr><td style="padding:4px 8px;font-weight:bold;">Reading Ease</td><td>' + r.readability.fre + ' (' + esc(readabilityLabel(r.readability.fre)) + ')</td></tr>';
+      body += '<tr><td style="padding:4px 8px;font-weight:bold;">Fog Index</td><td>' + r.readability.fog + '</td></tr>';
+      body += '<tr><td style="padding:4px 8px;font-weight:bold;">Complex Words</td><td>' + r.readability.complexWords + ' of ' + r.readability.totalWords + '</td></tr></table>';
+      body += '<h3 style="font-size:1rem;margin:16px 0 8px;">Issues</h3>';
+      body += '<ul style="font-size:0.875rem;">';
+      body += '<li>Passive Voice: ' + r.passive.length + ' instance' + (r.passive.length !== 1 ? 's' : '') + '</li>';
+      body += '<li>Adverbs: ' + r.adverbs.length + ' (' + r.adverbDensity + ' per 100 words)</li>';
+      body += '<li>Complex Words: ' + r.complex.length + ' (' + r.complexRatio + '% of text)</li>';
+      body += '<li>Run-on Sentences: ' + r.runonSents + '</li>';
+      body += '<li>Cliches: ' + r.cliches.length + '</li></ul>';
+      body += '<h3 style="font-size:1rem;margin:16px 0 8px;">Vocabulary</h3>';
+      body += '<p style="font-size:0.875rem;">TTR: ' + r.vocab.ttr + '% | Lexical Density: ' + r.vocab.lexicalDensity + '% | Unique Words: ' + r.vocab.uniqueWords + ' | Hapax Legomena: ' + r.vocab.hapax + '</p>';
+      body += '<h3 style="font-size:1rem;margin:16px 0 8px;">Transitions</h3>';
+      body += '<p style="font-size:0.875rem;">' + r.transitions.pct + '% of sentences start with a transition (' + r.transitions.covered + '/' + r.transitions.total + ')</p>';
+      body += '<h3 style="font-size:1rem;margin:16px 0 8px;">Tone</h3>';
+      body += '<p style="font-size:0.875rem;">Dominant: ' + esc(r.dominantTone.charAt(0).toUpperCase() + r.dominantTone.slice(1)) + '</p>';
+      body += '<h3 style="font-size:1rem;margin:16px 0 8px;">Sentence Variety</h3>';
+      body += '<p style="font-size:0.875rem;">Short (&le;12w): ' + r.shortSents + ' &middot; Medium (13-25w): ' + r.medSents + ' &middot; Long (&gt;25w): ' + r.longSents + '</p>';
+      body += '<p style="color:#999;font-size:0.75rem;border-top:1px solid #eee;padding-top:8px;margin-top:24px;">Generated by StoryBrain AI Writing Quality Analyzer &mdash; ' + r.words.length + ' words, ' + r.sents.length + ' sentences</p>';
+      body += '</div>';
+      var html = '<!DOCTYPE html><html><head><style>body{font-family:Georgia,serif;max-width:650px;margin:40px auto;padding:0 20px;line-height:1.7;color:#222;}h2{font-size:1.5rem;border-bottom:2px solid #eee;padding-bottom:8px;}h3{font-size:1rem;margin:16px 0 8px;}ul{margin:0 0 1em 0;padding-left:1.5em;}table{width:100%;border-collapse:collapse;}td{padding:4px 8px;}@media print{body{margin:20px;}}</style></head><body>' + body + '</body></html>';
+      var w = window.open('', '_blank');
+      if (w) {
+        w.document.write(html);
+        w.document.close();
+        setTimeout(function() { w.print(); }, 300);
+      } else {
+        self.pdfBlocked = true;
+        clearTimeout(pdfTimer);
+        pdfTimer = setTimeout(function() { self.pdfBlocked = false; }, 3000);
+      }
     }
   };
 };
