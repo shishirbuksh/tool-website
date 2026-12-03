@@ -159,6 +159,7 @@ _LEGACY_TOOL_REDIRECTS = {
     "pdf-image-extractor": "/tool/pdf-to-images",
     "pdf-to-text": "/tool/image-to-text",
     "interest-rate-calculator": "/tool/compound-calculator",
+    "qr-code-generator": "/tool/qr-generator",
 }
 
 

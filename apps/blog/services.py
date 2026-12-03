@@ -6,11 +6,21 @@ import os
 import threading
 import time
 from dataclasses import dataclass, field
+from datetime import datetime, UTC
 from typing import Any
 import yaml
 from django.conf import settings
+from apps.core.constants import QUARANTINED_TOOLS
 
 _YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+def _clamp_date_str(value: Any, today_str: str) -> str:
+    """Clamp ISO YYYY-MM-DD dates in the future down to today_str."""
+    s = str(value or "").strip()
+    if len(s) >= 10 and s[:10] > today_str:
+        return today_str
+    return s
 
 
 @dataclass
@@ -39,6 +49,10 @@ class BlogPost:
     def url(self) -> str:
         base = getattr(settings, "SITE_URL", "https://www.storybrainai.com").rstrip("/")
         return f"{base}/blog/{self.pillar}/{self.slug}"
+
+    @property
+    def indexable_tools(self) -> list[str]:
+        return [t for t in self.tools if t not in QUARANTINED_TOOLS]
 
 
 _POST_OG_FILES: set[str] | None = None
@@ -84,6 +98,7 @@ class BlogService:
     _cache: tuple[float, dict[str, BlogPost], list[BlogPost]] | None = None
     _file_mtime: float = 0.0
     _stat_ts: float = 0.0
+    _cache_date: str = ""
 
     def __init__(self, settings=None) -> None:
         self.settings = settings
@@ -95,8 +110,9 @@ class BlogService:
     def _load(self) -> tuple[dict[str, BlogPost], list[BlogPost]]:
         cls = type(self)
         now = time.time()
+        today_str = datetime.now(UTC).date().isoformat()
         path = os.path.join(settings.BASE_DIR, "data", "blog.yaml")
-        if cls._cache is not None and self.CACHE_TTL > 0:
+        if cls._cache is not None and self.CACHE_TTL > 0 and cls._cache_date == today_str:
             if now - cls._stat_ts < cls._STAT_INTERVAL:
                 return cls._cache[1], cls._cache[2]
             try:
@@ -108,11 +124,12 @@ class BlogService:
 
         with cls._lock:
             now = time.time()
+            today_str = datetime.now(UTC).date().isoformat()
             try:
                 mtime = os.path.getmtime(path)
             except OSError:
                 mtime = 0.0
-            if cls._cache is not None and self.CACHE_TTL > 0 and mtime == cls._file_mtime:
+            if cls._cache is not None and self.CACHE_TTL > 0 and mtime == cls._file_mtime and cls._cache_date == today_str:
                 cls._stat_ts = now
                 return cls._cache[1], cls._cache[2]
 
@@ -137,8 +154,8 @@ class BlogService:
                     meta_title=item.get("meta_title", ""),
                     description=item.get("description", ""),
                     keywords=item.get("keywords", []),
-                    date_published=item.get("date_published", ""),
-                    date_modified=item.get("date_modified", ""),
+                    date_published=_clamp_date_str(item.get("date_published", ""), today_str),
+                    date_modified=_clamp_date_str(item.get("date_modified", ""), today_str),
                     author=item.get("author", "StoryBrain AI"),
                     reviewed_by=item.get("reviewed_by", "StoryBrain AI Editorial Team"),
                     sources=item.get("sources", []),
@@ -156,6 +173,7 @@ class BlogService:
             cls._cache = (now, post_map, post_list)
             cls._file_mtime = mtime
             cls._stat_ts = now
+            cls._cache_date = today_str
             return post_map, post_list
 
     def get_all(self) -> list[BlogPost]:

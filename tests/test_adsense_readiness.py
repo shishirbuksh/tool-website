@@ -237,6 +237,20 @@ def test_ads_txt_and_public_static_routes():
     assert emi_guide.status_code == 200
     assert "Key Search Topics" not in emi_guide.text
 
+    # Future-scheduled blog posts must not expose future dates in HTML/OG/JSON-LD
+    for bp in (
+        "/blog/calculators/emi-vs-sip-vs-fd-decision-guide",
+        "/blog/productivity-utilities/habit-streak-system-guide",
+    ):
+        b_res = client.get(bp)
+        assert b_res.status_code == 200
+        for dt in _re.findall(r'(?:article:(?:published|modified)_time" content="|"date(?:Published|Modified)":"?)(\d{4}-\d{2}-\d{2})', b_res.text):
+            assert dt <= today_iso, f"Future blog date {dt} rendered on {bp}"
+
+    qr_redir = client.get("/tool/qr-code-generator", follow_redirects=False)
+    assert qr_redir.status_code == 301
+    assert qr_redir.headers["location"].endswith("/tool/qr-generator")
+
 
 def test_calculator_default_states_and_prepayment_math():
     """Verify EMI Calculator and Crypto Predictor render valid initial metrics without stuck/negative states."""
