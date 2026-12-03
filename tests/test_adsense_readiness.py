@@ -226,6 +226,8 @@ def test_ads_txt_and_public_static_routes():
         assert "Please click here if you are not redirected" not in res.text
         assert '<!--email_off--><a href="mailto:hello@storybrainai.com"' in res.text
         assert "hello@storybrainai.com</a><!--/email_off-->" in res.text
+        stripped_email_off = _re.sub(r"<!--email_off-->.*?<!--/email_off-->", "", res.text, flags=_re.DOTALL)
+        assert "mailto:hello@storybrainai.com" not in stripped_email_off, f"Unprotected mailto on {route}"
 
     privacy_res = client.get("/privacy-policy")
     assert "Caddy" not in privacy_res.text
