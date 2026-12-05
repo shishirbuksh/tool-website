@@ -346,6 +346,7 @@ class TestSeoAuditRevisions2026:
 
         emi_nodes = _extract_nodes("/tool/emi-calculator")
         sw = next(n for n in emi_nodes if n.get("@type") == "SoftwareApplication")
+        assert "browserRequirements" not in sw
         assert sw.get("image", "").startswith("https://")
         assert sw.get("screenshot", "").startswith("https://")
         assert sw.get("isAccessibleForFree") is True
