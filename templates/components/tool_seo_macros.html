@@ -143,17 +143,27 @@
 {% endmacro %}
 
 {% macro tool_seo_schema(seo, loc='en') %}
+{% set _base = SITE_URL | default('https://www.storybrainai.com', true) %}
+{% set _tool_url = seo.url or (_base ~ '/tool/' ~ seo.slug) %}
+{% set _raw_img = seo.image_url or '/static/og-image.webp' %}
+{% set _app_img = (_base ~ _raw_img) if _raw_img.startswith('/') else _raw_img %}
 <script type="application/ld+json" nonce="{{ nonce }}">
 {
   "@context": "https://schema.org",
   "@graph": [
     {
       "@type": "SoftwareApplication",
-      "@id": {{ ((seo.url or ('https://www.storybrainai.com/tool/' ~ seo.slug)) ~ '#software') | tojson }},
+      "@id": {{ (_tool_url ~ '#software') | tojson }},
       "name": {{ seo.name | default('StoryBrain AI Tool', true) | tojson }},
-      {% if seo.url %}"url": {{ seo.url | tojson }},{% endif %}
+      "url": {{ _tool_url | tojson }},
       "inLanguage": "en",
-      "author": {"@type": "Organization", "name": {{ (seo.author or 'StoryBrain AI') | tojson }}, "url": "https://www.storybrainai.com"},
+      "isAccessibleForFree": true,
+      "image": {{ _app_img | tojson }},
+      "screenshot": {{ _app_img | tojson }},
+      "isPartOf": {"@id": {{ (_base ~ '/#website') | tojson }}},
+      "mainEntityOfPage": {"@type": "WebPage", "@id": {{ _tool_url | tojson }}},
+      "author": {"@id": {{ (_base ~ '/#organization') | tojson }}},
+      "publisher": {"@id": {{ (_base ~ '/#organization') | tojson }}},
       {% if seo.sources %}"citation": [{% for s in seo.sources %}{{ s.url | tojson }}{% if not loop.last %},{% endif %}{% endfor %}],{% endif %}
       "applicationCategory": {{ seo.app_category | default('UtilitiesApplication', true) | tojson }},
       {% if seo.app_sub_category %}"applicationSubCategory": {{ seo.app_sub_category | tojson }},{% endif %}

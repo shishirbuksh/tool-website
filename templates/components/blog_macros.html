@@ -74,22 +74,29 @@
 
 {% macro blog_schema(post, site_url) %}
 {% set base = site_url | default('https://www.storybrainai.com', true) %}
+{% set post_url = base ~ '/blog/' ~ post.pillar ~ '/' ~ post.slug %}
+{% set _post_tools = post.indexable_tools if post.indexable_tools is defined else post.tools %}
 <script type="application/ld+json" nonce="{{ nonce }}">
 {
   "@context": "https://schema.org",
   "@graph": [
     {
       "@type": "BlogPosting",
+      "@id": {{ (post_url ~ '#article') | tojson }},
       "inLanguage": "en",
       "headline": {{ post.title | tojson }},
       "description": {{ post.description | default('', true) | tojson }},
+      "articleSection": {{ (post.pillar | replace("-", " ") | title) | tojson }},
+      {% if post.keywords %}"keywords": {{ (post.keywords[:8] | join(', ')) | tojson }},{% endif %}
       "image": {{ ((base + post.image) if (post.image or '').startswith('/') else (post.image or (base + '/static/og-image.webp'))) | tojson }},
-      "author": {"@type": "Organization", "name": {{ (post.author or 'StoryBrain AI') | tojson }}, "url": {{ base | tojson }}},
+      "isPartOf": {"@id": {{ (base ~ '/#website') | tojson }}},
+      "author": {"@id": {{ (base ~ '/#organization') | tojson }}},
+      "publisher": {"@id": {{ (base ~ '/#organization') | tojson }}},
+      {% if _post_tools %}"about": [{% for slug in _post_tools[:3] %}{"@type": "SoftwareApplication", "@id": {{ (base ~ '/tool/' ~ slug ~ '#software') | tojson }}, "name": {{ (tool_names.get(slug) if tool_names is defined and tool_names.get(slug) else (slug | replace('-', ' ') | title)) | tojson }}, "url": {{ (base ~ '/tool/' ~ slug) | tojson }}}{% if not loop.last %},{% endif %}{% endfor %}],{% endif %}
       {% if post.sources %}"citation": [{% for s in post.sources %}{{ s.url | tojson }}{% if not loop.last %},{% endif %}{% endfor %}],{% endif %}
-      "publisher": {"@type": "Organization", "name": "StoryBrain AI", "logo": {"@type": "ImageObject", "url": {{ (base + '/static/og-image.webp') | tojson }}, "width": 1200, "height": 630}},
       {% if post.date_published %}"datePublished": {{ post.date_published | tojson }},{% endif %}
       {% if post.date_modified %}"dateModified": {{ post.date_modified | tojson }},{% endif %}
-      "mainEntityOfPage": {"@type": "WebPage", "@id": {{ (base + '/blog/' + post.pillar + '/' + post.slug) | tojson }}},
+      "mainEntityOfPage": {"@type": "WebPage", "@id": {{ post_url | tojson }}},
       "wordCount": {{ (post.body_html | striptags | length) // 5 }}
     }
     {% if post.faqs %},{

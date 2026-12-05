@@ -316,3 +316,44 @@ class TestSeoAuditRevisions2026:
             resp = client.get(src, follow_redirects=False)
             assert resp.status_code == 301, f"{src} returned {resp.status_code}"
             assert resp.headers.get("location") == dst, f"{src} redirected to {resp.headers.get('location')}"
+
+    def test_unified_knowledge_graph_schema(self) -> None:
+        import json as _json
+
+        def _extract_nodes(path: str) -> list[dict]:
+            resp = client.get(path)
+            assert resp.status_code == 200, f"{path} returned {resp.status_code}"
+            scripts = re.findall(r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', resp.text, re.S)
+            nodes: list[dict] = []
+            for s in scripts:
+                doc = _json.loads(s.strip())
+                assert isinstance(doc, dict)
+                if "@graph" in doc and isinstance(doc["@graph"], list):
+                    nodes.extend([n for n in doc["@graph"] if isinstance(n, dict)])
+                else:
+                    nodes.append(doc)
+            return nodes
+
+        for path in ("/", "/tools", "/calculators", "/student-tools", "/blog", "/blog/calculators", "/about", "/contact"):
+            nodes = _extract_nodes(path)
+            types = [n.get("@type") for n in nodes]
+            assert "Organization" in types and "WebSite" in types, f"Missing core graph nodes on {path}"
+
+        home_nodes = _extract_nodes("/")
+        home_types = [n.get("@type") for n in home_nodes]
+        assert "CollectionPage" in home_types and "ItemList" in home_types
+        assert not any(t in (["SoftwareApplication", "WebApplication"], "SoftwareApplication", "WebApplication", "Blog") for t in home_types)
+
+        emi_nodes = _extract_nodes("/tool/emi-calculator")
+        sw = next(n for n in emi_nodes if n.get("@type") == "SoftwareApplication")
+        assert sw.get("image", "").startswith("https://")
+        assert sw.get("screenshot", "").startswith("https://")
+        assert sw.get("isAccessibleForFree") is True
+        assert sw.get("publisher", {}).get("@id", "").endswith("/#organization")
+        assert sw.get("isPartOf", {}).get("@id", "").endswith("/#website")
+
+        guide_nodes = _extract_nodes("/blog/calculators/emi-calculator-guide")
+        bp = next(n for n in guide_nodes if n.get("@type") == "BlogPosting")
+        assert bp.get("publisher", {}).get("@id", "").endswith("/#organization")
+        assert bp.get("isPartOf", {}).get("@id", "").endswith("/#website")
+        assert any(a.get("@type") == "SoftwareApplication" and "/tool/emi-calculator" in a.get("url", "") for a in bp.get("about", []))
