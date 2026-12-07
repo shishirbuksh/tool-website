@@ -451,3 +451,19 @@ class TestProductionSeoHardening:
         hub = client.get("/student-hub")
         assert hub.status_code == 200
         assert 'rel="canonical" href="https://www.storybrainai.com/student-tools"' in hub.text
+
+    def test_no_future_dates_in_tools_or_blog_yaml(self) -> None:
+        today_iso = datetime.now(timezone.utc).date().isoformat()
+        with open(ROOT / "data" / "tools.yaml", encoding="utf-8") as f:
+            tools_data = yaml.safe_load(f)["tools"]
+        with open(ROOT / "data" / "blog.yaml", encoding="utf-8") as f:
+            blog_data = yaml.safe_load(f)["posts"]
+
+        future_entries = []
+        for kind, collection in (("tool", tools_data), ("blog", blog_data)):
+            for slug, item in collection.items():
+                for field in ("date_published", "date_modified"):
+                    val = str(item.get(field) or "")[:10]
+                    if val and val > today_iso:
+                        future_entries.append((kind, slug, field, val))
+        assert not future_entries, f"Future YAML dates found: {future_entries}"
