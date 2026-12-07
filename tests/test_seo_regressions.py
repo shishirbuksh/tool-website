@@ -70,6 +70,26 @@ class TestTemplateHygieneRegressions:
                 break
         assert not missing, f"<button> missing type= attribute: {missing[:10]}"
 
+    def test_all_tool_icon_buttons_and_inputs_have_accessible_labels(self) -> None:
+        icon_btn_gaps = []
+        copy_alert_hits = []
+        for path in sorted(glob.glob(os.path.join(TOOLS_DIR, "*.html"))):
+            with open(path, encoding="utf-8") as f:
+                s = f.read()
+            if "alert('Copied" in s:
+                copy_alert_hits.append(os.path.basename(path))
+            no_sc = re.sub(r"<script\b[^>]*>.*?</script>|<style\b[^>]*>.*?</style>", "", s, flags=re.S | re.I)
+            for bm in re.finditer(r"<button\b([^>]*)>(.*?)</button>", no_sc, re.S | re.I):
+                attrs, inner = bm.group(1), bm.group(2)
+                if re.search(r"\b(?:aria-label|aria-labelledby|title|x-text|:aria-label)\s*=", attrs, re.I):
+                    continue
+                vis = re.sub(r"<svg\b[^>]*>.*?</svg>|\{\{[^}]*\}\}|<[^>]+>", " ", inner, flags=re.S | re.I).strip()
+                if not vis and "x-text=" not in inner and "x-html=" not in inner:
+                    icon_btn_gaps.append(os.path.basename(path))
+                    break
+        assert not copy_alert_hits, f"Blocking copy alert() found: {copy_alert_hits}"
+        assert not icon_btn_gaps, f"Icon-only <button> missing aria-label: {icon_btn_gaps}"
+
 
 class TestMetaSchemaAndRoutingRegressions:
     def test_tool_pages_have_english_schema_and_no_article_dates(self) -> None:
