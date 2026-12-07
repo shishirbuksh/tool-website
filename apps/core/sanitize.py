@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import re
 import nh3
 from markupsafe import Markup
@@ -56,6 +57,38 @@ def sanitize_html(html: str | None) -> Markup:
 
     cleaned = re.sub(r'<a\b[^>]*href="([^"]*)"[^>]*>', _fix_link, cleaned)
     return Markup(cleaned)
+
+
+_HTML_TAG_RE = re.compile(
+    r"</?(?:a|abbr|b|blockquote|br|code|dd|div|dl|dt|em|h[1-6]|hr|i|img|li|ol|p|pre|span|strong|table|tbody|td|th|thead|tr|u|ul)\b[^>]*>",
+    re.IGNORECASE,
+)
+_ANCHOR_RE = re.compile(r"""<a\b[^>]*href=["']([^"']+)["'][^>]*>(.*?)</a>""", re.IGNORECASE | re.DOTALL)
+
+
+def schema_text(value: str | None) -> str:
+    """Return a plain-text value suitable for JSON-LD text fields.
+
+    Visible FAQ/HowTo copy may contain HTML links. Schema text should be plain
+    text with absolute URLs, so anchors become "label (https://.../path)" and
+    remaining markup is removed.
+    """
+    text = str(value or "")
+    origin = getattr(settings, "SITE_URL", "https://www.storybrainai.com").rstrip("/")
+
+    def _anchor(match: re.Match) -> str:
+        href = html.unescape(match.group(1)).strip()
+        label = html.unescape(_HTML_TAG_RE.sub("", match.group(2))).strip()
+        if href.startswith("#"):
+            return label
+        if href.startswith("/"):
+            href = origin + href
+        return f"{label} ({href})" if label else href
+
+    text = _ANCHOR_RE.sub(_anchor, text)
+    text = _HTML_TAG_RE.sub(" ", text)
+    text = html.unescape(text)
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def enhance_tables(html: str | None) -> str:

@@ -358,3 +358,88 @@ class TestSeoAuditRevisions2026:
         assert bp.get("publisher", {}).get("@id", "").endswith("/#organization")
         assert bp.get("isPartOf", {}).get("@id", "").endswith("/#website")
         assert any(a.get("@type") == "SoftwareApplication" and "/tool/emi-calculator" in a.get("url", "") for a in bp.get("about", []))
+
+
+class TestSchemaAccuracyRegressions:
+    """Guards for entity escaping, plain-text FAQ answers, and E-E-A-T fields."""
+
+    @staticmethod
+    def _nodes(path: str) -> list[dict]:
+        import json as _json
+
+        resp = client.get(path)
+        assert resp.status_code == 200, f"{path} returned {resp.status_code}"
+        scripts = re.findall(
+            r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
+            resp.text,
+            re.S,
+        )
+        nodes: list[dict] = []
+        for s in scripts:
+            doc = _json.loads(s.strip())
+            if isinstance(doc.get("@graph"), list):
+                nodes.extend(n for n in doc["@graph"] if isinstance(n, dict))
+            else:
+                nodes.append(doc)
+        return nodes
+
+    def test_hub_schema_does_not_leak_html_entities(self) -> None:
+        paths = (
+            "/ai-tools",
+            "/image-tools",
+            "/calculators",
+            "/developer-tools",
+            "/business-tools",
+            "/productivity-tools",
+        )
+        for path in paths:
+            page = next(n for n in self._nodes(path) if n.get("@type") == "CollectionPage")
+            assert "&amp;" not in page["name"], (path, page["name"])
+            assert "&amp;" not in page.get("description", ""), (path, page.get("description"))
+
+    def test_blog_faq_schema_is_plain_text(self) -> None:
+        faq = next(n for n in self._nodes("/blog/calculators/emi-calculator-guide") if n.get("@type") == "FAQPage")
+        text = " ".join(q["acceptedAnswer"]["text"] for q in faq["mainEntity"])
+        assert "<a " not in text
+        assert 'href="/' not in text
+        assert "https://www.storybrainai.com/tool/mortgage-overpayment-calculator" in text
+
+    def test_blog_itemlist_count_matches_rendered_items(self) -> None:
+        item_list = next(n for n in self._nodes("/blog") if n.get("@type") == "ItemList")
+        assert item_list["numberOfItems"] == len(item_list["itemListElement"])
+        assert item_list["@id"].endswith("/blog#list")
+
+    def test_organization_logo_is_square(self) -> None:
+        org = next(n for n in self._nodes("/") if n.get("@type") == "Organization")
+        assert org["logo"]["url"].endswith("/static/icon-512.png")
+        assert org["logo"]["width"] == 512
+        assert org["logo"]["height"] == 512
+
+    def test_tool_schema_author_reviewer_and_no_publish_date(self) -> None:
+        sw = next(n for n in self._nodes("/tool/emi-calculator") if n.get("@type") == "SoftwareApplication")
+        assert "datePublished" not in sw
+        assert sw["author"]["@type"] == "Organization"
+        assert "StoryBrain AI" in sw["author"]["name"]
+        assert sw["author"]["url"].endswith("/about")
+        assert sw["reviewedBy"]["@type"] == "Organization"
+        assert sw["reviewedBy"]["name"]
+
+    def test_blog_schema_named_author_and_reviewer(self) -> None:
+        bp = next(n for n in self._nodes("/blog/calculators/emi-calculator-guide") if n.get("@type") == "BlogPosting")
+        assert bp["author"]["@type"] == "Organization"
+        assert "StoryBrain AI" in bp["author"]["name"]
+        assert bp["author"]["url"].endswith("/about")
+        assert bp["reviewedBy"]["name"]
+
+    def test_app_category_accuracy(self) -> None:
+        tools = _load_tools()
+        assert tools["bmi-calculator"]["app_category"] == "HealthApplication"
+        for slug in (
+            "age-calculator",
+            "date-calculator",
+            "scientific-calculator",
+            "percentage-calculator",
+            "calculator",
+            "fuel-cost-calculator",
+        ):
+            assert tools[slug]["app_category"] == "UtilitiesApplication", slug

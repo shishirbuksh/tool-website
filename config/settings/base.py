@@ -130,7 +130,7 @@ def jinja2_environment(**options):
     from jinja2 import Environment
     from apps.core.config import _DynamicAppCssHref, _DynamicAssetVersion
     from apps.core.icons import lucide_icon
-    from apps.core.sanitize import enhance_tables, sanitize_html
+    from apps.core.sanitize import enhance_tables, sanitize_html, schema_text
     from datetime import datetime, UTC
 
     asset_version = _DynamicAssetVersion(STATIC_DIR)
@@ -150,6 +150,7 @@ def jinja2_environment(**options):
     })
     env.filters["sanitize"] = sanitize_html
     env.filters["tables"] = enhance_tables
+    env.filters["schema_text"] = schema_text
     return env
 
 
