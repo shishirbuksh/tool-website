@@ -453,6 +453,16 @@ class TestNewRouteFeatures:
         )
         assert resp.status_code == 401
 
+    def test_nft_local_returns_valid_svg_data_uri(self):
+        resp = client.post(
+            "/api/generate-nft",
+            json={"prompt": "cyberpunk city", "provider": "local"},
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["status"] == "ok"
+        assert data["image_url"].startswith("data:image/svg+xml;base64,")
+
     def test_proxy_blocks_private_ip(self):
         resp = client.post(
             "/api/proxy-request",

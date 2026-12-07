@@ -181,7 +181,25 @@ def generate_nft_view(request):
     prompt = (body.get("prompt") or "").strip()
     if not prompt or len(prompt) > 2000:
         return JsonResponse({"detail": "Invalid prompt length"}, status=422)
-    return JsonResponse({"image_url": "/static/nft-placeholder.webp", "status": "ok"})
+    import base64
+    import hashlib
+    from html import escape
+
+    digest = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+    c1, c2, c3 = f"#{digest[:6]}", f"#{digest[6:12]}", f"#{digest[12:18]}"
+    label = escape(prompt[:42])
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">'
+        f'<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
+        f'<stop offset="0%" stop-color="{c1}"/><stop offset="100%" stop-color="{c2}"/>'
+        f'</linearGradient></defs>'
+        f'<rect width="512" height="512" fill="url(#g)"/>'
+        f'<circle cx="256" cy="230" r="110" fill="{c3}" fill-opacity="0.72"/>'
+        f'<text x="256" y="430" text-anchor="middle" fill="#ffffff" '
+        f'font-family="system-ui,sans-serif" font-size="18">{label}</text></svg>'
+    )
+    data_uri = "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
+    return JsonResponse({"image_url": data_uri, "status": "ok"})
 
 
 def crypto_predict_view(request):
