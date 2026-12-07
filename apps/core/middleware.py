@@ -119,7 +119,7 @@ class SecurityHeadersMiddleware:
             vary_parts.append("Accept-Encoding")
         response["Vary"] = ", ".join(vary_parts)
 
-        if request.path.startswith("/api/"):
+        if request.path.startswith("/api/") or request.path in ("/healthz", "/readyz", "/versionz", "/metrics"):
             response["X-Robots-Tag"] = "noindex, nofollow"
 
         origin = request.headers.get("Origin") or request.META.get("HTTP_ORIGIN")

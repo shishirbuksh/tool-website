@@ -392,3 +392,62 @@ class TestCatalogAndAdsTxtForCrawlers:
             assert "pub-6310719489589992" in res.text, ua
             assert res.headers.get("x-content-type-options") == "nosniff", ua
             assert res.headers.get("access-control-allow-origin") == "*", ua
+
+
+class TestProductionSeoHardening:
+    """Guards for quarantine link hygiene, robots.txt bot parity, ops noindex, and 404/alias canonicals."""
+
+    def test_indexable_blog_posts_contain_no_links_to_quarantined_urls(self) -> None:
+        from apps.blog.services import BlogService
+        from apps.core.constants import QUARANTINED_BLOG_POSTS, QUARANTINED_TOOLS
+
+        leaks: list[tuple[str, str]] = []
+        for post in BlogService().get_all():
+            if post.slug in QUARANTINED_BLOG_POSTS:
+                continue
+            faq_blob = " ".join(str(f.get("a", "")) for f in (post.faqs or []))
+            html_blob = f"{post.body_html}\n{faq_blob}"
+            for href in re.findall(r'href=["\'](/[^"\'?#]*)', html_blob):
+                if any(href == f"/tool/{qt}" for qt in QUARANTINED_TOOLS) or any(
+                    href.endswith(f"/{qb}") for qb in QUARANTINED_BLOG_POSTS
+                ):
+                    leaks.append((f"/blog/{post.pillar}/{post.slug}", href))
+        assert not leaks, f"Indexable blog posts link to quarantined URLs: {leaks}"
+
+    def test_robots_txt_disallows_ops_and_offline_for_all_bot_groups(self) -> None:
+        from urllib.robotparser import RobotFileParser
+
+        rp_res = client.get("/robots.txt")
+        assert rp_res.status_code == 200
+        rp = RobotFileParser()
+        rp.parse(rp_res.text.splitlines())
+
+        for ua in ("*", "Googlebot", "Mediapartners-Google", "AdsBot-Google", "Google-AdSense", "GPTBot", "ClaudeBot"):
+            for allowed in ("/", "/ads.txt", "/sitemap.xml"):
+                assert rp.can_fetch(ua, f"https://www.storybrainai.com{allowed}"), (ua, allowed)
+            for disallowed in ("/offline", "/healthz", "/readyz", "/versionz", "/metrics"):
+                assert not rp.can_fetch(ua, f"https://www.storybrainai.com{disallowed}"), (ua, disallowed)
+
+    def test_ops_endpoints_emit_x_robots_noindex_and_404_omits_canonical(self) -> None:
+        for path in ("/healthz", "/readyz", "/versionz", "/api/tools/catalog"):
+            res = client.get(path)
+            assert res.status_code == 200, path
+            assert res.headers.get("x-robots-tag") == "noindex, nofollow", path
+
+        from django.conf import settings as django_settings
+        from django.test import RequestFactory
+        from config.urls import handler404_view
+
+        if django_settings.DEBUG:
+            not_found = handler404_view(RequestFactory().get("/this-page-does-not-exist-404-check"))
+            not_found_text = not_found.content.decode("utf-8")
+        else:
+            not_found = client.get("/this-page-does-not-exist-404-check")
+            not_found_text = not_found.text
+        assert not_found.status_code == 404
+        assert '<meta name="robots" content="noindex, nofollow">' in not_found_text
+        assert 'rel="canonical"' not in not_found_text
+
+        hub = client.get("/student-hub")
+        assert hub.status_code == 200
+        assert 'rel="canonical" href="https://www.storybrainai.com/student-tools"' in hub.text

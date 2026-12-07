@@ -286,6 +286,9 @@ def hub_or_page(request, page_name: str):
             "static_pages": static_pages,
         }
         ctx.update(_page_context(request, f"/{page_name}"))
+        if page_name == "student-hub":
+            base_url = getattr(settings, "SITE_URL", "https://www.storybrainai.com").rstrip("/")
+            ctx["page_canonical"] = f"{base_url}/student-tools"
         if page_name == "offline":
             ctx["robots_noindex"] = True
         response = render(request, f"pages/{canonical_name}.html", ctx)
