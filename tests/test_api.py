@@ -282,6 +282,16 @@ class TestCatalogAPI:
             assert tool["url"].startswith("/tool/")
             assert len(tool["name"]) > 0
 
+    def test_tools_search_partial_endpoint_is_separate_from_catalog(self):
+        # The HTML fragment must never share a URL with the JSON catalog.
+        html = client.get("/api/tools/search", headers={"HX-Request": "true"})
+        assert html.status_code == 200
+        assert "text/html" in html.headers.get("content-type", "")
+        js = client.get("/api/tools/search")
+        assert js.status_code == 200
+        assert "application/json" in js.headers.get("content-type", "")
+        assert isinstance(js.json(), list)
+
 
 class TestAnalyticsAPI:
     def test_track(self):

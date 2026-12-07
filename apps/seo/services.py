@@ -6,7 +6,7 @@ import os
 import re
 import threading
 import time
-from datetime import datetime, UTC
+from datetime import datetime, timezone
 from html import escape
 from django.conf import settings
 from apps.catalog.services import ToolDataLoader
@@ -16,10 +16,19 @@ from apps.core.constants import QUARANTINED_BLOG_POSTS, QUARANTINED_TOOLS
 _YAML_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
+def _today_iso() -> str:
+    """Current UTC date as YYYY-MM-DD.
+
+    Computed on every sitemap render (never cached at import time) so a
+    long-running Gunicorn worker cannot keep emitting a stale "today".
+    """
+    return datetime.now(timezone.utc).date().isoformat()
+
+
 class SitemapService:
     def __init__(self, settings=None) -> None:
         self.settings = settings
-        self._sitemap_cache: tuple[float, str] | None = None
+        self._sitemap_cache: tuple[float, str, str] | None = None
         self._robots_cache: tuple[float, str] | None = None
         self._llms_cache: tuple[float, str] | None = None
         self._cache_ttl = 3600
@@ -27,7 +36,7 @@ class SitemapService:
 
     def _get_lastmod(self, filepath: str) -> str | None:
         try:
-            return datetime.fromtimestamp(os.path.getmtime(filepath), tz=UTC).strftime("%Y-%m-%d")
+            return datetime.fromtimestamp(os.path.getmtime(filepath), tz=timezone.utc).strftime("%Y-%m-%d")
         except OSError:
             return None
 
@@ -69,9 +78,13 @@ class SitemapService:
                         "yaml_date": yaml_date,
                     })
 
-        # Pages in templates/pages
+        # Pages in templates/pages.
+        # `privacy` and `terms` are legacy aliases that 301 to their canonical
+        # legal URLs; never list them in the sitemap (only the canonical URL
+        # below may appear). Keeping them out here also avoids a cache/version
+        # window where both aliases and canonical URLs are emitted.
         pages_dir = os.path.join(templates_dir, "pages")
-        skip_pages = {"sitemap", "404", "offline", "500"}
+        skip_pages = {"sitemap", "404", "offline", "500", "privacy", "terms"}
         if os.path.exists(pages_dir):
             for f in sorted(os.listdir(pages_dir)):
                 if f.endswith(".html"):
@@ -118,13 +131,16 @@ class SitemapService:
         return deduped
 
     def _render_urlset(self, pages: list[dict]) -> str:
-        pages = [p for p in pages if not str(p.get("loc", "")).endswith(("/privacy", "/terms"))]
+        # Defense in depth: legacy legal aliases must never appear even if a
+        # caller passes a hand-built page list.
+        blocked_locs = {"/privacy", "/terms"}
+        pages = [p for p in pages if p.get("loc") not in blocked_locs]
         lines = [
             '<?xml version="1.0" encoding="UTF-8"?>',
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
         ]
         base = getattr(settings, "SITE_URL", "https://www.storybrainai.com").rstrip("/")
-        today_str = datetime.now(UTC).date().isoformat()
+        today_str = _today_iso()
         for page in pages:
             loc_url = escape(f"{base}{page['loc']}")
             lines.append("  <url>")
@@ -133,9 +149,13 @@ class SitemapService:
             yaml_date = page.get("yaml_date")
             filepath = page.get("filepath")
             lastmod = None
-            if yaml_date and _YAML_DATE_RE.match(str(yaml_date)):
-                lastmod = str(yaml_date)
-            elif filepath and os.path.isfile(filepath):
+            if yaml_date:
+                # Accept both "YYYY-MM-DD" and full ISO datetimes by taking the
+                # date prefix. A malformed/empty value falls back to mtime.
+                candidate = str(yaml_date).strip()[:10]
+                if _YAML_DATE_RE.match(candidate):
+                    lastmod = candidate
+            if lastmod is None and filepath and os.path.isfile(filepath):
                 lastmod = self._get_lastmod(filepath)
 
             if lastmod:
@@ -152,11 +172,16 @@ class SitemapService:
     def build_sitemap_xml(self) -> str:
         with self._lock:
             now = time.time()
-            if self._sitemap_cache and now - self._sitemap_cache[0] < self._cache_ttl:
-                return self._sitemap_cache[1]
+            today_str = _today_iso()
+            if self._sitemap_cache:
+                cached_at, cached_xml, cached_day = self._sitemap_cache
+                # Never serve a previous day's render: its "today" clamp may be
+                # older than the current UTC date.
+                if cached_day == today_str and now - cached_at < self._cache_ttl:
+                    return cached_xml
             pages = self._collect_pages()
             xml = self._render_urlset(pages)
-            self._sitemap_cache = (now, xml)
+            self._sitemap_cache = (now, xml, today_str)
             return xml
 
     def build_robots_txt(self) -> str:
@@ -193,6 +218,10 @@ class SitemapService:
                 "Allow: /ads.txt\n"
                 "\n"
                 "User-agent: Mediapartners-Google\n"
+                "Allow: /\n"
+                "Allow: /ads.txt\n"
+                "\n"
+                "User-agent: AdsBot-Google\n"
                 "Allow: /\n"
                 "Allow: /ads.txt\n"
                 "\n"

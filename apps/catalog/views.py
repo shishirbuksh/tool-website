@@ -307,25 +307,59 @@ def legacy_locale_redirect(request, rest_path: str = ""):
     return HttpResponsePermanentRedirect(f"{clean}{qs}")
 
 
-def tools_catalog_api(request):
+def _catalog_tools(request) -> tuple[list[dict[str, str]], str]:
+    """Build the flat searchable catalog (indexable tools only)."""
     categories, _ = _catalog_service.get_categorized_tools()
     indexable = _indexable_categories(categories)
     q = (request.GET.get("q") or "").strip().lower()
-    tools = []
+    tools: list[dict[str, str]] = []
     for cat_name, cat_tools in indexable.items():
         for t in cat_tools:
-            if q and q not in t["name"].lower() and q not in cat_name.lower() and q not in t["desc"].lower():
+            name = str(t.get("name", ""))
+            url = str(t.get("url", ""))
+            desc = str(t.get("desc", ""))
+            if not name or not url:
                 continue
-            tools.append({"name": t["name"], "url": t["url"], "desc": t["desc"], "category": cat_name})
+            if q and q not in name.lower() and q not in cat_name.lower() and q not in desc.lower():
+                continue
+            tools.append({"name": name, "url": url, "desc": desc, "category": cat_name})
+    return tools, q
 
+
+def tools_catalog_api(request):
+    """JSON-only catalog consumed by the global search modal.
+
+    This endpoint MUST never vary its body by request header. It previously
+    returned an HTML fragment when `HX-Request: true`, relying on `Vary` to keep
+    caches straight. Any proxy that ignores `Vary` (or a CDN cache-key rule) can
+    then serve that HTML to the modal's `fetch().json()` call, which throws and
+    leaves the UI stuck on "Could not load tools. Try again later." Keep JSON
+    unconditional here; the HTMX fragment lives at `/api/tools/search`.
+    """
+    tools, _ = _catalog_tools(request)
+    response = JsonResponse(tools, safe=False)
+    response["Cache-Control"] = "public, max-age=300, stale-while-revalidate=3600"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+def tools_search_api(request):
+    """Optional HTMX fragment endpoint (kept separate from the JSON catalog).
+
+    It intentionally uses its own URL so an HTML response can never poison the
+    JSON cache entry used by the Alpine search modal.
+    """
+    tools, q = _catalog_tools(request)
     if request.headers.get("HX-Request") == "true":
         response = render(request, "partials/omni_search_results.html", {"tools": tools, "q": q})
         response["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
+        response["X-Content-Type-Options"] = "nosniff"
         vary_on_hx_request(response)
         return response
 
     response = JsonResponse(tools, safe=False)
     response["Cache-Control"] = "public, max-age=300, stale-while-revalidate=3600"
+    response["X-Content-Type-Options"] = "nosniff"
     vary_on_hx_request(response)
     return response
 

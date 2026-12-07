@@ -71,6 +71,21 @@ def webmanifest(request):
 _ADS_TXT_CONTENT = "google.com, pub-6310719489589992, DIRECT, f08c47fec0942fa0\n"
 
 
+def _ads_txt_response(content: str) -> HttpResponse:
+    """Build the ads.txt response for every user agent, with no filtering.
+
+    `/ads.txt` is a public file used by Google's AdSense/Mediapartners crawlers.
+    It must never be gated by User-Agent, cookies, CSRF, or content negotiation.
+    """
+    response = HttpResponse(content, content_type="text/plain; charset=utf-8")
+    response["Cache-Control"] = "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400"
+    response["X-Content-Type-Options"] = "nosniff"
+    # Verification tools sometimes fetch ads.txt from a browser context; a
+    # permissive CORS header removes a needless failure mode for a public file.
+    response["Access-Control-Allow-Origin"] = "*"
+    return response
+
+
 def ads_txt(request):
     candidates = [
         os.path.join(settings.BASE_DIR, "static", "ads.txt"),
@@ -81,12 +96,8 @@ def ads_txt(request):
         if os.path.isfile(p):
             with open(p, "r", encoding="utf-8") as f:
                 content = f.read()
-            response = HttpResponse(content, content_type="text/plain; charset=utf-8")
-            response["Cache-Control"] = "public, max-age=86400, stale-while-revalidate=3600"
-            return response
-    response = HttpResponse(_ADS_TXT_CONTENT, content_type="text/plain; charset=utf-8")
-    response["Cache-Control"] = "public, max-age=86400, stale-while-revalidate=3600"
-    return response
+            return _ads_txt_response(content)
+    return _ads_txt_response(_ADS_TXT_CONTENT)
 
 
 def sw_js(request):

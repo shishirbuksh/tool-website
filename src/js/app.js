@@ -81,9 +81,12 @@ Alpine.data('cookieConsent', function() {
 Alpine.data('omniSearch', function() {
   return {
     q: '',
-    status: 'empty', // 'empty' | 'results' | 'no-results' | 'error'
+    // 'empty' | 'loading' | 'results' | 'no-results' | 'error'
+    status: 'empty',
     results: [],
     tools: null,
+    loading: false,
+    _toolsRequest: null,
     init: function() {
       var self = this;
       window.openOmniSearch = function() { self.show(); };
@@ -122,19 +125,50 @@ Alpine.data('omniSearch', function() {
         var si = (this.$refs && this.$refs.searchInput) || document.getElementById('searchInput');
         if (si) setTimeout(function() { si.focus(); }, 50);
       }
-      if (!this.tools) {
-        var self = this;
-        fetch('/api/tools/catalog')
-          .then(function(r) { if (!r.ok) throw new Error('catalog ' + r.status); return r.json(); })
-          .then(function(d) {
-            self.tools = Array.isArray(d) ? d : (d && Array.isArray(d.tools) ? d.tools : []);
-            self.filter();
-          })
-          .catch(function() {
-            self.tools = [];
-            self.status = 'error';
-          });
-      }
+      if (!Array.isArray(this.tools)) this.loadTools();
+    },
+    loadTools: function() {
+      if (this.loading || this._toolsRequest) return;
+      var self = this;
+      self.loading = true;
+      self.status = 'loading';
+      var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      var timer = controller ? setTimeout(function() { controller.abort(); }, 12000) : null;
+      var opts = { headers: { Accept: 'application/json' }, cache: 'no-store' };
+      if (controller) opts.signal = controller.signal;
+      self._toolsRequest = fetch('/api/tools/catalog', opts)
+        .then(function(r) {
+          if (!r.ok) throw new Error('catalog ' + r.status);
+          var ct = (r.headers.get('content-type') || '').toLowerCase();
+          if (ct.indexOf('application/json') === -1) throw new Error('catalog content-type ' + ct);
+          return r.json();
+        })
+        .then(function(d) {
+          var list = Array.isArray(d) ? d : (d && Array.isArray(d.tools) ? d.tools : null);
+          if (!list) throw new Error('catalog malformed');
+          self.tools = list;
+          self.loading = false;
+          self.filter();
+        })
+        .catch(function() {
+          // Keep tools as null (not []): `show()` retries on the next open,
+          // so one transient CDN/network failure is not permanent.
+          self.tools = null;
+          self.results = [];
+          self.status = 'error';
+        })
+        .then(function() {
+          if (timer) clearTimeout(timer);
+          self.loading = false;
+          self._toolsRequest = null;
+        });
+    },
+    retry: function() {
+      if (this.loading) return;
+      this.tools = null;
+      this.results = [];
+      this.status = 'empty';
+      this.loadTools();
     },
     close: function() {
       var dia = this.$el || document.getElementById('searchDialog');
@@ -145,13 +179,19 @@ Alpine.data('omniSearch', function() {
     },
     filter: function() {
       var query = this.q.trim().toLowerCase();
-      if (!query) {
-        this.status = 'empty';
+      if (this.loading) {
+        this.status = 'loading';
         this.results = [];
         return;
       }
       if (!Array.isArray(this.tools)) {
         this.status = 'error';
+        this.results = [];
+        return;
+      }
+      if (!query) {
+        this.status = 'empty';
+        this.results = [];
         return;
       }
       var matches = this.tools.filter(function(t) {

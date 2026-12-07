@@ -2,6 +2,7 @@
 
 import re
 from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
@@ -312,3 +313,74 @@ def test_copy_free_of_keyword_stuffing_and_desk_attributions():
     assert "15 vs 20 year emi amount with amortization table" not in tools_raw
     assert "what is safe emi for my salary 2026" not in tools_raw
     assert "operates as an instant" not in tools_raw
+
+
+class TestSitemapDateAndLegalHardening:
+    """Direct guards for the future-lastmod and duplicate-legal-URL regressions."""
+
+    def test_render_urlset_clamps_future_and_datetime_values(self) -> None:
+        from apps.seo.services import SitemapService
+
+        xml = SitemapService()._render_urlset(
+            [
+                {"loc": "/future-date", "priority": "0.5", "changefreq": "monthly", "yaml_date": "2027-01-09"},
+                {"loc": "/future-datetime", "priority": "0.5", "changefreq": "monthly", "yaml_date": "2027-01-09T12:00:00Z"},
+                {"loc": "/privacy", "priority": "0.5", "changefreq": "monthly"},
+                {"loc": "/terms", "priority": "0.5", "changefreq": "monthly"},
+            ]
+        )
+        lastmods = re.findall(r"<lastmod>([^<]+)</lastmod>", xml)
+        today = datetime.now(timezone.utc).date().isoformat()
+        assert len(lastmods) == 2
+        assert all(lm == lastmods[0] for lm in lastmods)
+        assert lastmods[0] <= today
+        assert "/privacy</loc>" not in xml
+        assert "/terms</loc>" not in xml
+
+    def test_collected_pages_exclude_legacy_legal_aliases(self) -> None:
+        from apps.seo.services import SitemapService
+
+        locs = {p["loc"] for p in SitemapService()._collect_pages()}
+        assert "/privacy" not in locs
+        assert "/terms" not in locs
+        assert "/privacy-policy" in locs
+        assert "/terms-of-service" in locs
+
+    def test_live_sitemap_has_no_future_lastmod_and_no_aliases(self) -> None:
+        res = client.get("/sitemap.xml")
+        today = datetime.now(timezone.utc).date().isoformat()
+        assert res.status_code == 200
+        lastmods = re.findall(r"<lastmod>([^<]+)</lastmod>", res.text)
+        assert lastmods
+        assert all(lm[:10] <= today for lm in lastmods)
+        assert "/privacy</loc>" not in res.text
+        assert "/terms</loc>" not in res.text
+
+
+class TestCatalogAndAdsTxtForCrawlers:
+    def test_catalog_is_json_even_when_htmx_header_is_present(self) -> None:
+        # A shared cache must never be able to serve an HTML fragment to the
+        # Alpine modal's fetch().json() call.
+        res = client.get("/api/tools/catalog", headers={"HX-Request": "true"})
+        assert res.status_code == 200
+        assert "application/json" in res.headers.get("content-type", "")
+        data = res.json()
+        assert isinstance(data, list) and data
+        assert res.headers.get("x-content-type-options") == "nosniff"
+
+    def test_ads_txt_is_served_to_every_google_crawler_ua(self) -> None:
+        user_agents = (
+            "Googlebot/2.1 (+http://www.google.com/bot.html)",
+            "Mediapartners-Google",
+            "AdsBot-Google (+http://www.google.com/adsbot.html)",
+            "Google-AdSense",
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 HeadlessChrome/131.0.0.0 Safari/537.36",
+        )
+        for ua in user_agents:
+            res = client.get("/ads.txt", headers={"User-Agent": ua})
+            assert res.status_code == 200, (ua, res.status_code)
+            assert res.headers.get("content-type", "").startswith("text/plain"), ua
+            assert "charset=utf-8" in res.headers.get("content-type", "").lower(), ua
+            assert "pub-6310719489589992" in res.text, ua
+            assert res.headers.get("x-content-type-options") == "nosniff", ua
+            assert res.headers.get("access-control-allow-origin") == "*", ua

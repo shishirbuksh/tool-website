@@ -7,6 +7,7 @@ urlpatterns = [
     path("directory", views.directory_redirect, name="directory_redirect"),
     path("tool/<slug:tool_name>", views.tool_detail, name="tool_detail"),
     path("api/tools/catalog", views.tools_catalog_api, name="tools_catalog_api"),
+    path("api/tools/search", views.tools_search_api, name="tools_search_api"),
     path("api/contact", views.contact_submission, name="contact_submission"),
 
     # Legacy locale redirects (/hi, /es, /fr, /de, /hi/*, etc.)
