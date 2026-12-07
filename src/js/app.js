@@ -4,6 +4,15 @@ import Alpine from 'alpinejs';
 // Expose Alpine globally
 window.Alpine = Alpine;
 
+// Cookie settings buttons live in the footer/privacy page. Keep the
+// localStorage guard here instead of inside an Alpine @click expression:
+// Alpine compiles attribute expressions as `return (...)`, where a `try`
+// statement is a syntax error.
+window.sbrResetConsent = function() {
+  try { localStorage.removeItem('cookieConsent'); } catch (e) {}
+  location.reload();
+};
+
 // Global formatting and helper utilities for Alpine reactive expressions
 window.formatCurrency = function(val, dec) {
   var n = parseFloat(val);

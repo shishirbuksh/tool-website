@@ -18,11 +18,20 @@ import inspect
 import os
 import sys
 import traceback
+import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.development")
+
+try:
+    import pytest  # noqa: F401
+except ModuleNotFoundError:
+    _stub = types.ModuleType("pytest")
+    _stub.fixture = lambda *a, **kw: (a[0] if (a and callable(a[0]) and not kw) else (lambda fn: fn))
+    _stub.mark = type("Mark", (), {"__getattr__": lambda self, name: (lambda *a, **kw: (lambda fn: fn))})()
+    sys.modules["pytest"] = _stub
 
 import django  # noqa: E402
 

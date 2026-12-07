@@ -368,6 +368,14 @@ class TestCatalogAndAdsTxtForCrawlers:
         assert isinstance(data, list) and data
         assert res.headers.get("x-content-type-options") == "nosniff"
 
+    def test_search_modal_fallback_states_are_cloaked_in_ssr(self) -> None:
+        emi_res = client.get("/tool/emi-calculator")
+        assert emi_res.status_code == 200
+        assert '<p x-show="status === \'loading\'" x-cloak' in emi_res.text
+        assert '<p x-show="status === \'no-results\'" x-cloak' in emi_res.text
+        assert '<p x-show="status === \'error\'" x-cloak' in emi_res.text
+        assert 'sbrResetConsent' in emi_res.text
+
     def test_ads_txt_is_served_to_every_google_crawler_ua(self) -> None:
         user_agents = (
             "Googlebot/2.1 (+http://www.google.com/bot.html)",
