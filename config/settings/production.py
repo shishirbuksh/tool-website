@@ -15,9 +15,7 @@ if ENV in ("prod", "production"):  # noqa: F405
             "Production (ENV=prod) requires a strong SECRET_KEY (>=32 chars, not default/change-me)."
         )
     if not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS:  # noqa: F405
-        raise ImproperlyConfigured(
-            "Production (ENV=prod) requires explicit ALLOWED_HOSTS without wildcards."
-        )
+        raise ImproperlyConfigured("Production (ENV=prod) requires explicit ALLOWED_HOSTS without wildcards.")
 
 # --- Reverse proxy / TLS ---------------------------------------------------
 # TLS terminates at Cloudflare + Nginx, which forward X-Forwarded-Proto/Host.
@@ -57,4 +55,3 @@ SILENCED_SYSTEM_CHECKS = [
     "security.W004",  # SECURE_SSL_REDIRECT: intentionally False (edge TLS)
     "security.W008",  # SECURE_SSL_REDIRECT: intentionally False (edge TLS)
 ]
-

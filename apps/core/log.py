@@ -21,7 +21,7 @@ class JSONFormatter(logging.Formatter):
             "logger": record.name,
             "message": record.getMessage(),
         }
-        if isinstance(record.exc_info, (list, tuple)) and record.exc_info[0]:
+        if isinstance(record.exc_info, list | tuple) and record.exc_info[0]:
             msg["exception"] = self.formatException(record.exc_info)
         rid = getattr(record, "request_id", "") or _request_id_var.get()
         if rid:
@@ -42,9 +42,7 @@ class SecretRedactionFilter(logging.Filter):
 
     _PATTERNS = (
         (
-            re.compile(
-                r"(?i)\b(SECRET_KEY|SECRET|SMTP_PASS|REDIS_URL|API[_-]?KEY|TOKEN|PASSWORD)\s*[=:]\s*\S+"
-            ),
+            re.compile(r"(?i)\b(SECRET_KEY|SECRET|SMTP_PASS|REDIS_URL|API[_-]?KEY|TOKEN|PASSWORD)\s*[=:]\s*\S+"),
             r"\1=***",
         ),
         (re.compile(r"(https?://)[^:@/\s]+:[^@/\s]+@"), r"\1***:***@"),
@@ -83,11 +81,11 @@ def get_logger(name: str) -> logging.Logger:
     return logging.getLogger(name)
 
 
-def set_request_id(request_id: str) -> contextvars.Token:
+def set_request_id(request_id: str) -> contextvars.Token[str]:
     return _request_id_var.set(request_id)
 
 
-def reset_request_id(token: contextvars.Token) -> None:
+def reset_request_id(token: contextvars.Token[str]) -> None:
     _request_id_var.reset(token)
 
 

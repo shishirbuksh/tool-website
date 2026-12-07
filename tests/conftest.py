@@ -1,7 +1,7 @@
 """Pytest fixtures: isolated settings, temp analytics DB, and Django test client."""
 
 import os
-import json
+
 import pytest
 from django.conf import settings as django_settings
 from django.test import Client
@@ -32,6 +32,7 @@ class DjangoTestClientWrapper:
         resp = self._client.get(path, *args, **kw)
         if resp.status_code == 404 and b"<title>Not Found</title>" in resp.content:
             from config.urls import handler404_view
+
             req = getattr(resp, "wsgi_request", None)
             if req:
                 return handler404_view(req)
@@ -42,7 +43,7 @@ class DjangoTestClientWrapper:
         if json is not None:
             kw["content_type"] = "application/json"
             data = json
-        return self._client.post(path, data=data, *args, **kw)
+        return self._client.post(path, *args, data=data, **kw)
 
     def head(self, path, *args, follow_redirects=False, follow=False, headers=None, **kwargs):
         kw = self._prepare_kwargs(kwargs, follow_redirects, follow, headers)
@@ -53,7 +54,7 @@ class DjangoTestClientWrapper:
         if json is not None:
             kw["content_type"] = "application/json"
             data = json
-        return self._client.put(path, data=data, *args, **kw)
+        return self._client.put(path, *args, data=data, **kw)
 
     def delete(self, path, *args, follow_redirects=False, follow=False, headers=None, **kwargs):
         kw = self._prepare_kwargs(kwargs, follow_redirects, follow, headers)
@@ -66,6 +67,7 @@ class DjangoTestClientWrapper:
 
 class SettingsProxy:
     """Case-tolerant proxy for Django settings to support legacy tests."""
+
     def __init__(self, target):
         self._target = target
 
@@ -75,7 +77,8 @@ class SettingsProxy:
         upper_name = name.upper()
         if hasattr(self._target, upper_name):
             return getattr(self._target, upper_name)
-        raise AttributeError(f"'Settings' object has no attribute '{name}'")
+        msg = f"'Settings' object has no attribute '{name}'"
+        raise AttributeError(msg)
 
 
 @pytest.fixture
@@ -90,6 +93,7 @@ def isolated_db(tmp_path, monkeypatch):
     monkeypatch.setenv("ENV", "test")
     try:
         import apps.analytics.services as svc
+
         old_path = svc.DB_PATH
         old_dir = svc.DATA_DIR
         svc.DB_PATH = str(db_file)

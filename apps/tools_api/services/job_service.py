@@ -78,7 +78,7 @@ class JobService:
             self._jobs[job_id] = job
         self._sync_cache(job)
 
-        async def _run():
+        async def _run() -> None:
             with self._lock:
                 job.status = JobStatus.RUNNING
             self._sync_cache(job)
@@ -133,7 +133,8 @@ class JobService:
         with self._lock:
             active = sum(1 for j in self._jobs.values() if j.status in (JobStatus.PENDING, JobStatus.RUNNING))
             if active >= self._max_jobs:
-                raise RuntimeError(f"Job queue full ({active} active jobs, max {self._max_jobs})")
+                msg = f"Job queue full ({active} active jobs, max {self._max_jobs})"
+                raise RuntimeError(msg)
             self._jobs[job_id] = job
         self._sync_cache(job)
 

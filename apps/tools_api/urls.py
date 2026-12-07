@@ -1,4 +1,5 @@
 from django.urls import path
+
 from apps.tools_api import views
 
 urlpatterns = [

@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Any
+
 import environ
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -125,29 +127,34 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = "config.urls"
 
+
 # Jinja2 Environment configuration
-def jinja2_environment(**options):
+def jinja2_environment(**options: Any) -> Any:
+    from datetime import UTC, datetime
+
     from jinja2 import Environment
+
     from apps.core.config import _DynamicAppCssHref, _DynamicAssetVersion
     from apps.core.icons import lucide_icon
     from apps.core.sanitize import enhance_tables, sanitize_html, schema_text
-    from datetime import datetime, UTC
 
     asset_version = _DynamicAssetVersion(STATIC_DIR)
     app_css_href = _DynamicAppCssHref(STATIC_DIR, asset_version)
 
     env = Environment(**options)
-    env.globals.update({
-        "lucide_icon": lucide_icon,
-        "today": lambda: datetime.now(UTC).strftime("%Y-%m-%d"),
-        "current_year": lambda: datetime.now(UTC).year,
-        "SITE_URL": SITE_URL,
-        "site_url": SITE_URL,
-        "app_version": asset_version,
-        "app_css_href": app_css_href,
-        "adsense_blog_slot_id": env_var_slot("ADSENSE_BLOG_SLOT_ID"),
-        "adsense_tool_slot_id": env_var_slot("ADSENSE_TOOL_SLOT_ID"),
-    })
+    env.globals.update(
+        {
+            "lucide_icon": lucide_icon,
+            "today": lambda: datetime.now(UTC).strftime("%Y-%m-%d"),
+            "current_year": lambda: datetime.now(UTC).year,
+            "SITE_URL": SITE_URL,
+            "site_url": SITE_URL,
+            "app_version": asset_version,
+            "app_css_href": app_css_href,
+            "adsense_blog_slot_id": env_var_slot("ADSENSE_BLOG_SLOT_ID"),
+            "adsense_tool_slot_id": env_var_slot("ADSENSE_TOOL_SLOT_ID"),
+        }
+    )
     env.filters["sanitize"] = sanitize_html
     env.filters["tables"] = enhance_tables
     env.filters["schema_text"] = schema_text

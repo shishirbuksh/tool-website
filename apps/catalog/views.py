@@ -3,17 +3,16 @@
 from __future__ import annotations
 
 import os
-import re
-import time
-from email.utils import formatdate
-from datetime import datetime, UTC
+from typing import Any
+
 from django.conf import settings
-from django.http import Http404, HttpResponse, HttpResponsePermanentRedirect, JsonResponse
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponsePermanentRedirect, JsonResponse
 from django.shortcuts import render
 from django.template import TemplateDoesNotExist
 from django.views.decorators.csrf import csrf_exempt
-from apps.catalog.services import CatalogService, SeoService, ToolDataLoader, tool_etag
+
 from apps.blog.services import BlogService
+from apps.catalog.services import CatalogService, SeoService, ToolDataLoader, tool_etag
 from apps.core.cache import apply_public_html_cache_headers, make_page_etag, vary_on_hx_request
 from apps.core.constants import QUARANTINED_BLOG_POSTS, QUARANTINED_TOOLS
 
@@ -32,11 +31,11 @@ def _indexable_categories(categories: dict[str, list[dict[str, str]]]) -> dict[s
     return filtered
 
 
-def _indexable_posts(posts: list) -> list:
+def _indexable_posts(posts: list[Any]) -> list[Any]:
     return [p for p in posts if getattr(p, "slug", "") not in QUARANTINED_BLOG_POSTS]
 
 
-def _page_context(request, bare_path: str) -> dict:
+def _page_context(request: HttpRequest, bare_path: str) -> dict[str, Any]:
     return {
         "request": request,
         "locale": "en",
@@ -75,7 +74,7 @@ def _build_home_faqs(tool_count: int) -> list[dict[str, str]]:
     ]
 
 
-def home(request):
+def home(request: HttpRequest) -> HttpResponse:
     categories, static_pages = _catalog_service.get_categorized_tools()
     indexable_categories = _indexable_categories(categories)
     recent_posts = _indexable_posts(_blog_service.get_recent(10))[:3]
@@ -115,7 +114,8 @@ def _filter_categories(
             continue
         if q_norm:
             matched = [
-                t for t in items
+                t
+                for t in items
                 if q_norm in t.get("name", "").lower()
                 or q_norm in t.get("desc", "").lower()
                 or q_norm in cat_name.lower()
@@ -127,7 +127,7 @@ def _filter_categories(
     return out
 
 
-def tools_page(request):
+def tools_page(request: HttpRequest) -> HttpResponse:
     categories, static_pages = _catalog_service.get_categorized_tools()
     indexable = _indexable_categories(categories)
     is_hx = request.headers.get("HX-Request") == "true"
@@ -135,7 +135,7 @@ def tools_page(request):
     cat = (request.GET.get("category") or "").strip()
 
     filtered = _filter_categories(indexable, q=q, category_slug=cat) if is_hx else indexable
-    ctx = {"categories": filtered, "static_pages": static_pages}
+    ctx: dict[str, Any] = {"categories": filtered, "static_pages": static_pages}
     ctx.update(_page_context(request, "/tools"))
     if q:
         ctx["robots_noindex"] = True
@@ -150,7 +150,7 @@ def tools_page(request):
     return response
 
 
-def directory_redirect(request):
+def directory_redirect(request: HttpRequest) -> HttpResponse:
     return HttpResponsePermanentRedirect("/tools")
 
 
@@ -163,7 +163,7 @@ _LEGACY_TOOL_REDIRECTS = {
 }
 
 
-def tool_detail(request, tool_name: str):
+def tool_detail(request: HttpRequest, tool_name: str) -> HttpResponse:
     if tool_name in _LEGACY_TOOL_REDIRECTS:
         return HttpResponsePermanentRedirect(_LEGACY_TOOL_REDIRECTS[tool_name])
     if tool_name == "crypto-red-flag-self-assessment-tool":
@@ -185,11 +185,7 @@ def tool_detail(request, tool_name: str):
     template_name = f"tools/{tool_name.replace('-', '_')}.html"
     categories, _ = _catalog_service.get_categorized_tools()
     raw_guides = _blog_service.get_posts_for_tool(tool_name, 10)
-    related_guides = (
-        raw_guides[:3]
-        if tool_name in QUARANTINED_TOOLS
-        else _indexable_posts(raw_guides)[:3]
-    )
+    related_guides = raw_guides[:3] if tool_name in QUARANTINED_TOOLS else _indexable_posts(raw_guides)[:3]
 
     tool_raw = ToolDataLoader.get(tool_name) or {}
     tool_category = tool_raw.get("category", "")
@@ -230,7 +226,7 @@ def tool_detail(request, tool_name: str):
     return response
 
 
-def hub_or_page(request, page_name: str):
+def hub_or_page(request: HttpRequest, page_name: str) -> HttpResponse:
     if ".." in page_name or "/" in page_name or "\\" in page_name:
         raise Http404("Invalid page")
     if page_name in ("sw.js", "favicon.ico", "404", "500"):
@@ -258,7 +254,11 @@ def hub_or_page(request, page_name: str):
             "static_pages": static_pages,
         }
         ctx.update(_page_context(request, f"/{page_name}"))
-        tpl = f"pages/{page_name}.html" if os.path.isfile(os.path.join(settings.BASE_DIR, "templates", "pages", f"{page_name}.html")) else "hub.html"
+        tpl = (
+            f"pages/{page_name}.html"
+            if os.path.isfile(os.path.join(settings.BASE_DIR, "templates", "pages", f"{page_name}.html"))
+            else "hub.html"
+        )
         response = render(request, tpl, ctx)
         tools_mtime = ToolDataLoader.get_mtime()
         etag = make_page_etag(f"hub/{page_name}", settings.APP_VERSION, tools_mtime)
@@ -299,10 +299,11 @@ def hub_or_page(request, page_name: str):
             response["X-Robots-Tag"] = "noindex, follow"
         return response
 
-    raise Http404(f"Page {page_name} not found")
+    msg = f"Page {page_name} not found"
+    raise Http404(msg)
 
 
-def legacy_locale_redirect(request, rest_path: str = ""):
+def legacy_locale_redirect(request: HttpRequest, rest_path: str = "") -> HttpResponse:
     clean = "/" + rest_path.lstrip("/")
     if len(clean) > 1 and clean.endswith("/"):
         clean = clean.rstrip("/")
@@ -310,7 +311,7 @@ def legacy_locale_redirect(request, rest_path: str = ""):
     return HttpResponsePermanentRedirect(f"{clean}{qs}")
 
 
-def _catalog_tools(request) -> tuple[list[dict[str, str]], str]:
+def _catalog_tools(request: HttpRequest) -> tuple[list[dict[str, str]], str]:
     """Build the flat searchable catalog (indexable tools only)."""
     categories, _ = _catalog_service.get_categorized_tools()
     indexable = _indexable_categories(categories)
@@ -329,7 +330,7 @@ def _catalog_tools(request) -> tuple[list[dict[str, str]], str]:
     return tools, q
 
 
-def tools_catalog_api(request):
+def tools_catalog_api(request: HttpRequest) -> HttpResponse:
     """JSON-only catalog consumed by the global search modal.
 
     This endpoint MUST never vary its body by request header. It previously
@@ -346,7 +347,7 @@ def tools_catalog_api(request):
     return response
 
 
-def tools_search_api(request):
+def tools_search_api(request: HttpRequest) -> HttpResponse:
     """Optional HTMX fragment endpoint (kept separate from the JSON catalog).
 
     It intentionally uses its own URL so an HTML response can never poison the
@@ -367,12 +368,13 @@ def tools_search_api(request):
     return response
 
 
-@csrf_exempt
-def contact_submission(request):
+@csrf_exempt  # type: ignore[misc]
+def contact_submission(request: HttpRequest) -> HttpResponse:
     is_hx = request.headers.get("HX-Request") == "true"
     if request.method != "POST":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
     import json
+
     body = {}
     if request.content_type == "application/json" or (request.body and request.body.startswith(b"{")):
         try:
@@ -406,6 +408,7 @@ def contact_submission(request):
         return JsonResponse({"detail": "All fields are required"}, status=400)
 
     from apps.core.contact import save_and_notify_contact
+
     save_and_notify_contact(name, email, message)
     if is_hx:
         resp = render(request, "partials/contact_feedback.html", {"success": True})

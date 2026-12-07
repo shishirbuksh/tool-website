@@ -241,7 +241,16 @@ class TestSEORoutes:
         assert "storybrainai.com" in resp.text
 
     def test_legacy_sitemap_redirects(self):
-        for path in ["/page-sitemap.xml", "/post-sitemap.xml", "/pages-sitemap.xml", "/posts-sitemap.xml", "/category-sitemap.xml", "/tools-sitemap.xml", "/sitemap_index.xml", "/sitemap-index.xml"]:
+        for path in [
+            "/page-sitemap.xml",
+            "/post-sitemap.xml",
+            "/pages-sitemap.xml",
+            "/posts-sitemap.xml",
+            "/category-sitemap.xml",
+            "/tools-sitemap.xml",
+            "/sitemap_index.xml",
+            "/sitemap-index.xml",
+        ]:
             resp = client.get(path, follow_redirects=False)
             assert resp.status_code == 301, f"Failed on {path}"
             assert resp.headers["location"] == "/sitemap.xml", f"Failed destination on {path}"
@@ -372,7 +381,9 @@ class TestSecurityHeaders:
 
 class TestNewRouteFeatures:
     def test_contact_submission(self):
-        import os, sqlite3
+        import os
+        import sqlite3
+
         from django.conf import settings
 
         resp = client.post(
@@ -398,7 +409,9 @@ class TestNewRouteFeatures:
         assert '"aggregateRating"' not in resp.text
 
     def test_external_cdn_scripts_require_sri(self):
-        import glob, re
+        import glob
+        import re
+
         for f in glob.glob("templates/tools/*.html"):
             txt = open(f, encoding="utf-8").read()
             for tag in re.findall(r'<script\b[^>]*src=["\']https?://[^"\']+["\'][^>]*>', txt):
@@ -488,6 +501,7 @@ class TestNewRouteFeatures:
             return {"status": "success", "status_code": 200, "body": "<html><title>Test</title></html>"}
 
         from apps.tools_api.services.proxy_service import ProxyService
+
         monkeypatch.setattr(ProxyService, "execute", fake_execute)
 
         resp = client.post(
@@ -516,20 +530,25 @@ class TestNewRouteFeatures:
 
     def test_youtube_channel_cached_or_live(self):
         from django.core.cache import cache
-        cache.set("yt_ch_testmockchannel", {
-            "success": True,
-            "title": "Test Mock Channel",
-            "handle": "@testmockchannel",
-            "subs_text": "500K",
-            "subs_num": 500000,
-            "vids_text": "150",
-            "vids_num": 150,
-            "avatar": "https://yt3.googleusercontent.com/test",
-            "niche": "tech",
-            "cpm": 12.0,
-            "shorts_pct": 25,
-            "estimated_views": 625000,
-        }, 300)
+
+        cache.set(
+            "yt_ch_testmockchannel",
+            {
+                "success": True,
+                "title": "Test Mock Channel",
+                "handle": "@testmockchannel",
+                "subs_text": "500K",
+                "subs_num": 500000,
+                "vids_text": "150",
+                "vids_num": 150,
+                "avatar": "https://yt3.googleusercontent.com/test",
+                "niche": "tech",
+                "cpm": 12.0,
+                "shorts_pct": 25,
+                "estimated_views": 625000,
+            },
+            300,
+        )
         resp = client.get("/api/youtube-channel?q=@testmockchannel")
         assert resp.status_code == 200
         data = resp.json()

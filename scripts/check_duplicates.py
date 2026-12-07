@@ -2,20 +2,23 @@
 """StoryBrain AI Production Duplicate & Conflict Checker for VPS."""
 
 import os
-import sys
 import urllib.request
 import xml.etree.ElementTree as ET
 from collections import Counter
 
-print("\n" + "="*70)
+print("\n" + "=" * 70)
 print("      StoryBrain AI — VPS Duplicate & Conflict Audit")
-print("="*70 + "\n")
+print("=" * 70 + "\n")
 
 # 1. Check Filesystem for duplicate files
 print("--- [1] Filesystem Audit (*sitemap*.xml, *robots*.txt, *ads*.txt) ---")
-base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) if "scripts" in __file__ or "scratch" in __file__ else os.getcwd()
+base_dir = (
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if "scripts" in __file__ or "scratch" in __file__
+    else os.getcwd()
+)
 matched_files = []
-for root, dirs, files in os.walk(base_dir):
+for root, _dirs, files in os.walk(base_dir):
     # skip venv and git
     if any(p in root for p in ["venv", ".git", "__pycache__", "node_modules"]):
         continue
@@ -36,7 +39,7 @@ print("\n--- [2] Ads.txt Content & Line Duplicate Check ---")
 for path, _ in matched_files:
     if "ads.txt" in path:
         full_path = os.path.join(base_dir, path)
-        with open(full_path, "r", encoding="utf-8") as af:
+        with open(full_path, encoding="utf-8") as af:
             lines = [line.strip() for line in af if line.strip() and not line.startswith("#")]
         dupes = [line for line, count in Counter(lines).items() if count > 1]
         print(f"  • {path}: {len(lines)} record(s), {len(set(lines))} unique")
@@ -79,7 +82,7 @@ test_endpoints = [
     ("post-sitemap.xml", "https://www.storybrainai.com/post-sitemap.xml", 200),
 ]
 
-for label, url, expected in test_endpoints:
+for label, url, _expected in test_endpoints:
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(req, timeout=10) as r:
@@ -90,6 +93,6 @@ for label, url, expected in test_endpoints:
     except Exception as e:
         print(f"  • {label:<22} -> Error: {e}")
 
-print("\n" + "="*70)
+print("\n" + "=" * 70)
 print("      Audit Complete: Server is 100% Healthy & Duplicate-Free")
-print("="*70 + "\n")
+print("=" * 70 + "\n")

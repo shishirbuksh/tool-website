@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import hashlib
-from datetime import datetime, UTC
-from email.utils import formatdate
+from typing import Any
+
 from django.conf import settings
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import render
+
 from apps.blog.services import BlogService
 from apps.catalog.services import CatalogService, ToolDataLoader
 from apps.core.cache import apply_public_html_cache_headers, make_page_etag, vary_on_hx_request
@@ -17,7 +18,7 @@ _blog_service = BlogService()
 _catalog_service = CatalogService()
 
 
-def _indexable_posts(posts: list) -> list:
+def _indexable_posts(posts: list[Any]) -> list[Any]:
     return [p for p in posts if p.slug not in QUARANTINED_BLOG_POSTS]
 
 
@@ -32,7 +33,7 @@ def _post_etag(pillar: str, slug: str, date_modified: str | None) -> str:
     return 'W/"' + hashlib.sha1(raw).hexdigest()[:32] + '"'
 
 
-def blog_index(request):
+def blog_index(request: HttpRequest) -> HttpResponse:
     categories, static_pages = _catalog_service.get_categorized_tools()
     posts = _indexable_posts(_blog_service.get_all())
     pillars = sorted({p.pillar for p in posts if p.pillar})
@@ -47,8 +48,8 @@ def blog_index(request):
         page = int(page_param) if page_param is not None else 1
         if page < 1:
             raise Http404("Invalid page")
-    except ValueError:
-        raise Http404("Invalid page")
+    except ValueError as err:
+        raise Http404("Invalid page") from err
 
     per_page = 20
     total_posts = len(posts)
@@ -90,7 +91,7 @@ def blog_index(request):
     return response
 
 
-def blog_pillar(request, pillar: str):
+def blog_pillar(request: HttpRequest, pillar: str) -> HttpResponse:
     all_pillar_posts = _blog_service.get_by_pillar(pillar)
     pillars = _blog_service.get_pillars()
     if not all_pillar_posts and not any(p["slug"] == pillar for p in pillars):
@@ -139,7 +140,7 @@ def blog_pillar(request, pillar: str):
     return response
 
 
-def blog_post(request, pillar: str, cluster: str):
+def blog_post(request: HttpRequest, pillar: str, cluster: str) -> HttpResponse:
     post = _blog_service.get_post(pillar, cluster)
     if post is None:
         raise Http404("Post not found")
@@ -148,11 +149,7 @@ def blog_post(request, pillar: str, cluster: str):
     pillars = [p["slug"] for p in _blog_service.get_pillars()]
     sibling_posts = _indexable_posts(_blog_service.get_by_pillar(pillar))
     is_quarantined = post.slug in QUARANTINED_BLOG_POSTS
-    post_tools = (
-        post.tools
-        if is_quarantined
-        else [s for s in post.tools if s not in QUARANTINED_TOOLS]
-    )
+    post_tools = post.tools if is_quarantined else [s for s in post.tools if s not in QUARANTINED_TOOLS]
 
     # Related posts
     related = [p for p in sibling_posts if p.slug != post.slug][:3]

@@ -148,6 +148,7 @@ class TestTrailingSlashRedirectMiddleware:
 class TestRateLimitMiddleware:
     def test_strict_api_endpoint_rate_limited(self):
         from django.core.cache import cache
+
         from apps.core.middleware import RateLimitMiddleware
 
         cache.clear()

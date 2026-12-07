@@ -5,6 +5,7 @@ import os
 import re
 
 import yaml
+
 from tests.conftest import DjangoTestClientWrapper
 
 client = DjangoTestClientWrapper()
@@ -90,7 +91,6 @@ class TestBlogPages:
 
 
 class TestBlogContentGuards:
-
     def test_blog_keywords_capped_12(self):
         bad = {s: len(v.get("keywords") or []) for s, v in _blog_posts().items() if len(v.get("keywords") or []) > 12}
         assert not bad, f"keyword cap breached: {bad}"

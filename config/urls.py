@@ -4,32 +4,35 @@ from __future__ import annotations
 
 import os
 import sys
+
 from django.conf import settings
-from django.http import FileResponse, HttpResponse, JsonResponse
+from django.http import FileResponse, HttpRequest, HttpResponse, JsonResponse
 from django.urls import include, path
 
 from apps.core.client_ip import get_client_ip
 from apps.core.client_ip import is_internal_request as _is_internal
 
 
-def healthz(request):
+def healthz(request: HttpRequest) -> HttpResponse:
     return JsonResponse({"status": "ok"})
 
 
-def readyz(request):
+def readyz(request: HttpRequest) -> HttpResponse:
     return JsonResponse({"status": "ok"})
 
 
-def metrics_view(request):
+def metrics_view(request: HttpRequest) -> HttpResponse:
     if not _is_internal(request):
         return HttpResponse("Forbidden", status=403)
     from apps.core.metrics import request_count
+
     request_count.labels(method="GET", path="/metrics", status=200).inc()
     from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+
     return HttpResponse(generate_latest(), content_type=CONTENT_TYPE_LATEST)
 
 
-def versionz(request):
+def versionz(request: HttpRequest) -> HttpResponse:
     # client_ip is the caller's own address as resolved through Cloudflare
     # (see apps/core/client_ip.py). Safe to return: a forged header can only
     # ever make a caller see a value they themselves supplied.
@@ -41,28 +44,28 @@ def versionz(request):
     )
 
 
-def favicon_ico(request):
+def favicon_ico(request: HttpRequest) -> HttpResponse:
     path = os.path.join(settings.BASE_DIR, "static", "favicon.ico")
     if os.path.isfile(path):
-        response = FileResponse(open(path, "rb"), content_type="image/x-icon")
+        response = FileResponse(open(path, "rb"), content_type="image/x-icon")  # noqa: SIM115
         response["Cache-Control"] = "public, max-age=604800, stale-while-revalidate=86400"
         return response
     return HttpResponse(status=404)
 
 
-def apple_touch_icon(request):
+def apple_touch_icon(request: HttpRequest) -> HttpResponse:
     path = os.path.join(settings.BASE_DIR, "static", "apple-touch-icon.png")
     if os.path.isfile(path):
-        response = FileResponse(open(path, "rb"), content_type="image/png")
+        response = FileResponse(open(path, "rb"), content_type="image/png")  # noqa: SIM115
         response["Cache-Control"] = "public, max-age=604800, stale-while-revalidate=86400"
         return response
     return HttpResponse(status=404)
 
 
-def webmanifest(request):
+def webmanifest(request: HttpRequest) -> HttpResponse:
     path = os.path.join(settings.BASE_DIR, "static", "manifest.json")
     if os.path.isfile(path):
-        response = FileResponse(open(path, "rb"), content_type="application/manifest+json")
+        response = FileResponse(open(path, "rb"), content_type="application/manifest+json")  # noqa: SIM115
         response["Cache-Control"] = "public, max-age=86400, stale-while-revalidate=3600"
         return response
     return HttpResponse(status=404)
@@ -86,7 +89,7 @@ def _ads_txt_response(content: str) -> HttpResponse:
     return response
 
 
-def ads_txt(request):
+def ads_txt(request: HttpRequest) -> HttpResponse:
     candidates = [
         os.path.join(settings.BASE_DIR, "static", "ads.txt"),
         os.path.join(settings.BASE_DIR, "public", "ads.txt"),
@@ -94,25 +97,27 @@ def ads_txt(request):
     ]
     for p in candidates:
         if os.path.isfile(p):
-            with open(p, "r", encoding="utf-8") as f:
+            with open(p, encoding="utf-8") as f:
                 content = f.read()
             return _ads_txt_response(content)
     return _ads_txt_response(_ADS_TXT_CONTENT)
 
 
-def sw_js(request):
+def sw_js(request: HttpRequest) -> HttpResponse:
     sw_path = os.path.join(settings.BASE_DIR, "static", "sw.js")
     if os.path.isfile(sw_path):
-        response = FileResponse(open(sw_path, "rb"), content_type="application/javascript")
+        response = FileResponse(open(sw_path, "rb"), content_type="application/javascript")  # noqa: SIM115
         response["Cache-Control"] = "no-cache, no-store, must-revalidate"
         response["Service-Worker-Allowed"] = "/"
         return response
     return HttpResponse(status=404)
 
 
-def handler404_view(request, exception=None):
+def handler404_view(request: HttpRequest, exception: object = None) -> HttpResponse:
     from django.shortcuts import render
+
     from apps.catalog.services import ToolDataLoader
+
     ctx = {
         "status_code": 404,
         "request": request,
@@ -125,9 +130,11 @@ def handler404_view(request, exception=None):
     return response
 
 
-def handler500_view(request):
+def handler500_view(request: HttpRequest) -> HttpResponse:
     from django.shortcuts import render
+
     from apps.catalog.services import ToolDataLoader
+
     try:
         tool_count = ToolDataLoader.get_indexable_count()
     except Exception:
@@ -154,7 +161,6 @@ urlpatterns = [
     path("readyz", readyz, name="readyz"),
     path("versionz", versionz, name="versionz"),
     path("metrics", metrics_view, name="metrics"),
-
     # Static SEO roots
     path("favicon.ico", favicon_ico, name="favicon_ico"),
     path("apple-touch-icon.png", apple_touch_icon, name="apple_touch_icon"),
@@ -164,19 +170,14 @@ urlpatterns = [
     path("ads.txt", ads_txt, name="ads_txt"),
     path("sw.js", sw_js, name="sw_js"),
     path("static/sw.js", sw_js, name="static_sw_js"),
-
     # SEO & Sitemaps
     path("", include("apps.seo.urls")),
-
     # Analytics APIs
     path("", include("apps.analytics.urls")),
-
     # Tools computation APIs
     path("", include("apps.tools_api.urls")),
-
     # Blog Engine
     path("", include("apps.blog.urls")),
-
     # Catalog & Pages (mounted last so it catches dynamic pages and root /)
     path("", include("apps.catalog.urls")),
 ]
@@ -184,6 +185,11 @@ urlpatterns = [
 if settings.DEBUG or "pytest" in sys.modules:
     from django.urls import re_path
     from django.views.static import serve
+
     urlpatterns += [
-        re_path(r"^static/(?P<path>.*)$", serve, {"document_root": getattr(settings, "STATIC_DIR", os.path.join(settings.BASE_DIR, "static"))}),
+        re_path(
+            r"^static/(?P<path>.*)$",
+            serve,
+            {"document_root": getattr(settings, "STATIC_DIR", os.path.join(settings.BASE_DIR, "static"))},
+        ),
     ]

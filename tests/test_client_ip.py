@@ -114,12 +114,7 @@ def test_real_ip_is_cached_per_request():
 
 def test_internal_request_only_for_loopback_clients():
     assert is_internal_request(_request(REMOTE_ADDR="127.0.0.1")) is True
-    assert (
-        is_internal_request(
-            _request(REMOTE_ADDR="127.0.0.1", HTTP_X_REAL_IP=VISITOR)
-        )
-        is False
-    )
+    assert is_internal_request(_request(REMOTE_ADDR="127.0.0.1", HTTP_X_REAL_IP=VISITOR)) is False
     assert (
         is_internal_request(
             _request(

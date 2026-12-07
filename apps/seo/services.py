@@ -6,11 +6,14 @@ import os
 import re
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from html import escape
+from typing import Any
+
 from django.conf import settings
-from apps.catalog.services import ToolDataLoader
+
 from apps.blog.services import BlogService
+from apps.catalog.services import ToolDataLoader
 from apps.core.constants import QUARANTINED_BLOG_POSTS, QUARANTINED_TOOLS
 
 _YAML_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -22,11 +25,11 @@ def _today_iso() -> str:
     Computed on every sitemap render (never cached at import time) so a
     long-running Gunicorn worker cannot keep emitting a stale "today".
     """
-    return datetime.now(timezone.utc).date().isoformat()
+    return datetime.now(UTC).date().isoformat()
 
 
 class SitemapService:
-    def __init__(self, settings=None) -> None:
+    def __init__(self, settings: Any = None) -> None:
         self.settings = settings
         self._sitemap_cache: tuple[float, str, str] | None = None
         self._robots_cache: tuple[float, str] | None = None
@@ -36,12 +39,12 @@ class SitemapService:
 
     def _get_lastmod(self, filepath: str) -> str | None:
         try:
-            return datetime.fromtimestamp(os.path.getmtime(filepath), tz=timezone.utc).strftime("%Y-%m-%d")
+            return datetime.fromtimestamp(os.path.getmtime(filepath), tz=UTC).strftime("%Y-%m-%d")
         except OSError:
             return None
 
-    def _collect_pages(self) -> list[dict]:
-        pages: list[dict] = []
+    def _collect_pages(self) -> list[dict[str, Any]]:
+        pages: list[dict[str, Any]] = []
         templates_dir = os.path.join(settings.BASE_DIR, "templates")
 
         index_path = os.path.join(templates_dir, "index.html")
@@ -70,13 +73,15 @@ class SitemapService:
                 if os.path.isfile(fpath):
                     info = ToolDataLoader.get(slug) or {}
                     yaml_date = info.get("date_modified")
-                    pages.append({
-                        "loc": f"/tool/{slug}",
-                        "priority": str(info.get("sitemap_priority", 0.7)),
-                        "changefreq": "weekly",
-                        "filepath": fpath,
-                        "yaml_date": yaml_date,
-                    })
+                    pages.append(
+                        {
+                            "loc": f"/tool/{slug}",
+                            "priority": str(info.get("sitemap_priority", 0.7)),
+                            "changefreq": "weekly",
+                            "filepath": fpath,
+                            "yaml_date": yaml_date,
+                        }
+                    )
 
         # Pages in templates/pages.
         # `privacy` and `terms` are legacy aliases that 301 to their canonical
@@ -92,36 +97,68 @@ class SitemapService:
                     if slug not in skip_pages:
                         priority = "0.8" if slug in ("tools", "student-tools") else "0.4"
                         freq = "weekly" if slug in ("tools", "student-tools") else "monthly"
-                        pages.append({
-                            "loc": f"/{slug}",
-                            "priority": priority,
-                            "changefreq": freq,
-                            "filepath": os.path.join(pages_dir, f),
-                        })
+                        pages.append(
+                            {
+                                "loc": f"/{slug}",
+                                "priority": priority,
+                                "changefreq": freq,
+                                "filepath": os.path.join(pages_dir, f),
+                            }
+                        )
 
         # Blog posts
         blog_service = BlogService()
         blog_tpl_dir = os.path.join(templates_dir, "blog")
-        pages.append({"loc": "/blog", "priority": "0.8", "changefreq": "weekly", "filepath": os.path.join(blog_tpl_dir, "index.html")})
+        pages.append(
+            {
+                "loc": "/blog",
+                "priority": "0.8",
+                "changefreq": "weekly",
+                "filepath": os.path.join(blog_tpl_dir, "index.html"),
+            }
+        )
         for pinfo in blog_service.get_pillars():
-            pages.append({"loc": f"/blog/{pinfo}", "priority": "0.6", "changefreq": "weekly", "filepath": os.path.join(blog_tpl_dir, "pillar.html")})
+            pages.append(
+                {
+                    "loc": f"/blog/{pinfo}",
+                    "priority": "0.6",
+                    "changefreq": "weekly",
+                    "filepath": os.path.join(blog_tpl_dir, "pillar.html"),
+                }
+            )
 
         for post in blog_service.get_all():
             if post.slug in QUARANTINED_BLOG_POSTS:
                 continue
-            pages.append({
-                "loc": f"/blog/{post.pillar}/{post.slug}",
-                "priority": "0.5",
-                "changefreq": "monthly",
-                "filepath": os.path.join(blog_tpl_dir, "post.html"),
-                "yaml_date": post.date_modified or None,
-            })
+            pages.append(
+                {
+                    "loc": f"/blog/{post.pillar}/{post.slug}",
+                    "priority": "0.5",
+                    "changefreq": "monthly",
+                    "filepath": os.path.join(blog_tpl_dir, "post.html"),
+                    "yaml_date": post.date_modified or None,
+                }
+            )
 
         # Required legal aliases for Google AdSense compliance bot verification
-        pages.append({"loc": "/privacy-policy", "priority": "0.5", "changefreq": "monthly", "filepath": os.path.join(pages_dir, "privacy.html")})
-        pages.append({"loc": "/terms-of-service", "priority": "0.5", "changefreq": "monthly", "filepath": os.path.join(pages_dir, "terms.html")})
+        pages.append(
+            {
+                "loc": "/privacy-policy",
+                "priority": "0.5",
+                "changefreq": "monthly",
+                "filepath": os.path.join(pages_dir, "privacy.html"),
+            }
+        )
+        pages.append(
+            {
+                "loc": "/terms-of-service",
+                "priority": "0.5",
+                "changefreq": "monthly",
+                "filepath": os.path.join(pages_dir, "terms.html"),
+            }
+        )
 
-        deduped: list[dict] = []
+        deduped: list[dict[str, Any]] = []
         seen = set()
         for p in pages:
             loc = p["loc"]
@@ -130,7 +167,7 @@ class SitemapService:
                 deduped.append(p)
         return deduped
 
-    def _render_urlset(self, pages: list[dict]) -> str:
+    def _render_urlset(self, pages: list[dict[str, Any]]) -> str:
         # Defense in depth: legacy legal aliases must never appear even if a
         # caller passes a hand-built page list.
         blocked_locs = {"/privacy", "/terms"}
@@ -276,8 +313,12 @@ class SitemapService:
             lines.append("## Categories")
             lines.append("")
             lines.append(f"- [All Tools]({site_url}/tools): complete directory of every free tool")
-            lines.append(f"- [Student Hub & Exam Calculators]({site_url}/student-tools): CBSE/university CGPA, negative marking, passing marks, typing test & exam age tools")
-            hub_categories = getattr(settings, "HUB_CATEGORIES", ["calculators", "developer-tools", "business-tools", "image-tools"])
+            lines.append(
+                f"- [Student Hub & Exam Calculators]({site_url}/student-tools): CBSE/university CGPA, negative marking, passing marks, typing test & exam age tools"
+            )
+            hub_categories = getattr(
+                settings, "HUB_CATEGORIES", ["calculators", "developer-tools", "business-tools", "image-tools"]
+            )
             for hub in hub_categories:
                 if hub == "pdf-tools":
                     continue

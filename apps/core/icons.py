@@ -41,7 +41,9 @@ def _load_sprite() -> None:
                 ver = "1"
                 if os.path.isfile(_SPRITE_PATH):
                     import hashlib
-                    raw = open(_SPRITE_PATH, "rb").read()
+
+                    with open(_SPRITE_PATH, "rb") as f:
+                        raw = f.read()
                     ver = hashlib.sha256(raw).hexdigest()[:8]
                     text = raw.decode("utf-8", errors="ignore")
                     for name, vb in re.findall(r'<symbol id="lucide-([^"]+)" viewBox="([^"]+)"', text):
@@ -95,10 +97,12 @@ def lucide_icon(name: str, class_name: str = "", size: int = 24) -> str:
         )
 
     # Cache raw SVG by name only (size/class applied per-call).
+    svg: str
     with _cache_lock:
-        svg = _cache.get(name)
-        if svg is not None and svg.startswith("<svg"):
+        cached_svg = _cache.get(name)
+        if cached_svg is not None and cached_svg.startswith("<svg"):
             _cache.move_to_end(name)
+            svg = cached_svg
         else:
             if not _icons or name not in _icons:
                 return f'<span class="icon-missing" title="Icon {safe_name} not found"></span>'

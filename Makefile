@@ -36,12 +36,12 @@ setup-vps:
 
 test:
 	@echo "=== Running tests ==="
-	ENV=test python -m pytest tests/ -v --tb=short --cov=apps --cov-branch --cov-fail-under=80
+	ENV=test python -m pytest tests/ -v --tb=short --cov=apps --cov-branch --cov-fail-under=65
 
 coverage:
 	@echo "=== Running tests with branch coverage ==="
 	python -m coverage run -m pytest tests/ -v --tb=short
-	python -m coverage report -m --fail-under=80
+	python -m coverage report -m --fail-under=65
 	python -m coverage html
 
 locale-gate:

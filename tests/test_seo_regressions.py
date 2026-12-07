@@ -7,6 +7,7 @@ import os
 import re
 
 import yaml
+
 from tests.conftest import DjangoTestClientWrapper
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -229,7 +230,9 @@ class TestSeoAuditRevisions2026:
         banned_label_re = re.compile(
             r"^(?:Free Tool|Developer Tool|SEO Tool|Business Tool|Business|Productivity Tool|AI &amp; Text|AI & Text|.*\bEngine)$"
         )
-        inline_badge_re = re.compile(r">(Free Tool|Developer Tool|SEO Tool|Business Tool|Business|Productivity Tool|AI &amp; Text|AI & Text|[^<]{1,40}\bEngine)<")
+        inline_badge_re = re.compile(
+            r">(Free Tool|Developer Tool|SEO Tool|Business Tool|Business|Productivity Tool|AI &amp; Text|AI & Text|[^<]{1,40}\bEngine)<"
+        )
         hero_macro_re = re.compile(r'tool_hero_section\(\s*["\'][^"\']+["\']\s*,\s*["\']([^"\']+)["\']')
         missing_binding = []
         generic_badges = []
@@ -263,7 +266,9 @@ class TestSeoAuditRevisions2026:
 
         resp_pdf = client.get("/tool/pdf-converter")
         assert resp_pdf.status_code == 200
-        assert "Images &amp; Text to PDF Converter" in resp_pdf.text or "Images & Text to PDF Converter" in resp_pdf.text
+        assert (
+            "Images &amp; Text to PDF Converter" in resp_pdf.text or "Images & Text to PDF Converter" in resp_pdf.text
+        )
 
         ad_meta = tools["airdrop-finder"]
         assert "upcoming crypto airdrops list 2026" not in [k.lower() for k in (ad_meta.get("keywords") or [])]
@@ -307,7 +312,9 @@ class TestSeoAuditRevisions2026:
         for slug in _load_tools().keys():
             resp = client.get(f"/tool/{slug}")
             assert resp.status_code == 200
-            scripts = re.findall(r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', resp.text, re.S)
+            scripts = re.findall(
+                r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', resp.text, re.S
+            )
             assert scripts, f"No JSON-LD found on /tool/{slug}"
             for s in scripts:
                 parsed = _json.loads(s.strip())
@@ -316,7 +323,16 @@ class TestSeoAuditRevisions2026:
     def test_indexable_directory_hub_blog_exclude_quarantined_links(self) -> None:
         from apps.core.constants import QUARANTINED_BLOG_POSTS, QUARANTINED_TOOLS
 
-        for page in ("/", "/tools", "/sitemap", "/ai-tools", "/productivity-tools", "/blog", "/blog/ai-crypto", "/blog/productivity-utilities"):
+        for page in (
+            "/",
+            "/tools",
+            "/sitemap",
+            "/ai-tools",
+            "/productivity-tools",
+            "/blog",
+            "/blog/ai-crypto",
+            "/blog/productivity-utilities",
+        ):
             resp = client.get(page)
             assert resp.status_code == 200
             for t in QUARANTINED_TOOLS:
@@ -343,7 +359,9 @@ class TestSeoAuditRevisions2026:
         def _extract_nodes(path: str) -> list[dict]:
             resp = client.get(path)
             assert resp.status_code == 200, f"{path} returned {resp.status_code}"
-            scripts = re.findall(r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', resp.text, re.S)
+            scripts = re.findall(
+                r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', resp.text, re.S
+            )
             nodes: list[dict] = []
             for s in scripts:
                 doc = _json.loads(s.strip())
@@ -354,7 +372,16 @@ class TestSeoAuditRevisions2026:
                     nodes.append(doc)
             return nodes
 
-        for path in ("/", "/tools", "/calculators", "/student-tools", "/blog", "/blog/calculators", "/about", "/contact"):
+        for path in (
+            "/",
+            "/tools",
+            "/calculators",
+            "/student-tools",
+            "/blog",
+            "/blog/calculators",
+            "/about",
+            "/contact",
+        ):
             nodes = _extract_nodes(path)
             types = [n.get("@type") for n in nodes]
             assert "Organization" in types and "WebSite" in types, f"Missing core graph nodes on {path}"
@@ -362,7 +389,10 @@ class TestSeoAuditRevisions2026:
         home_nodes = _extract_nodes("/")
         home_types = [n.get("@type") for n in home_nodes]
         assert "CollectionPage" in home_types and "ItemList" in home_types
-        assert not any(t in (["SoftwareApplication", "WebApplication"], "SoftwareApplication", "WebApplication", "Blog") for t in home_types)
+        assert not any(
+            t in (["SoftwareApplication", "WebApplication"], "SoftwareApplication", "WebApplication", "Blog")
+            for t in home_types
+        )
 
         emi_nodes = _extract_nodes("/tool/emi-calculator")
         sw = next(n for n in emi_nodes if n.get("@type") == "SoftwareApplication")
@@ -377,7 +407,10 @@ class TestSeoAuditRevisions2026:
         bp = next(n for n in guide_nodes if n.get("@type") == "BlogPosting")
         assert bp.get("publisher", {}).get("@id", "").endswith("/#organization")
         assert bp.get("isPartOf", {}).get("@id", "").endswith("/#website")
-        assert any(a.get("@type") == "SoftwareApplication" and "/tool/emi-calculator" in a.get("url", "") for a in bp.get("about", []))
+        assert any(
+            a.get("@type") == "SoftwareApplication" and "/tool/emi-calculator" in a.get("url", "")
+            for a in bp.get("about", [])
+        )
 
 
 class TestSchemaAccuracyRegressions:

@@ -2,10 +2,11 @@
 
 import re
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import yaml
+
 from tests.conftest import DjangoTestClientWrapper
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -197,7 +198,9 @@ def test_ads_txt_and_public_static_routes():
     assert "crypto-price-prediction" not in sitemap_res.text
 
     import re as _re
-    from datetime import datetime as _dt, UTC as _UTC
+    from datetime import UTC as _UTC
+    from datetime import datetime as _dt
+
     today_iso = _dt.now(_UTC).date().isoformat()
     lastmods = _re.findall(r"<lastmod>([^<]+)</lastmod>", sitemap_res.text)
     assert lastmods and all(lm[:10] <= today_iso for lm in lastmods), "Future lastmod found in sitemap.xml"
@@ -245,7 +248,10 @@ def test_ads_txt_and_public_static_routes():
     ):
         b_res = client.get(bp)
         assert b_res.status_code == 200
-        for dt in _re.findall(r'(?:article:(?:published|modified)_time" content="|"date(?:Published|Modified)":"?)(\d{4}-\d{2}-\d{2})', b_res.text):
+        for dt in _re.findall(
+            r'(?:article:(?:published|modified)_time" content="|"date(?:Published|Modified)":"?)(\d{4}-\d{2}-\d{2})',
+            b_res.text,
+        ):
             assert dt <= today_iso, f"Future blog date {dt} rendered on {bp}"
 
     qr_redir = client.get("/tool/qr-code-generator", follow_redirects=False)
@@ -324,13 +330,18 @@ class TestSitemapDateAndLegalHardening:
         xml = SitemapService()._render_urlset(
             [
                 {"loc": "/future-date", "priority": "0.5", "changefreq": "monthly", "yaml_date": "2027-01-09"},
-                {"loc": "/future-datetime", "priority": "0.5", "changefreq": "monthly", "yaml_date": "2027-01-09T12:00:00Z"},
+                {
+                    "loc": "/future-datetime",
+                    "priority": "0.5",
+                    "changefreq": "monthly",
+                    "yaml_date": "2027-01-09T12:00:00Z",
+                },
                 {"loc": "/privacy", "priority": "0.5", "changefreq": "monthly"},
                 {"loc": "/terms", "priority": "0.5", "changefreq": "monthly"},
             ]
         )
         lastmods = re.findall(r"<lastmod>([^<]+)</lastmod>", xml)
-        today = datetime.now(timezone.utc).date().isoformat()
+        today = datetime.now(UTC).date().isoformat()
         assert len(lastmods) == 2
         assert all(lm == lastmods[0] for lm in lastmods)
         assert lastmods[0] <= today
@@ -348,7 +359,7 @@ class TestSitemapDateAndLegalHardening:
 
     def test_live_sitemap_has_no_future_lastmod_and_no_aliases(self) -> None:
         res = client.get("/sitemap.xml")
-        today = datetime.now(timezone.utc).date().isoformat()
+        today = datetime.now(UTC).date().isoformat()
         assert res.status_code == 200
         lastmods = re.findall(r"<lastmod>([^<]+)</lastmod>", res.text)
         assert lastmods
@@ -371,10 +382,10 @@ class TestCatalogAndAdsTxtForCrawlers:
     def test_search_modal_fallback_states_are_cloaked_in_ssr(self) -> None:
         emi_res = client.get("/tool/emi-calculator")
         assert emi_res.status_code == 200
-        assert '<p x-show="status === \'loading\'" x-cloak' in emi_res.text
-        assert '<p x-show="status === \'no-results\'" x-cloak' in emi_res.text
-        assert '<p x-show="status === \'error\'" x-cloak' in emi_res.text
-        assert 'sbrResetConsent' in emi_res.text
+        assert "<p x-show=\"status === 'loading'\" x-cloak" in emi_res.text
+        assert "<p x-show=\"status === 'no-results'\" x-cloak" in emi_res.text
+        assert "<p x-show=\"status === 'error'\" x-cloak" in emi_res.text
+        assert "sbrResetConsent" in emi_res.text
 
     def test_ads_txt_is_served_to_every_google_crawler_ua(self) -> None:
         user_agents = (
@@ -436,6 +447,7 @@ class TestProductionSeoHardening:
 
         from django.conf import settings as django_settings
         from django.test import RequestFactory
+
         from config.urls import handler404_view
 
         if django_settings.DEBUG:
@@ -453,7 +465,7 @@ class TestProductionSeoHardening:
         assert 'rel="canonical" href="https://www.storybrainai.com/student-tools"' in hub.text
 
     def test_no_future_dates_in_tools_or_blog_yaml(self) -> None:
-        today_iso = datetime.now(timezone.utc).date().isoformat()
+        today_iso = datetime.now(UTC).date().isoformat()
         with open(ROOT / "data" / "tools.yaml", encoding="utf-8") as f:
             tools_data = yaml.safe_load(f)["tools"]
         with open(ROOT / "data" / "blog.yaml", encoding="utf-8") as f:

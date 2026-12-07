@@ -12,10 +12,8 @@ import threading
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from django.core.cache import cache
-from django.conf import settings
-from apps.core.exceptions import ServiceError
 from apps.core.cache import get_cache
+from apps.core.exceptions import ServiceError
 
 logger = logging.getLogger(__name__)
 
@@ -189,9 +187,7 @@ def _fetch_binance_sync(fiat_cross: dict[str, float]) -> dict[str, Any] | None:
     if not isinstance(payload, list):
         return None
     raw = {
-        str(item.get("symbol")): item.get("price")
-        for item in payload
-        if isinstance(item, dict) and item.get("symbol")
+        str(item.get("symbol")): item.get("price") for item in payload if isinstance(item, dict) and item.get("symbol")
     }
     rates: dict[str, dict[str, float]] = {}
     for symbol, pair in _SPOT_BINANCE_PAIRS.items():
@@ -296,6 +292,7 @@ def _fetch_spot_rates_sync() -> dict[str, Any]:
         "errors": errors,
     }
 
+
 _prophet_thread_sem = threading.Semaphore(2)
 _ml_executor = concurrent.futures.ThreadPoolExecutor(max_workers=10, thread_name_prefix="ml_worker")
 
@@ -340,7 +337,7 @@ class CryptoService:
         symbol_norm = (symbol or "BTC-USD").strip().upper()
         cache_key = f"cache:predict:{symbol_norm.lower()}"
         c = get_cache()
-        cached = c.get(cache_key)
+        cached: dict[str, Any] | None = c.get(cache_key)
         if cached:
             return cached
 
@@ -352,7 +349,7 @@ class CryptoService:
         symbol_norm = (symbol or "BTC-USD").strip().upper()
         cache_key = f"cache:trend:{symbol_norm.lower()}"
         c = get_cache()
-        cached = c.get(cache_key)
+        cached: dict[str, Any] | None = c.get(cache_key)
         if cached:
             return cached
 
@@ -379,7 +376,7 @@ class CryptoService:
             msg = f"Invalid symbol format: {symbol}"
             raise ServiceError(msg)
 
-        def _download():
+        def _download() -> Any:
             import datetime
 
             import requests
@@ -447,7 +444,7 @@ class CryptoService:
 
         future_days = 7
 
-        def _run_prophet():
+        def _run_prophet() -> Any:
             prophet_mod = self._get_prophet()
             if prophet_mod is None:
                 return None
@@ -467,7 +464,7 @@ class CryptoService:
                 logger.warning("Prophet model fitting failed for %s — degrading", symbol)
                 return None
 
-        def _run_rust():
+        def _run_rust() -> Any:
             # PURE PYTHON FALLBACK: No Rust/C++ required!
             import math
             import random
@@ -779,10 +776,10 @@ class CryptoService:
 
             result["cache_hit"] = False
 
+            global _SPOT_LAST_GOOD
             if result.get("status") == "live" and result.get("rates"):
                 result["age_seconds"] = _age_seconds(result.get("timestamp"))
                 with _SPOT_LAST_GOOD_LOCK:
-                    global _SPOT_LAST_GOOD
                     _SPOT_LAST_GOOD = copy.deepcopy(result)
             elif result.get("status") == "unavailable":
                 with _SPOT_LAST_GOOD_LOCK:
@@ -800,4 +797,3 @@ class CryptoService:
             ttl = _SPOT_CACHE_TTL if result.get("status") == "live" else (30 if result.get("status") == "stale" else 15)
             await cache.async_set(_SPOT_CACHE_KEY, result, ttl=ttl)
             return result
-

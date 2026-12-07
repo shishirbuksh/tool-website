@@ -9,6 +9,8 @@ import queue
 import sqlite3
 import threading
 import time
+from typing import Any
+
 from django.conf import settings
 
 logger = logging.getLogger(__name__)
@@ -21,11 +23,11 @@ _CLEANUP_INTERVAL = 300
 _last_cleanup = 0.0
 _cleanup_lock = threading.Lock()
 
-_write_queue: queue.Queue = queue.Queue(maxsize=100000)
+_write_queue: queue.Queue[Any] = queue.Queue(maxsize=100000)
 _writer_thread: threading.Thread | None = None
 _writer_lock = threading.Lock()
 
-_conn_pool: queue.Queue | None = None
+_conn_pool: queue.Queue[sqlite3.Connection] | None = None
 _pool_lock = threading.Lock()
 
 
@@ -123,7 +125,7 @@ def _init_pool() -> None:
     init_conn.commit()
     init_conn.close()
 
-    pool: queue.Queue = queue.Queue(maxsize=5)
+    pool: queue.Queue[sqlite3.Connection] = queue.Queue(maxsize=5)
     for _ in range(5):
         conn = sqlite3.connect(DB_PATH, timeout=5.0, check_same_thread=False)
         conn.execute("PRAGMA journal_mode=WAL;")

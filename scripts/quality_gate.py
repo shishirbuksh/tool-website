@@ -36,9 +36,11 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-import os
+import os  # noqa: E402
+
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.development")
-import django
+import django  # noqa: E402
+
 django.setup()
 
 import yaml  # noqa: E402
@@ -666,7 +668,9 @@ class QualityGate:
                 self.report.add("error", loc, kind, slug, code, f"localization artifact detected: {code}")
         # TODO markers / template braces are checked only in prose metadata:
         # blog code samples may legitimately contain both.
-        prose = {key: value for key, value in over.items() if key not in ("body_html", "howto_steps", "howto_calculate")}
+        prose = {
+            key: value for key, value in over.items() if key not in ("body_html", "howto_steps", "howto_calculate")
+        }
         for code in find_artifacts(prose):
             if code not in hard:
                 self.report.add("error", loc, kind, slug, code, f"localization artifact detected: {code}")
@@ -749,7 +753,9 @@ class QualityGate:
         if not str(over.get("reviewer") or "").strip():
             self.report.add(severity, loc, kind, slug, "missing_reviewer", "no native reviewer recorded")
         if not _valid_date(over.get("reviewed_at")):
-            self.report.add(severity, loc, kind, slug, "missing_reviewed_at", "reviewed_at is missing/invalid (YYYY-MM-DD)")
+            self.report.add(
+                severity, loc, kind, slug, "missing_reviewed_at", "reviewed_at is missing/invalid (YYYY-MM-DD)"
+            )
 
         sources = over.get("sources")
         if not isinstance(sources, list) or not [source for source in sources if str(source).strip()]:
@@ -817,9 +823,7 @@ class QualityGate:
                 f"primary keyword {primary!r} missing from title/description",
             )
 
-    def _check_faqs(
-        self, loc: str, kind: str, slug: str, faqs: list[Any], thresholds: Thresholds
-    ) -> None:
+    def _check_faqs(self, loc: str, kind: str, slug: str, faqs: list[Any], thresholds: Thresholds) -> None:
         questions: set[str] = set()
         for index, faq in enumerate(faqs, start=1):
             if not isinstance(faq, dict):
@@ -865,8 +869,8 @@ class QualityGate:
         return None
 
     def _check_sitemaps(self) -> None:
-        from apps.core.config import settings
         from apps.blog.services import BlogService
+        from apps.core.config import settings
         from apps.seo.services import SitemapService
 
         service = SitemapService(settings)
@@ -875,17 +879,33 @@ class QualityGate:
         if f"{base}/sitemap.xml" not in robots:
             self.report.add("error", "en", "sitemap", "-", "robots_missing_sitemap", "robots.txt missing /sitemap.xml")
         if "sitemap-index.xml" in robots:
-            self.report.add("error", "en", "sitemap", "-", "legacy_sitemap_index_in_robots", "robots.txt still advertises sitemap-index.xml")
+            self.report.add(
+                "error",
+                "en",
+                "sitemap",
+                "-",
+                "legacy_sitemap_index_in_robots",
+                "robots.txt still advertises sitemap-index.xml",
+            )
 
         xml = service.build_sitemap_xml()
         if "xhtml:link" in xml or "hreflang=" in xml:
-            self.report.add("error", "en", "sitemap", "-", "legacy_hreflang_in_sitemap", "sitemap.xml contains hreflang alternates")
+            self.report.add(
+                "error", "en", "sitemap", "-", "legacy_hreflang_in_sitemap", "sitemap.xml contains hreflang alternates"
+            )
         listed: set[str] = set()
         for loc_url, _alts in self._xml_rows(xml):
             path = urllib.parse.urlparse(loc_url).path or "/"
             seg = path.strip("/").split("/", 1)[0].lower()
             if seg in LEGACY_LOCALE_PREFIXES:
-                self.report.add("error", "en", "sitemap", path, "legacy_locale_url_in_sitemap", "sitemap.xml contains legacy locale path")
+                self.report.add(
+                    "error",
+                    "en",
+                    "sitemap",
+                    path,
+                    "legacy_locale_url_in_sitemap",
+                    "sitemap.xml contains legacy locale path",
+                )
             listed.add(path)
 
         required_surfaces = ["/", "/tools", "/student-tools", "/blog"]
@@ -893,16 +913,22 @@ class QualityGate:
         required_surfaces += [f"/{h}" for h in settings.HUB_CATEGORIES if h != "pdf-tools"]
         for path in required_surfaces:
             if path not in listed:
-                self.report.add("error", "en", "sitemap", path, "surface_missing_from_sitemap", "surface missing from sitemap.xml")
+                self.report.add(
+                    "error", "en", "sitemap", path, "surface_missing_from_sitemap", "surface missing from sitemap.xml"
+                )
 
         for slug, raw in self.tools.items():
             if not raw.get("noindex") and f"/tool/{slug}" not in listed:
-                self.report.add("error", "en", "tool", slug, "tool_missing_from_sitemap", "tool missing from sitemap.xml")
+                self.report.add(
+                    "error", "en", "tool", slug, "tool_missing_from_sitemap", "tool missing from sitemap.xml"
+                )
         for slug, raw in self.posts.items():
             pillar = str(raw.get("pillar") or "")
             bare = f"/blog/{pillar}/{slug}"
             if pillar and not raw.get("noindex") and bare not in listed:
-                self.report.add("error", "en", "blog", slug, "post_missing_from_sitemap", "post missing from sitemap.xml")
+                self.report.add(
+                    "error", "en", "blog", slug, "post_missing_from_sitemap", "post missing from sitemap.xml"
+                )
 
     @staticmethod
     def _xml_rows(xml: str) -> list[tuple[str, list[tuple[str, str]]]]:
@@ -919,8 +945,7 @@ class QualityGate:
             loc_el = url_el.find("sm:loc", ns)
             loc = (loc_el.text or "").strip() if loc_el is not None else ""
             alternates = [
-                (link.get("hreflang") or "", link.get("href") or "")
-                for link in url_el.findall("xhtml:link", ns)
+                (link.get("hreflang") or "", link.get("href") or "") for link in url_el.findall("xhtml:link", ns)
             ]
             rows.append((loc, alternates))
         return rows
@@ -964,7 +989,9 @@ def main(argv: list[str] | None = None) -> int:
                     remaining = len(report.issues) - shown
                     print(f"... {remaining} more issue(s) omitted (use --max-issues)")
                     break
-                print(f"{issue.severity.upper():7} {issue.locale:2} {issue.kind:4} {issue.slug} [{issue.code}] {issue.message}")
+                print(
+                    f"{issue.severity.upper():7} {issue.locale:2} {issue.kind:4} {issue.slug} [{issue.code}] {issue.message}"
+                )
         errors_by_code = Counter(issue.code for issue in report.errors)
         warnings_by_code = Counter(issue.code for issue in report.warnings)
         print(f"Errors: {len(report.errors)} {dict(errors_by_code)}")

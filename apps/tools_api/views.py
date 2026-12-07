@@ -7,13 +7,15 @@ import inspect
 import json
 import logging
 from urllib.parse import quote
+
 from django.conf import settings
-from django.http import HttpResponse, JsonResponse
+from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
+
 from apps.core.exceptions import AppException, ValidationException
+from apps.tools_api.services.crypto_service import CryptoService
 from apps.tools_api.services.image_service import ImageService
 from apps.tools_api.services.pdf_service import PDFService
-from apps.tools_api.services.crypto_service import CryptoService
 from apps.tools_api.services.proxy_service import ProxyService
 from apps.tools_api.services.youtube_service import YouTubeService
 
@@ -31,8 +33,8 @@ _ORIG_PROXY_EXECUTE = ProxyService.execute
 # (same-origin Origin/Referer), RateLimitMiddleware, and per-service validation.
 
 
-@csrf_exempt
-def remove_background_view(request):
+@csrf_exempt  # type: ignore[misc]
+def remove_background_view(request: HttpRequest) -> HttpResponse:
     if request.method != "POST":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
     file = request.FILES.get("image") or request.FILES.get("file")
@@ -53,8 +55,8 @@ def remove_background_view(request):
         return JsonResponse({"detail": "Background removal failed"}, status=500)
 
 
-@csrf_exempt
-def remove_watermark_view(request):
+@csrf_exempt  # type: ignore[misc]
+def remove_watermark_view(request: HttpRequest) -> HttpResponse:
     if request.method != "POST":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
     img_file = request.FILES.get("image") or request.FILES.get("file")
@@ -74,8 +76,8 @@ def remove_watermark_view(request):
         return JsonResponse({"detail": "Watermark removal failed"}, status=500)
 
 
-@csrf_exempt
-def convert_to_pdf_view(request):
+@csrf_exempt  # type: ignore[misc]
+def convert_to_pdf_view(request: HttpRequest) -> HttpResponse:
     if request.method != "POST":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
     file = request.FILES.get("file")
@@ -100,19 +102,20 @@ def convert_to_pdf_view(request):
         return JsonResponse({"detail": "PDF conversion failed"}, status=500)
 
 
-def crypto_rates_view(request):
+def crypto_rates_view(request: HttpRequest) -> HttpResponse:
     try:
         from apps.tools_api.services.crypto_service import _fetch_spot_rates_sync
+
         rates = _fetch_spot_rates_sync()
         response = JsonResponse(rates)
         response["Cache-Control"] = "public, max-age=60"
         return response
-    except Exception as e:
+    except Exception:
         logger.exception("Failed to fetch crypto spot rates")
         return JsonResponse({"detail": "Failed to fetch crypto rates"}, status=500)
 
 
-def crypto_fng_view(request):
+def crypto_fng_view(request: HttpRequest) -> HttpResponse:
     limit = 30
     limit_param = request.GET.get("limit")
     if limit_param is not None:
@@ -123,6 +126,7 @@ def crypto_fng_view(request):
         except ValueError:
             return JsonResponse({"detail": "Invalid limit"}, status=400)
     import requests
+
     try:
         res = requests.get(f"https://api.alternative.me/fng/?limit={limit}", timeout=5)
         data = res.json()
@@ -134,40 +138,49 @@ def crypto_fng_view(request):
         return JsonResponse(fallback)
 
 
-def crypto_predict_async_view(request):
+def crypto_predict_async_view(request: HttpRequest) -> HttpResponse:
     symbol = request.GET.get("symbol", "BTC-USD")
     from apps.tools_api.services.job_service import get_job_service
+
     job = get_job_service().submit_background("predict-crypto", lambda: _crypto_service.predict(symbol))
-    return JsonResponse({"job_id": job.job_id, "status": job.status.value if hasattr(job.status, "value") else str(job.status)})
+    return JsonResponse(
+        {"job_id": job.job_id, "status": job.status.value if hasattr(job.status, "value") else str(job.status)}
+    )
 
 
-def crypto_analyze_async_view(request):
+def crypto_analyze_async_view(request: HttpRequest) -> HttpResponse:
     symbol = request.GET.get("symbol", "BTC-USD")
     from apps.tools_api.services.job_service import get_job_service
+
     job = get_job_service().submit_background("analyze-crypto", lambda: _crypto_service.analyze_trend(symbol))
-    return JsonResponse({"job_id": job.job_id, "status": job.status.value if hasattr(job.status, "value") else str(job.status)})
+    return JsonResponse(
+        {"job_id": job.job_id, "status": job.status.value if hasattr(job.status, "value") else str(job.status)}
+    )
 
 
-def job_status_view(request, job_id):
+def job_status_view(request: HttpRequest, job_id: str) -> HttpResponse:
     job_id = (job_id or "").strip()
     if not job_id:
         return JsonResponse({"detail": "Invalid job ID"}, status=400)
     from apps.tools_api.services.job_service import get_job_service
+
     svc = get_job_service()
     job = svc.get_status(job_id)
     if not job:
         return JsonResponse({"detail": "Job not found"}, status=404)
-    return JsonResponse({
-        "job_id": job.job_id,
-        "status": job.status,
-        "result": job.result,
-        "error": job.error,
-        "created_at": job.created_at,
-    })
+    return JsonResponse(
+        {
+            "job_id": job.job_id,
+            "status": job.status,
+            "result": job.result,
+            "error": job.error,
+            "created_at": job.created_at,
+        }
+    )
 
 
-@csrf_exempt
-def generate_nft_view(request):
+@csrf_exempt  # type: ignore[misc]
+def generate_nft_view(request: HttpRequest) -> HttpResponse:
     if request.method != "POST":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
     try:
@@ -192,7 +205,7 @@ def generate_nft_view(request):
         f'<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">'
         f'<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
         f'<stop offset="0%" stop-color="{c1}"/><stop offset="100%" stop-color="{c2}"/>'
-        f'</linearGradient></defs>'
+        f"</linearGradient></defs>"
         f'<rect width="512" height="512" fill="url(#g)"/>'
         f'<circle cx="256" cy="230" r="110" fill="{c3}" fill-opacity="0.72"/>'
         f'<text x="256" y="430" text-anchor="middle" fill="#ffffff" '
@@ -202,7 +215,7 @@ def generate_nft_view(request):
     return JsonResponse({"image_url": data_uri, "status": "ok"})
 
 
-def crypto_predict_view(request):
+def crypto_predict_view(request: HttpRequest) -> HttpResponse:
     symbol = request.GET.get("symbol", "BTC-USD")
     try:
         res = _crypto_service.predict_sync(symbol)
@@ -216,8 +229,8 @@ def crypto_predict_view(request):
         return JsonResponse({"detail": "Prediction failed"}, status=500)
 
 
-@csrf_exempt
-def proxy_request_view(request):
+@csrf_exempt  # type: ignore[misc]
+def proxy_request_view(request: HttpRequest) -> HttpResponse:
     if request.method != "POST":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
     try:
@@ -263,9 +276,8 @@ def proxy_request_view(request):
         return JsonResponse({"detail": "Proxy request failed"}, status=500)
 
 
-def youtube_channel_view(request):
+def youtube_channel_view(request: HttpRequest) -> HttpResponse:
     """Fetch real-time public YouTube channel stats (subscribers, videos, title, avatar) without API keys."""
     query = request.GET.get("q") or request.GET.get("channel") or ""
     payload, status_code = _youtube_service.fetch_channel_stats(query)
     return JsonResponse(payload, status=status_code)
-

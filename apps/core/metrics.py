@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import re
 import time
+from collections.abc import Callable
+from typing import Any
+
 from prometheus_client import Counter, Gauge, Histogram
+
 from apps.core.log import get_logger
 
 logger = get_logger(__name__)
@@ -36,7 +40,7 @@ def _normalize_path(path: str) -> str:
     return path
 
 
-def _safe_path_label(request, max_labels: int = 100) -> str:
+def _safe_path_label(request: Any, max_labels: int = 100) -> str:
     global _CARDINALITY_CAP_WARNED
     raw_path = getattr(request, "path", "/")
     path = _normalize_path(raw_path)
@@ -69,10 +73,10 @@ active_requests = Gauge(
 
 
 class MetricsMiddleware:
-    def __init__(self, get_response):
+    def __init__(self, get_response: Callable[[Any], Any]) -> None:
         self.get_response = get_response
 
-    def __call__(self, request):
+    def __call__(self, request: Any) -> Any:
         active_requests.inc()
         start = time.monotonic()
         response = None

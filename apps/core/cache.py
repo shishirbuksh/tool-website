@@ -12,6 +12,7 @@ from typing import Any
 from urllib.parse import urlparse, urlunparse
 
 from django.conf import settings
+
 from apps.core.log import get_logger
 
 logger = get_logger(__name__)
@@ -36,6 +37,7 @@ def _redact_redis_url(url: str) -> str:
     except Exception:
         pass
     import re as _re
+
     return _re.sub(r"://([^:/@]+):[^@]+@", r"://\1:***@", url)
 
 
@@ -47,7 +49,7 @@ def _mark_redis_unavailable(reason: Exception | None = None) -> None:
         logger.warning("Redis operation failed, falling back to in-memory cache: %s", reason)
 
 
-def _get_redis():
+def _get_redis() -> Any:
     global _redis, _redis_available, _redis_last_attempt
     now = time.time()
     if _redis is not None and _redis_available:
@@ -62,7 +64,7 @@ def _get_redis():
             import redis as redis_module
 
             redis_url = getattr(settings, "REDIS_URL", "") or "redis://localhost:6379/0"
-            client = redis_module.from_url(redis_url, socket_timeout=2.0, decode_responses=True)
+            client = redis_module.from_url(redis_url, socket_timeout=2.0, decode_responses=True)  # type: ignore[no-untyped-call]
             client.ping()
             _redis = client
             _redis_available = True
@@ -108,17 +110,17 @@ class MemoryCache:
                 del self._data[key]
         return default
 
-    def set(self, key: str, value: Any, ttl: int | None = None):
+    def set(self, key: str, value: Any, ttl: int | None = None) -> None:
         with self._lock:
             self._data[key] = (value, time.time(), ttl if ttl is not None else self._default_ttl)
             if len(self._data) > 1000:
                 self._evict()
 
-    def delete(self, key: str):
+    def delete(self, key: str) -> None:
         with self._lock:
             self._data.pop(key, None)
 
-    def _evict(self):
+    def _evict(self) -> None:
         now = time.time()
         self._data = {k: v for k, v in self._data.items() if now - v[1] < v[2]}
         if len(self._data) > 1000:
@@ -127,7 +129,7 @@ class MemoryCache:
             for k, _ in oldest:
                 self._data.pop(k, None)
 
-    def clear(self):
+    def clear(self) -> None:
         with self._lock:
             self._data.clear()
 
@@ -163,7 +165,7 @@ def _unwrap_stored(payload: str) -> Any:
 
 
 class CacheService:
-    def __init__(self, default_ttl: int | None = None):
+    def __init__(self, default_ttl: int | None = None) -> None:
         if default_ttl is None:
             try:
                 default_ttl = int(getattr(settings, "CACHE_DEFAULT_TTL", 300))
@@ -184,7 +186,7 @@ class CacheService:
                 _mark_redis_unavailable(exc)
         return _memory_cache.get(key, default)
 
-    def set(self, key: str, value: Any, ttl: int | None = None):
+    def set(self, key: str, value: Any, ttl: int | None = None) -> None:
         base = ttl if ttl is not None else self._default_ttl
         ttl = _jittered_ttl(base)
         _memory_cache.set(key, value, ttl)
@@ -197,7 +199,7 @@ class CacheService:
                 logger.exception("Redis set failed for key: %s", key)
                 _mark_redis_unavailable(exc)
 
-    def delete(self, key: str):
+    def delete(self, key: str) -> None:
         _memory_cache.delete(key)
         redis = _get_redis()
         if redis:
@@ -207,7 +209,7 @@ class CacheService:
                 logger.exception("Redis delete failed for key: %s", key)
                 _mark_redis_unavailable(exc)
 
-    def clear(self):
+    def clear(self) -> None:
         _memory_cache.clear()
         redis = _get_redis()
         if redis:
@@ -254,11 +256,12 @@ def get_cache() -> CacheService:
 def make_page_etag(key: str, version: str, mtime: float | str = "") -> str:
     """Build a deterministic weak ETag for public HTML responses."""
     import hashlib
-    raw = f"{key}:{mtime}:{version}".encode("utf-8")
+
+    raw = f"{key}:{mtime}:{version}".encode()
     return 'W/"' + hashlib.sha1(raw).hexdigest()[:32] + '"'
 
 
-def vary_on_hx_request(response) -> None:
+def vary_on_hx_request(response: Any) -> None:
     """Ensure CDN/browser caches separate HTMX partial fragments from full SSR pages."""
     existing = response.get("Vary", "")
     parts = [p.strip() for p in existing.split(",") if p.strip()] if existing else []
@@ -268,14 +271,14 @@ def vary_on_hx_request(response) -> None:
 
 
 def apply_public_html_cache_headers(
-    response,
+    response: Any,
     etag: str | None = None,
     *,
     date_str: str | None = None,
     mtime: float | None = None,
 ) -> None:
     """Apply consistent CDN/browser conditional-GET cache headers to public SSR HTML."""
-    from datetime import datetime, UTC
+    from datetime import UTC, datetime
     from email.utils import formatdate
 
     response["Cache-Control"] = "public, max-age=0, s-maxage=300, stale-while-revalidate=86400, must-revalidate"
@@ -289,7 +292,7 @@ def apply_public_html_cache_headers(
         except Exception:
             pass
     if mtime and mtime > 0:
-        try:
+        import contextlib
+
+        with contextlib.suppress(Exception):
             response["Last-Modified"] = formatdate(float(mtime), usegmt=True)
-        except Exception:
-            pass

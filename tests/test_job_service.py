@@ -80,6 +80,7 @@ class TestJobService:
 
         resp = worker1.submit("cross_worker_job", worker1_task)
         import asyncio
+
         await asyncio.sleep(0.02)
 
         # Worker 2 is a separate instance simulating another Gunicorn worker

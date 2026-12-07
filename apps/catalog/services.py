@@ -8,6 +8,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from typing import Any
+
 import yaml
 from django.conf import settings
 
@@ -89,14 +90,17 @@ class ToolDataLoader:
                 with open(path, "rb") as f:
                     loaded = yaml.load(f, Loader=_YAML_LOADER)
             except FileNotFoundError as e:
-                raise FileNotFoundError(f"Tool data file not found: {path}") from e
+                msg = f"Tool data file not found: {path}"
+                raise FileNotFoundError(msg) from e
             if not isinstance(loaded, dict) or not isinstance(loaded.get("tools"), dict):
-                raise ValueError(f"Tool data malformed (missing 'tools' dict): {path}")
-            cls._data = loaded["tools"]
+                msg = f"Tool data malformed (missing 'tools' dict): {path}"
+                raise ValueError(msg)
+            tools_dict: dict[str, Any] = loaded["tools"]
+            cls._data = tools_dict
             cls._file_mtime = mtime
             cls._cache_ts = now
             cls._stat_ts = now
-            return cls._data
+            return tools_dict
 
     @classmethod
     def get_mtime(cls) -> float:
@@ -127,14 +131,16 @@ class ToolDataLoader:
             cat = info.get("category", "Other")
             if cat not in cats:
                 cats[cat] = []
-            cats[cat].append({
-                "name": info.get("name", slug),
-                "url": f"/tool/{slug}",
-                "desc": info.get("description", ""),
-                "icon": info.get("icon", "box"),
-                "category": cat,
-                "slug": slug,
-            })
+            cats[cat].append(
+                {
+                    "name": info.get("name", slug),
+                    "url": f"/tool/{slug}",
+                    "desc": info.get("description", ""),
+                    "icon": info.get("icon", "box"),
+                    "category": cat,
+                    "slug": slug,
+                }
+            )
         for cat in cats:
             cats[cat].sort(key=lambda x: x["name"])
         return dict(sorted(cats.items()))
@@ -171,7 +177,7 @@ _CATEGORY_IMAGE: dict[str, str] = {
 class CatalogService:
     CACHE_TTL = 300
 
-    def __init__(self, settings=None) -> None:
+    def __init__(self, settings: Any = None) -> None:
         self.settings = settings
         self._cache: tuple[float, tuple[dict[str, list[dict[str, str]]], list[dict[str, str]]]] | None = None
 
@@ -220,16 +226,15 @@ def _tool_og_url(static_dir: str, slug: str) -> str:
 
 
 class SeoService:
-    def __init__(self, settings=None) -> None:
+    def __init__(self, settings: Any = None) -> None:
         self.settings = settings
         self._cache: tuple[float, dict[str, ToolSEO]] | None = None
         self.CACHE_TTL = 300
 
     def get_seo(self, slug: str, locale: str = "en") -> ToolSEO:
         data_mtime = ToolDataLoader.get_mtime()
-        if self._cache is not None and self.CACHE_TTL > 0 and self._cache[0] == data_mtime:
-            if slug in self._cache[1]:
-                return self._cache[1][slug]
+        if self._cache is not None and self.CACHE_TTL > 0 and self._cache[0] == data_mtime and slug in self._cache[1]:
+            return self._cache[1][slug]
 
         all_tools = ToolDataLoader.get_all()
         built: dict[str, ToolSEO] = {}
@@ -258,13 +263,15 @@ class SeoService:
             for rs in rel_slugs:
                 if rs in all_tools and (slug in QUARANTINED_TOOLS or rs not in QUARANTINED_TOOLS):
                     rinfo = all_tools[rs]
-                    related_items.append({
-                        "name": rinfo.get("name", rs),
-                        "url": f"/tool/{rs}",
-                        "desc": rinfo.get("description", ""),
-                        "icon": rinfo.get("icon", "box"),
-                        "category": rinfo.get("category", ""),
-                    })
+                    related_items.append(
+                        {
+                            "name": rinfo.get("name", rs),
+                            "url": f"/tool/{rs}",
+                            "desc": rinfo.get("description", ""),
+                            "icon": rinfo.get("icon", "box"),
+                            "category": rinfo.get("category", ""),
+                        }
+                    )
 
         return ToolSEO(
             slug=slug,

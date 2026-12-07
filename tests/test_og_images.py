@@ -1,8 +1,9 @@
 """Per-tool / per-post OG images: files exist, valid 1200x630 WebP, wired into pages."""
 
 import os
-from tests.conftest import DjangoTestClientWrapper
+
 from apps.core.config import settings
+from tests.conftest import DjangoTestClientWrapper
 
 
 def _slugs():

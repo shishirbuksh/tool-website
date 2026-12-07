@@ -6,14 +6,16 @@ import os
 import re
 import secrets
 import sys
-import time
 import threading
-from urllib.parse import urlencode, urlparse
+import time
 import uuid
+from collections.abc import Callable
+from typing import Any
+from urllib.parse import urlencode, urlparse
 
 from django.conf import settings
 from django.core.cache import cache
-from django.http import HttpResponse, HttpResponseNotModified, HttpResponsePermanentRedirect, JsonResponse
+from django.http import HttpRequest, HttpResponse, HttpResponseNotModified, HttpResponsePermanentRedirect, JsonResponse
 
 from apps.core.client_ip import get_client_ip
 from apps.core.log import reset_request_id, set_request_id
@@ -59,25 +61,32 @@ _CSP_SCRIPT_ALLOWED = (
 
 
 class TrustedHostCheckMiddleware:
-    def __init__(self, get_response):
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         self.get_response = get_response
         self.allowed_hosts = set(settings.ALLOWED_HOSTS)
-        if settings.DEBUG or getattr(settings, "IS_TEST", False) or "test" in os.environ.get("ENV", "").lower() or "pytest" in sys.modules:
+        if (
+            settings.DEBUG
+            or getattr(settings, "IS_TEST", False)
+            or "test" in os.environ.get("ENV", "").lower()
+            or "pytest" in sys.modules
+        ):
             self.allowed_hosts |= {"testserver"}
 
-    def __call__(self, request):
+    def __call__(self, request: HttpRequest) -> HttpResponse:
         if "*" not in self.allowed_hosts:
             host = request.get_host().split(":")[0].lower()
-            if host not in self.allowed_hosts and not any(host.endswith("." + h) for h in self.allowed_hosts if h.startswith(".")):
+            if host not in self.allowed_hosts and not any(
+                host.endswith("." + h) for h in self.allowed_hosts if h.startswith(".")
+            ):
                 return HttpResponse("Invalid Host Header", status=400)
         return self.get_response(request)
 
 
 class RequestIDMiddleware:
-    def __init__(self, get_response):
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         self.get_response = get_response
 
-    def __call__(self, request):
+    def __call__(self, request: HttpRequest) -> HttpResponse:
         raw_id = request.headers.get("X-Request-ID", "")
         request_id = raw_id if raw_id and _REQUEST_ID_RE.match(raw_id) else str(uuid.uuid4())
         token = set_request_id(request_id)
@@ -90,10 +99,10 @@ class RequestIDMiddleware:
 
 
 class SecurityHeadersMiddleware:
-    def __init__(self, get_response):
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         self.get_response = get_response
 
-    def __call__(self, request):
+    def __call__(self, request: HttpRequest) -> HttpResponse:
         nonce = secrets.token_urlsafe(16)
         request.nonce = nonce
 
@@ -126,7 +135,9 @@ class SecurityHeadersMiddleware:
         if origin:
             allowed_origins = getattr(settings, "CORS_ORIGINS", [])
             allowed_hosts = list(settings.ALLOWED_HOSTS)
-            allowed = {h.lower() for h in allowed_hosts if h} | {urlparse(o).hostname or "" for o in allowed_origins if o}
+            allowed = {h.lower() for h in allowed_hosts if h} | {
+                urlparse(o).hostname or "" for o in allowed_origins if o
+            }
             if settings.DEBUG or "*" in settings.ALLOWED_HOSTS:
                 allowed |= {"127.0.0.1", "localhost"}
             origin_host = (urlparse(origin).hostname or "").lower()
@@ -146,25 +157,28 @@ class SecurityHeadersMiddleware:
 
 
 class OriginCheckMiddleware:
-    def __init__(self, get_response):
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         self.get_response = get_response
         self._allowed: set[str] | None = None
 
     def _get_allowed(self) -> set[str]:
         if self._allowed is None:
-            allowed = list(settings.ALLOWED_HOSTS) + [urlparse(o).hostname or "" for o in getattr(settings, "CORS_ORIGINS", [])]
+            allowed = list(settings.ALLOWED_HOSTS) + [
+                urlparse(o).hostname or "" for o in getattr(settings, "CORS_ORIGINS", [])
+            ]
             if settings.DEBUG or "*" in settings.ALLOWED_HOSTS:
                 allowed += ["127.0.0.1", "localhost"]
             self._allowed = {h.lower() for h in allowed if h}
         return self._allowed
 
-    def __call__(self, request):
+    def __call__(self, request: HttpRequest) -> HttpResponse:
         if request.method in ("POST", "PUT", "DELETE", "PATCH"):
             origin = request.headers.get("Origin")
             if origin:
                 origin_host = (urlparse(origin).hostname or "").lower()
                 if origin_host not in self._get_allowed():
                     from django.http import JsonResponse
+
                     return JsonResponse({"detail": "Cross-origin request blocked"}, status=403)
         return self.get_response(request)
 
@@ -175,7 +189,7 @@ _MARKETING_PARAMS = {"fbclid", "gclid"}
 _MARKETING_PREFIXES = ("utm_",)
 
 
-def _canonical_path_and_query(request) -> tuple[str, str]:
+def _canonical_path_and_query(request: HttpRequest) -> tuple[str, str]:
     """Normalize path case, trailing slashes, legacy locale prefixes, and crawler junk params in one pass."""
     path = request.path
     if not path.lower().startswith("/static/"):
@@ -188,7 +202,7 @@ def _canonical_path_and_query(request) -> tuple[str, str]:
                 path = "/"
                 break
             if path.startswith(f"{prefix}/"):
-                path = path[len(prefix):] or "/"
+                path = path[len(prefix) :] or "/"
                 break
 
     if request.GET:
@@ -208,10 +222,10 @@ def _canonical_path_and_query(request) -> tuple[str, str]:
 class CanonicalHostMiddleware:
     _APEX_HOSTS = {"storybrainai.com"}
 
-    def __init__(self, get_response):
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         self.get_response = get_response
 
-    def __call__(self, request):
+    def __call__(self, request: HttpRequest) -> HttpResponse:
         if request.method in ("GET", "HEAD"):
             host = request.get_host().split(":")[0].strip().lower()
             if host in self._APEX_HOSTS:
@@ -221,27 +235,34 @@ class CanonicalHostMiddleware:
 
 
 class TrailingSlashRedirectMiddleware:
-    def __init__(self, get_response):
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         self.get_response = get_response
 
-    def __call__(self, request):
+    def __call__(self, request: HttpRequest) -> HttpResponse:
         path = request.path
-        if request.method in ("GET", "HEAD") and len(path) > 1 and path.endswith("/") and not path.lower().startswith("/static/"):
+        if (
+            request.method in ("GET", "HEAD")
+            and len(path) > 1
+            and path.endswith("/")
+            and not path.lower().startswith("/static/")
+        ):
             target_path, qs = _canonical_path_and_query(request)
             return HttpResponsePermanentRedirect(f"{target_path}{qs}")
         return self.get_response(request)
 
 
 class CleanQueryMiddleware:
-    def __init__(self, get_response):
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         self.get_response = get_response
 
-    def __call__(self, request):
+    def __call__(self, request: HttpRequest) -> HttpResponse:
         if request.method in ("GET", "HEAD") and request.GET:
             params = request.GET.dict()
             junk = {k for k in params if k.lower() in _CRAWLER_JUNK}
             if getattr(settings, "STRIP_MARKETING_PARAMS", False):
-                junk |= {k for k in params if k.lower() in _MARKETING_PARAMS or k.lower().startswith(_MARKETING_PREFIXES)}
+                junk |= {
+                    k for k in params if k.lower() in _MARKETING_PARAMS or k.lower().startswith(_MARKETING_PREFIXES)
+                }
             if junk:
                 target_path, qs = _canonical_path_and_query(request)
                 return HttpResponsePermanentRedirect(f"{target_path}{qs}")
@@ -249,10 +270,10 @@ class CleanQueryMiddleware:
 
 
 class CaseSensitiveRedirectMiddleware:
-    def __init__(self, get_response):
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         self.get_response = get_response
 
-    def __call__(self, request):
+    def __call__(self, request: HttpRequest) -> HttpResponse:
         path = request.path
         if path != path.lower() and not path.lower().startswith("/static/"):
             if request.method in ("GET", "HEAD"):
@@ -264,10 +285,10 @@ class CaseSensitiveRedirectMiddleware:
 
 
 class ConditionalGetMiddleware:
-    def __init__(self, get_response):
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         self.get_response = get_response
 
-    def __call__(self, request):
+    def __call__(self, request: HttpRequest) -> HttpResponse:
         response = self.get_response(request)
 
         if response.status_code == 200 and request.method in ("GET", "HEAD"):
@@ -299,26 +320,37 @@ class ConditionalGetMiddleware:
 class RateLimitMiddleware:
     """Sliding-window per-IP rate limiter for /api/* write/proxy/heavy endpoints."""
 
-    _STRICT_API_PREFIXES = ("/api/proxy-request", "/api/contact", "/api/remove-background", "/api/remove-watermark", "/api/convert-to-pdf", "/api/youtube-channel")
+    _STRICT_API_PREFIXES = (
+        "/api/proxy-request",
+        "/api/contact",
+        "/api/remove-background",
+        "/api/remove-watermark",
+        "/api/convert-to-pdf",
+        "/api/youtube-channel",
+    )
     _WINDOW_SEC = 60
 
-    def __init__(self, get_response):
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         self.get_response = get_response
         self._lock = threading.Lock()
 
-    def _client_ip(self, request) -> str:
+    def _client_ip(self, request: Any) -> str:
         # Cloudflare puts the visitor IP in CF-Connecting-IP while X-Real-IP is
         # only the edge address; client_ip resolves that safely (trusting the
         # CF header solely when the hop really is a Cloudflare edge).
         return get_client_ip(request)
 
-    def __call__(self, request):
+    def __call__(self, request: HttpRequest) -> HttpResponse:
         path = request.path
         if not path.startswith("/api/"):
             return self.get_response(request)
-        if settings.DEBUG or getattr(settings, "IS_TEST", False) or "test" in os.environ.get("ENV", "").lower() or "pytest" in sys.modules:
-            if not getattr(request, "_force_ratelimit_test", False):
-                return self.get_response(request)
+        if (
+            settings.DEBUG
+            or getattr(settings, "IS_TEST", False)
+            or "test" in os.environ.get("ENV", "").lower()
+            or "pytest" in sys.modules
+        ) and not getattr(request, "_force_ratelimit_test", False):
+            return self.get_response(request)
 
         is_strict = any(path.startswith(p) for p in self._STRICT_API_PREFIXES)
         limit = 15 if is_strict else 60

@@ -13,8 +13,7 @@ from django.core.cache import cache
 logger = logging.getLogger(__name__)
 
 _USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 )
 _AVATAR_HOSTS = ("googleusercontent.com", "ggpht.com", "ytimg.com")
 _NICHE_RULES: list[tuple[tuple[str, ...], str, float, int]] = [
@@ -73,7 +72,8 @@ def _fetch_channel_html(handle: str) -> str:
         headers={"User-Agent": _USER_AGENT, "Accept-Language": "en-US,en;q=0.9"},
     )
     with urllib.request.urlopen(req, timeout=6) as response:
-        return response.read().decode("utf-8", errors="replace")
+        raw: bytes = response.read()
+        return raw.decode("utf-8", errors="replace")
 
 
 def parse_channel_html(handle: str, html: str) -> dict[str, Any]:

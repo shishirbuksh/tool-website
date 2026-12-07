@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 
-class AppException(Exception):
+class AppException(Exception):  # noqa: N818
     def __init__(self, detail: str, status_code: int = 500):
         super().__init__(detail)
         self.detail = detail

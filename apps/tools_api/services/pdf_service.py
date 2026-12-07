@@ -9,7 +9,6 @@ from typing import Any
 from fpdf import FPDF
 from PIL import Image
 
-from django.conf import settings
 from apps.core.constants import MAX_IMAGE_PIXELS
 from apps.core.exceptions import ValidationException
 

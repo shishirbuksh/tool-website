@@ -6,10 +6,12 @@ import os
 import threading
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from typing import Any
+
 import yaml
 from django.conf import settings
+
 from apps.core.constants import QUARANTINED_TOOLS
 
 _YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
@@ -81,7 +83,7 @@ class Pillar(str):
     def url(self) -> str:
         return f"/blog/{self}"
 
-    def __getitem__(self, item):
+    def __getitem__(self, item: Any) -> Any:
         if item == "slug":
             return self.slug
         if item == "name":
@@ -100,7 +102,7 @@ class BlogService:
     _stat_ts: float = 0.0
     _cache_date: str = ""
 
-    def __init__(self, settings=None) -> None:
+    def __init__(self, settings: Any = None) -> None:
         self.settings = settings
 
     def get_mtime(self) -> float:
@@ -129,7 +131,12 @@ class BlogService:
                 mtime = os.path.getmtime(path)
             except OSError:
                 mtime = 0.0
-            if cls._cache is not None and self.CACHE_TTL > 0 and mtime == cls._file_mtime and cls._cache_date == today_str:
+            if (
+                cls._cache is not None
+                and self.CACHE_TTL > 0
+                and mtime == cls._file_mtime
+                and cls._cache_date == today_str
+            ):
                 cls._stat_ts = now
                 return cls._cache[1], cls._cache[2]
 

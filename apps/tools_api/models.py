@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import uuid
-from enum import StrEnum
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any
 
 
@@ -23,13 +23,14 @@ class JobResponse:
     error: str | None = None
     created_at: float | None = None
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         v = self.job_id.strip() if self.job_id else ""
         if not v:
             raise ValueError("job_id must not be blank")
         try:
             uuid.UUID(v)
         except (ValueError, AttributeError, TypeError) as e:
-            raise ValueError(f"job_id must be a valid UUID, got {v!r}") from e
+            msg = f"job_id must be a valid UUID, got {v!r}"
+            raise ValueError(msg) from e
         if self.status == JobStatus.ERROR and not self.error:
             raise ValueError("ERROR jobs must include an error message")

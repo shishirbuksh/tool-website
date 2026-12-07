@@ -1,12 +1,12 @@
 """Tests for custom exception classes and their inheritance chain."""
 
-class status:
+from apps.core.exceptions import AppException, NotFoundException, ServiceError, ValidationException
+
+
+class status:  # noqa: N801
     HTTP_500_INTERNAL_SERVER_ERROR = 500
     HTTP_404_NOT_FOUND = 404
     HTTP_422_UNPROCESSABLE_CONTENT = 422
-
-
-from apps.core.exceptions import AppException, NotFoundException, ServiceError, ValidationException
 
 
 class TestExceptions:

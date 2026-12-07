@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import functools
 import ipaddress
+from typing import Any
 
 from django.conf import settings
 
@@ -111,7 +112,7 @@ def _proxy_networks(cidrs: tuple[str, ...]) -> tuple[_Network, ...]:
 
 
 def _as_address(value: object) -> _Address | None:
-    if isinstance(value, (ipaddress.IPv4Address, ipaddress.IPv6Address)):
+    if isinstance(value, ipaddress.IPv4Address | ipaddress.IPv6Address):
         return value
     return _parse(value)
 
@@ -139,11 +140,11 @@ def _is_public(ip: _Address) -> bool:
     return ip.is_global and not ip.is_multicast
 
 
-def get_client_ip(request) -> str:
+def get_client_ip(request: Any) -> str:
     """Return the visitor IP, or the best trusted fallback, as a string."""
     cached = getattr(request, "_resolved_client_ip", None)
     if cached:
-        return cached
+        return str(cached)
 
     meta = request.META
     peer = _parse(meta.get("REMOTE_ADDR"))
@@ -181,7 +182,7 @@ def get_client_ip(request) -> str:
     return ip
 
 
-def is_internal_request(request) -> bool:
+def is_internal_request(request: Any) -> bool:
     """True when the request really originates on this host (ops endpoints)."""
     ip = _parse(get_client_ip(request))
     return bool(ip is not None and (ip.is_loopback or ip.is_unspecified))

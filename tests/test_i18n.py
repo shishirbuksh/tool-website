@@ -2,7 +2,8 @@
 
 import pytest
 
-from apps.catalog.services import ToolDataLoader, CatalogService
+from apps.catalog.services import CatalogService, ToolDataLoader
+
 catalog_service = CatalogService()
 
 

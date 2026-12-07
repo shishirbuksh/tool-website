@@ -4,14 +4,45 @@ from __future__ import annotations
 
 import html
 import re
+
 import nh3
-from markupsafe import Markup
 from django.conf import settings
+from markupsafe import Markup
 
 _ALLOWED_TAGS = {
-    "a", "abbr", "b", "blockquote", "br", "caption", "code", "dd", "div", "dl", "dt",
-    "em", "h1", "h2", "h3", "h4", "hr", "i", "img", "li", "ol", "p", "pre", "span",
-    "strong", "table", "tbody", "td", "th", "thead", "tr", "u", "ul",
+    "a",
+    "abbr",
+    "b",
+    "blockquote",
+    "br",
+    "caption",
+    "code",
+    "dd",
+    "div",
+    "dl",
+    "dt",
+    "em",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "hr",
+    "i",
+    "img",
+    "li",
+    "ol",
+    "p",
+    "pre",
+    "span",
+    "strong",
+    "table",
+    "tbody",
+    "td",
+    "th",
+    "thead",
+    "tr",
+    "u",
+    "ul",
 }
 
 _ALLOWED_ATTRIBUTES = {
@@ -44,16 +75,17 @@ def sanitize_html(html: str | None) -> Markup:
     )
     origin = getattr(settings, "SITE_URL", "https://www.storybrainai.com").rstrip("/")
 
-    def _fix_link(m: re.Match) -> str:
+    def _fix_link(m: re.Match[str]) -> str:
         tag = m.group(0)
         href = m.group(1)
         if href.startswith(("/", "#")) or (origin and href.startswith(origin)):
-            def _strip_nofollow(rm: re.Match) -> str:
+
+            def _strip_nofollow(rm: re.Match[str]) -> str:
                 tokens = [t for t in rm.group(1).split() if t != "nofollow"]
                 return 'rel="' + " ".join(tokens) + '"'
 
             tag = re.sub(r'rel="([^"]*)"', _strip_nofollow, tag)
-        return tag
+        return str(tag)
 
     cleaned = re.sub(r'<a\b[^>]*href="([^"]*)"[^>]*>', _fix_link, cleaned)
     return Markup(cleaned)
@@ -76,11 +108,11 @@ def schema_text(value: str | None) -> str:
     text = str(value or "")
     origin = getattr(settings, "SITE_URL", "https://www.storybrainai.com").rstrip("/")
 
-    def _anchor(match: re.Match) -> str:
+    def _anchor(match: re.Match[str]) -> str:
         href = html.unescape(match.group(1)).strip()
         label = html.unescape(_HTML_TAG_RE.sub("", match.group(2))).strip()
         if href.startswith("#"):
-            return label
+            return str(label)
         if href.startswith("/"):
             href = origin + href
         return f"{label} ({href})" if label else href
@@ -95,8 +127,8 @@ def enhance_tables(html: str | None) -> str:
     """Make author-written tables responsive + accessible before sanitizing."""
     text = html or ""
 
-    def _scope_th(m: re.Match) -> str:
-        tag = m.group(0)
+    def _scope_th(m: re.Match[str]) -> str:
+        tag = str(m.group(0))
         if "scope" in tag.lower():
             return tag
         if tag.endswith("/>"):

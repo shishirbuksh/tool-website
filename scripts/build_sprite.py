@@ -18,7 +18,8 @@ def collect_used_icons(all_icons: dict[str, str]) -> list[str]:
 
     for pat in ("templates/**/*.html", "apps/**/*.py"):
         for f in glob.glob(os.path.join(ROOT, pat), recursive=True):
-            txt = open(f, encoding="utf-8", errors="ignore").read()
+            with open(f, encoding="utf-8", errors="ignore") as fh:
+                txt = fh.read()
             for m in re.findall(r'lucide_icon\(\s*["\']([a-z0-9-]+)["\']', txt):
                 candidates.add(m)
             for m in re.findall(r'["\']icon["\']\s*:\s*["\']([a-z0-9-]+)["\']', txt):
@@ -29,7 +30,8 @@ def collect_used_icons(all_icons: dict[str, str]) -> list[str]:
 
     for yf in (os.path.join(ROOT, "data", "tools.yaml"), os.path.join(ROOT, "data", "blog.yaml")):
         if os.path.isfile(yf):
-            txt = open(yf, encoding="utf-8", errors="ignore").read()
+            with open(yf, encoding="utf-8", errors="ignore") as fh:
+                txt = fh.read()
             for m in re.findall(r'^\s*icon:\s*["\']?([a-z0-9-]+)["\']?', txt, re.M):
                 candidates.add(m)
 

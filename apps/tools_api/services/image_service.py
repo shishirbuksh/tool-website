@@ -8,7 +8,6 @@ from typing import Any
 
 from PIL import Image, ImageColor
 
-from django.conf import settings
 from apps.core.constants import MAX_IMAGE_PIXELS
 from apps.core.exceptions import ServiceError, ValidationException
 
@@ -204,7 +203,7 @@ class ImageService:
             is_success, buffer = cv2.imencode(".png", restored)
             if not is_success:
                 raise ServiceError("Failed to encode image")
-            return buffer.tobytes()
+            return bytes(buffer.tobytes())
         except (ServiceError, ValidationException):
             raise
         except Exception as e:

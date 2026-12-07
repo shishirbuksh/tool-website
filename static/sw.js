@@ -1,5 +1,5 @@
 // StoryBrain AI Service Worker (offline disabled - unregisters and cleans caches)
-// Reference for build audit compatibility: /static/css/app.f2c205da.css
+// Reference for build audit compatibility: /static/css/app.3bad1e13.css
 self.addEventListener('install', (event) => {
   self.skipWaiting();
 });

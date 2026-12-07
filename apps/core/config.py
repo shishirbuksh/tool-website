@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import os
 from pathlib import Path
+from typing import Any
+
 from django.conf import settings as _django_settings
 
 _BASE_DIR = str(Path(__file__).resolve().parent.parent.parent)
@@ -49,10 +51,12 @@ class _FileHashCache:
 class _DynamicAssetVersion:
     def __init__(self, static_dir: str) -> None:
         self._static_dir = static_dir
-        self._hash_cache = _FileHashCache([
-            os.path.join(static_dir, "css", "app.css"),
-            os.path.join(static_dir, "js", "app.js"),
-        ])
+        self._hash_cache = _FileHashCache(
+            [
+                os.path.join(static_dir, "css", "app.css"),
+                os.path.join(static_dir, "js", "app.js"),
+            ]
+        )
 
     def _bundle_digest(self) -> str:
         return self._hash_cache.digest()
@@ -95,7 +99,7 @@ class _DynamicAppCssHref:
 
 
 class Settings:
-    def __init__(self):
+    def __init__(self) -> None:
         self.base_dir = _BASE_DIR
         self.templates_dir = os.path.join(_BASE_DIR, "templates")
         self.static_dir = os.path.join(_BASE_DIR, "static")
@@ -104,13 +108,14 @@ class Settings:
         self.CACHE_DEFAULT_TTL = 300
         self.ALLOWED_HOSTS = ""
 
-    def __getattr__(self, name: str):
+    def __getattr__(self, name: str) -> Any:
         if hasattr(_django_settings, name):
             return getattr(_django_settings, name)
         upper = name.upper()
         if hasattr(_django_settings, upper):
             return getattr(_django_settings, upper)
-        raise AttributeError(f"'Settings' object has no attribute '{name}'")
+        msg = f"'Settings' object has no attribute '{name}'"
+        raise AttributeError(msg)
 
 
 settings = Settings()

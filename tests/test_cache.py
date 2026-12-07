@@ -92,4 +92,3 @@ class TestCacheService:
 
         wrapped_bytes = _wrap_for_storage(b"\x01\x02\xff")
         assert _unwrap_stored(wrapped_bytes) == b"\x01\x02\xff"
-

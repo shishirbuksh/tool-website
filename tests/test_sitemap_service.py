@@ -117,9 +117,5 @@ class TestSitemapService:
 
         tool_url = "https://www.storybrainai.com/tool/emi-calculator"
         blog_url = "https://www.storybrainai.com/blog/calculators/compound-interest-formula"
-        assert re.search(
-            rf"<loc>{re.escape(tool_url)}</loc>\s*<lastmod>2026-10-02</lastmod>", result
-        )
-        assert re.search(
-            rf"<loc>{re.escape(blog_url)}</loc>\s*<lastmod>2026-09-21</lastmod>", result
-        )
+        assert re.search(rf"<loc>{re.escape(tool_url)}</loc>\s*<lastmod>2026-10-02</lastmod>", result)
+        assert re.search(rf"<loc>{re.escape(blog_url)}</loc>\s*<lastmod>2026-09-21</lastmod>", result)

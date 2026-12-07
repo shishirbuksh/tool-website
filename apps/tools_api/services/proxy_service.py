@@ -12,7 +12,7 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 
-from django.conf import settings
+from apps.core.exceptions import ServiceError, ValidationException
 
 _proxy_executor = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="proxy_io")
 _original_getaddrinfo = socket.getaddrinfo
@@ -89,8 +89,6 @@ def _patched_getaddrinfo(
 
 socket.getaddrinfo = _patched_getaddrinfo
 
-from apps.core.exceptions import ServiceError, ValidationException
-
 
 class ProxyService:
     def __init__(self, settings: Any = None) -> None:
@@ -103,7 +101,9 @@ class ProxyService:
     def _is_blocked_ip(self, ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
         # Defense-in-depth: unwrap IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1, ::ffff:169.254.169.254)
         if isinstance(ip_obj, ipaddress.IPv6Address) and getattr(ip_obj, "ipv4_mapped", None) is not None:
-            ip_obj = ip_obj.ipv4_mapped
+            mapped = ip_obj.ipv4_mapped
+            assert mapped is not None
+            ip_obj = mapped
         # Explicit deny-list first (belt), then fail-closed on anything that is
         # not globally routable (braces) so new IANA special ranges cannot slip
         # through. Over-blocking a few anycast ranges is fine for a URL fetcher.
@@ -261,7 +261,14 @@ class ProxyService:
             if current_data:
                 kwargs["data"] = current_data
 
-            def _make_request(kw=kwargs, h=cur_host, pinned=ip):
+            host_val: str = cur_host
+            ip_val: str = ip
+
+            def _make_request(
+                kw: dict[str, Any] = kwargs,
+                h: str = host_val,
+                pinned: str = ip_val,
+            ) -> requests.Response:
                 _dns_local.target_host = h
                 _dns_local.forced_ip = pinned
                 try:
