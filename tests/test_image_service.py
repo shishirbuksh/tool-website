@@ -27,3 +27,20 @@ class TestImageService:
         svc = ImageService(settings)
         with pytest.raises(ValidationException, match="must not be empty"):
             svc.remove_watermark(b"", b"")
+
+    def test_bg_color_and_pixel_probe(self):
+        import io
+
+        from PIL import Image
+
+        from apps.tools_api.services.image_service import _check_pixels_before_decode, _validate_bg_color
+
+        assert _validate_bg_color("") == ""
+        assert _validate_bg_color("transparent") == "transparent"
+        assert _validate_bg_color("#ff00aa") == "#ff00aa"
+        with pytest.raises(ValidationException, match="Invalid bg_color"):
+            _validate_bg_color("red;bad")
+
+        buf = io.BytesIO()
+        Image.new("RGB", (4, 3)).save(buf, format="PNG")
+        assert _check_pixels_before_decode(buf.getvalue()) == (4, 3)

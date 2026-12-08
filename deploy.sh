@@ -139,7 +139,7 @@ fix_service_paths() {
 }
 
 # Pinned heavy ML deps — keep in sync with requirements.txt comments.
-HEAVY_REMBG="rembg[cpu]==2.2.1"
+HEAVY_REMBG="rembg[cpu]==2.0.89"
 HEAVY_CV2="opencv-python-headless==4.10.0.84"
 HEAVY_PROPHET="prophet==1.1.7"
 
