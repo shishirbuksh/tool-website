@@ -1,7 +1,6 @@
 """Tests for AnalyticsService: tracking, counting, sorting, and caching behavior."""
 
 import os
-import queue
 import tempfile
 
 import pytest
@@ -14,32 +13,28 @@ analytics_service.DB_PATH = TEST_DB_PATH
 
 
 def _drain_pool():
-    pool = analytics_service._conn_pool
-    if pool is not None:
-        try:
-            while True:
-                c = pool.get_nowait()
-                c.close()
-        except queue.Empty:
-            pass
-    analytics_service._conn_pool = None
+    analytics_service._drain_pool()
 
 
 @pytest.fixture(autouse=True)
 def cleanup_db():
     _drain_pool()
-    if os.path.exists(TEST_DB_PATH):
-        try:
-            os.remove(TEST_DB_PATH)
-        except OSError:
-            pass
+    for suffix in ("", "-wal", "-shm"):
+        p = TEST_DB_PATH + suffix
+        if os.path.exists(p):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
     yield
     _drain_pool()
-    if os.path.exists(TEST_DB_PATH):
-        try:
-            os.remove(TEST_DB_PATH)
-        except OSError:
-            pass
+    for suffix in ("", "-wal", "-shm"):
+        p = TEST_DB_PATH + suffix
+        if os.path.exists(p):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
 
 
 class TestAnalyticsService:

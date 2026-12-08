@@ -37,50 +37,62 @@ def _ensure_dir() -> None:
 
 def _writer_worker() -> None:
     conn = sqlite3.connect(DB_PATH, timeout=10.0, check_same_thread=False)
-    conn.execute("PRAGMA journal_mode=WAL;")
-    conn.execute("PRAGMA synchronous=NORMAL;")
-    conn.execute("PRAGMA busy_timeout=10000;")
+    try:
+        conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("PRAGMA synchronous=NORMAL;")
+        conn.execute("PRAGMA busy_timeout=10000;")
 
-    batch = []
-    while True:
-        try:
-            item = _write_queue.get(timeout=1.0)
-            if item is None:
-                break
-            batch.append(item)
-        except queue.Empty:
-            pass
-
-        while not _write_queue.empty() and len(batch) < 500:
+        batch: list[tuple[str, str, int]] = []
+        stop = False
+        while True:
             try:
-                item = _write_queue.get_nowait()
+                item = _write_queue.get(timeout=1.0)
                 if item is None:
-                    break
-                batch.append(item)
+                    _write_queue.task_done()
+                    stop = True
+                else:
+                    batch.append(item)
             except queue.Empty:
+                pass
+
+            while not stop and not _write_queue.empty() and len(batch) < 500:
+                try:
+                    item = _write_queue.get_nowait()
+                    if item is None:
+                        _write_queue.task_done()
+                        stop = True
+                        break
+                    batch.append(item)
+                except queue.Empty:
+                    break
+
+            if batch:
+                try:
+                    conn.executemany("INSERT INTO events_v2 (name, category, ts) VALUES (?, ?, ?)", batch)
+                    conn.commit()
+                except Exception:
+                    logger.exception("Failed to bulk insert analytics batch")
+                finally:
+                    for _ in batch:
+                        _write_queue.task_done()
+                    batch.clear()
+
+            if stop:
                 break
 
-        if batch:
-            try:
-                conn.executemany("INSERT INTO events_v2 (name, category, ts) VALUES (?, ?, ?)", batch)
-                conn.commit()
-            except Exception:
-                logger.exception("Failed to bulk insert analytics batch")
-            finally:
-                for _ in batch:
-                    _write_queue.task_done()
-                batch.clear()
-
-        now = time.time()
-        global _last_cleanup
-        if now - _last_cleanup > _CLEANUP_INTERVAL:
-            _last_cleanup = now
-            try:
-                cutoff = int(now) - (_RETENTION_DAYS * 86400)
-                conn.execute("DELETE FROM events_v2 WHERE ts < ?", (cutoff,))
-                conn.commit()
-            except Exception:
-                logger.exception("Failed to purge expired analytics events")
+            now = time.time()
+            global _last_cleanup
+            if now - _last_cleanup > _CLEANUP_INTERVAL:
+                _last_cleanup = now
+                try:
+                    cutoff = int(now) - (_RETENTION_DAYS * 86400)
+                    conn.execute("DELETE FROM events_v2 WHERE ts < ?", (cutoff,))
+                    conn.commit()
+                except Exception:
+                    logger.exception("Failed to purge expired analytics events")
+    finally:
+        with contextlib.suppress(Exception):
+            conn.close()
 
 
 def flush(timeout: float = 5.0) -> bool:
@@ -94,7 +106,14 @@ def flush(timeout: float = 5.0) -> bool:
 
 
 def _drain_pool() -> None:
-    global _conn_pool
+    global _conn_pool, _writer_thread
+    with _writer_lock:
+        t = _writer_thread
+        _writer_thread = None
+    if t is not None and t.is_alive():
+        with contextlib.suppress(queue.Full):
+            _write_queue.put_nowait(None)
+        t.join(timeout=5.0)
     pool = _conn_pool
     if pool is not None:
         try:
